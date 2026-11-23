@@ -414,6 +414,7 @@ run.bat
 - 版本号在 `app/core/paths.py` 的 `APP_VERSION`；改动前先升版本号再打包：
   修 bug 升末位（1.4.0 → 1.4.1），加功能升中位，不兼容改动升首位。
 - 产物文件名固定为 `电量中枢PowerHub_v<版本>.exe`，不同版本互不覆盖。
+- GitHub Release 会自动去掉资产名里的中文，线上文件名为 `PowerHub_v<版本>.exe`，内容与本地一致。
 - **旧版本产物一律保留**，是否删除由使用者自己决定。
 - 设备协议的修复靠 `app/config/devices.json` 的 `version` 触达老用户：
   该值一变，用户层里内置设备的副本会自动刷新 protocol 段（保留显示名等自定义），

@@ -1,6 +1,7 @@
 # Release：电量中枢 PowerHub v1.9.1
 
-> 生成时间：2026-11-23；产物：`dist/电量中枢PowerHub_v1.9.1.exe`。
+> 生成时间：2026-11-23；本地产物：`dist/电量中枢PowerHub_v1.9.1.exe`；
+> 线上资产：`PowerHub_v1.9.1.exe`（GitHub 会剥离资产名中的中文）。
 > 上一版：v1.9.0（2026-11-10）。
 
 ## Release title
@@ -38,7 +39,10 @@
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `电量中枢PowerHub_v1.9.1.exe` | 46,679,980 字节（约 44.5 MiB） | `16b163cbfbbd0a0ba38b6b8585e9b0063f5eae7d7b0e206b727dc9f8c444fd4b` |
+| `PowerHub_v1.9.1.exe` | 46,679,980 字节（约 44.5 MiB） | `16b163cbfbbd0a0ba38b6b8585e9b0063f5eae7d7b0e206b727dc9f8c444fd4b` |
+
+> GitHub Release 会自动去掉资产名里的中文，所以线上文件名是 `PowerHub_v1.9.1.exe`；
+> 本地 `dist/` 仍保留 `电量中枢PowerHub_v1.9.1.exe`，两者字节数与 SHA-256 完全相同。
 
 Windows 10/11 x64，绿色单文件，无需安装；未做代码签名，首次运行如出现 SmartScreen 提示属正常。
 旧版本用户直接运行新 exe 即可；如果设置过开机自启并指向旧路径，请在设置页把自启动关一次再开一次。
@@ -48,5 +52,6 @@ Windows 10/11 x64，绿色单文件，无需安装；未做代码签名，首次
 1. 打开 <https://github.com/Yi-One1/PowerHub/releases/new>。
 2. **Choose a tag** 填 `v1.9.1`，target 选包含本轮提交的 `main`。
 3. **Release title** 用上面的标题；正文粘贴「Release notes」部分（含校验表）。
-4. **Attach binaries** 上传 `dist/电量中枢PowerHub_v1.9.1.exe`。
+4. **Attach binaries** 上传 `dist/电量中枢PowerHub_v1.9.1.exe`；
+   GitHub 会把它存成 `PowerHub_v1.9.1.exe`。
 5. Publish release，然后核对资产 SHA-256 与上表一致。

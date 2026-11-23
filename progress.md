@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-11-23　版本：**v1.9.1**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：源码与文档已完成，全量测试 **487 passed**；exe 打包与 Release 进度见「四、发布与收尾」。
+> 状态：源码、文档、exe 与 GitHub Release **均已完成**，全量测试 **487 passed**。
 > 配置目录：`%APPDATA%\BatteryGlass`（历史名保留，改名不迁移用户数据）。
 
 ## 一、已完成的事项
@@ -78,9 +78,6 @@
 6. **飞智 `wireless_port` 无校准 UI**：换 USB 口只能手改 `devices.json`；配置结构已预留。
 7. **用户层配置缺单测**：「深合并只覆盖不删键」的通用问题仍在（`protocol` 段已按版本刷新解决）。
 8. **用户层漫步者 notes 仍是旧文案**。
-9. （已决定）`dist/` 历史产物与缓存**全部保留**，本轮不清理（用户 2026-11-23 确认）。
-10. （待修正正文）v1.9.1 资产名无法含中文，线上就是 `PowerHub_v1.9.1.exe`；
-    只需把 Release 正文换成 `docs/RELEASE_NOTES_v1.9.1.md` 的最新版本。
 
 ## 四、发布与收尾（v1.9.1）
 
@@ -93,9 +90,8 @@
   - 标题：`电量中枢 PowerHub v1.9.1 · 重启后不再复活已收起设备`
   - 资产：`PowerHub_v1.9.1.exe`（46,679,980 字节，SHA-256 与本地一致）。
     GitHub 不支持中文资产名，会自动剥离中文；本地 `dist/` 仍保留中文名，二者内容相同。
-  - 正文：线上仍是改名前的版本（校验表写 `电量中枢_PowerHub_v1.9.1.exe`，且缺少
-    「产物命名调整」一条）；把 `docs/RELEASE_NOTES_v1.9.1.md` 的「Release notes」
-    整段重新粘贴即可，新的校验表已按线上 ASCII 名写。
+  - 正文：**已更新为最新版**（2026-11-23 08:12 UTC），校验表使用线上 ASCII 资产名，
+    并包含「产物命名调整」说明。
 
 ## 五、接续要点
 
@@ -109,6 +105,7 @@
   `app/core/protocols.py`（协议解析）、`app/core/model.py`（显示逻辑）、
   `app/ui/tray.py`（托盘）、`app/ui/settings.py`（设置页）、`app/core/autostart.py`（自启）。
 - 长期记忆：`.workbuddy/memory/MEMORY.md`。该目录与 `dist/`、`.venv/` 均不入 Git。
+- 资产留存：用户已决定保留 `dist/` 全部历史 exe 与本地缓存，不做清理。
 
 ### 推送 / 发布故障排查
 

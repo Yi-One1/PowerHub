@@ -4,10 +4,10 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 罗技 GPW2、漫步者 G3 MAX 的电量与状态；界面为澎湃 OS 4 式**柔光玻璃**（会透出壁纸并跟着变色）；
 设备接入完全配置化，新增型号不需要改代码。
 
-> **当前版本 v1.9.0**（2026-11-10）｜ 单文件产物 `dist/电量中枢_PowerHub_v1.9.0.exe` ｜
+> **当前版本 v1.9.1**（2026-11-23）｜ 单文件产物 `dist/电量中枢_PowerHub_v1.9.1.exe` ｜
 > 自动化测试 `487 passed`（40 个测试文件 / 487 项）｜
-> 本轮变更与发布说明见 `docs/RELEASE_NOTES_v1.9.0.md`。
-> 下方预览图拍摄于 10-20，v1.9.0 已改头部品牌行、胶囊配色、拖动手柄圆点，界面以实际运行为准。
+> 本轮变更与发布说明见 `docs/RELEASE_NOTES_v1.9.1.md`。
+> 下方预览图拍摄于 10-20，未反映 v1.8.1 之后的界面改动，以实际运行为准。
 
 <p align="center">
   <img src="preview/panel-demo.png" width="700" alt="主面板">
@@ -403,7 +403,7 @@ run.bat
 
 :: 3) 打包成 exe（产物名 = 中文名 + 英文名 + 版本号）
 .venv\Scripts\python.exe -m pip install pyinstaller
-.venv\Scripts\python.exe tools\build_exe.py            :: 单文件 dist\电量中枢_PowerHub_v1.9.0.exe
+.venv\Scripts\python.exe tools\build_exe.py            :: 单文件 dist\电量中枢_PowerHub_v1.9.1.exe
 .venv\Scripts\python.exe tools\build_exe.py --onedir   :: 目录版，冷启动更快
 ```
 

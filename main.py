@@ -111,6 +111,9 @@ def main() -> int:
     def on_updated(snapshots: dict) -> None:
         panel.apply_snapshots(snapshots)
         tray.update_snapshots(snapshots)
+        if not demo:
+            # 把离线设备的最后出现时间落盘：重启后接着算断连时长，而不是清零
+            store.remember_offline(snapshots)
 
     monitor.updated.connect(on_updated)
     monitor.scan_started.connect(lambda: None)

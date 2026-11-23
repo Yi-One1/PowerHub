@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -513,6 +514,9 @@ class Preferences:
     background_mode: str = BACKGROUND_LIVE_GLASS
     auto_hide_offline: bool = True
     offline_hide_seconds: int = DEFAULT_OFFLINE_HIDE_SECONDS
+    # 离线设备最后一次被看见的时间（秒级时间戳），只用于重启后延续断连计时。
+    # 在线/休眠设备不写入：它们下次启动会被首轮扫描重新看见。
+    last_seen: dict[str, float] = field(default_factory=dict)
 
     # -- 序列化 -------------------------------------------------------------
     def to_dict(self) -> dict[str, Any]:
@@ -560,9 +564,22 @@ class Preferences:
         # 否则一次误开就永远显示假电量，且界面上再也关不掉。
         # 想进演示模式只能显式走命令行：main.py --demo / tools/screenshot.py。
         prefs.demo = False
+        prefs.sanitize_last_seen()
         prefs.sanitize_types(registry)
         prefs.sanitize_devices()
         return prefs
+
+    def sanitize_last_seen(self) -> None:
+        """丢掉非法时间戳：只接受有限正数，键统一转字符串。"""
+        clean: dict[str, float] = {}
+        for key, value in (self.last_seen or {}).items():
+            try:
+                stamp = float(value)
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(stamp) and stamp > 0:
+                clean[str(key)] = stamp
+        self.last_seen = clean
 
     def sanitize_types(self, registry: DeviceRegistry) -> None:
         for key, type_cfg in registry.types.items():
@@ -657,3 +674,24 @@ class SettingsStore:
             tmp.replace(self.path)
         except Exception as exc:  # noqa: BLE001
             log.error("保存偏好设置失败：%s", exc)
+
+    def remember_offline(self, snapshots: dict[str, Any]) -> bool:
+        """把离线设备的最后出现时间写进偏好，供下次启动延续断连计时。
+
+        只记 ``online=False`` 且非休眠的设备：在线设备重启后会被首轮扫描
+        重新看见，不需要旧时间戳；有了旧时间戳反而可能在扫描完成前
+        把它们误判成"已断开很久"。内容没变化时不写盘。
+        """
+        offline: dict[str, float] = {}
+        for device_id, snapshot in snapshots.items():
+            last_seen = float(getattr(snapshot, "last_seen", 0.0) or 0.0)
+            if not last_seen:
+                continue
+            if getattr(snapshot, "online", False) or getattr(snapshot, "sleeping", False):
+                continue
+            offline[str(device_id)] = last_seen
+        if offline == self.prefs.last_seen:
+            return False
+        self.prefs.last_seen = offline
+        self.save()
+        return True

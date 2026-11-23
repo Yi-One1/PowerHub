@@ -45,7 +45,8 @@ class Monitor(QThread):
         self._misses: Dict[str, int] = {}
         self._history: Dict[str, deque[int]] = {}
         self._demos: Dict[str, DemoSource] = {}
-        self._last_seen: Dict[str, float] = {}
+        # 从偏好里恢复离线设备的断连计时，重启不当成"刚断开"
+        self._last_seen: Dict[str, float] = dict(prefs.last_seen or {})
 
     # -- 对外控制 -----------------------------------------------------------
     def stop(self) -> None:
@@ -58,6 +59,8 @@ class Monitor(QThread):
     def set_prefs(self, prefs: Preferences) -> None:
         self.prefs = prefs
         self.demo = prefs.demo
+        for device_id, seen in (prefs.last_seen or {}).items():
+            self._last_seen.setdefault(device_id, seen)
         self._wake.set()
 
     def snapshots(self) -> Dict[str, Snapshot]:

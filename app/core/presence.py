@@ -5,7 +5,8 @@
   * 规则本身可以脱离硬件单测（喂几个 Snapshot 就能验收）。
 
 三条判定依次短路：
-  1. 还没扫到过（snapshots 里没有）→ 保留占位，避免界面刚起来时空一片；
+  1. 还没扫到过（snapshots 里没有）→ 用偏好里持久化的 last_seen 判断：
+     没有记录就保留占位，避免界面刚起来时空一片；
   2. 在线 / 休眠 → 一定保留。休眠的鼠标仍然是连着的那只鼠标；
   3. 离线 → 从 last_seen 起算，超过 offline_hide_seconds 才收起。
 """
@@ -32,15 +33,26 @@ def is_present(
     *,
     now: Optional[float] = None,
     hide_seconds: int = DEFAULT_OFFLINE_HIDE_SECONDS,
+    last_seen: Optional[float] = None,
 ) -> bool:
-    """这台设备是否还应出现在界面上。"""
-    if snapshot is None:
-        return True
-    if snapshot.online or snapshot.sleeping:
-        return True
+    """这台设备是否还应出现在界面上。
+
+    ``last_seen`` 是偏好里持久化的"最后一次看见"时间，只在还没有快照时
+    （刚启动、首轮扫描未完成）兜底使用 —— 否则重启会把断连计时清零，
+    已收起的设备又会重新冒出来。
+    """
+    if snapshot is not None:
+        if snapshot.online or snapshot.sleeping:
+            return True
+        anchor = snapshot.last_seen or snapshot.updated_at
+    else:
+        anchor = last_seen
     if hide_seconds <= 0:
         return True
-    return offline_seconds(snapshot, now) < hide_seconds
+    if not anchor:
+        return True
+    now = time.time() if now is None else now
+    return max(0.0, float(now) - float(anchor)) < hide_seconds
 
 
 def effective_hide_seconds(prefs: Preferences) -> int:
@@ -60,7 +72,18 @@ def filter_visible(
     seconds = effective_hide_seconds(prefs)
     if seconds <= 0:
         return [d for d in devices if d.enabled]
-    return [d for d in devices if d.enabled and is_present(snapshots.get(d.id), now=now, hide_seconds=seconds)]
+    seen = prefs.last_seen or {}
+    return [
+        d
+        for d in devices
+        if d.enabled
+        and is_present(
+            snapshots.get(d.id),
+            now=now,
+            hide_seconds=seconds,
+            last_seen=seen.get(d.id),
+        )
+    ]
 
 
 def ordered_devices(devices: Iterable[DeviceConfig], prefs: Preferences) -> list[DeviceConfig]:
@@ -97,4 +120,15 @@ def hidden_devices(
     seconds = effective_hide_seconds(prefs)
     if seconds <= 0:
         return []
-    return [d for d in devices if d.enabled and not is_present(snapshots.get(d.id), now=now, hide_seconds=seconds)]
+    seen = prefs.last_seen or {}
+    return [
+        d
+        for d in devices
+        if d.enabled
+        and not is_present(
+            snapshots.get(d.id),
+            now=now,
+            hide_seconds=seconds,
+            last_seen=seen.get(d.id),
+        )
+    ]

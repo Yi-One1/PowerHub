@@ -1,12 +1,13 @@
 # 项目进展（progress）
 
-> 更新：2026-11-10　版本：**v1.9.0**（`dist/电量中枢_PowerHub_v1.9.0.exe`）　状态：**已推送 GitHub**，
-> 本地与 `origin/main` 同步；发布 Release 由用户手动完成（见 `docs/RELEASE_NOTES_v1.9.0.md`）
+> 更新：2026-11-23　版本：**v1.9.0**（`dist/电量中枢_PowerHub_v1.9.0.exe`）　状态：**已推送 GitHub**，
+> 本地与 `origin/main` 同步；GitHub Release v1.9.0 已由用户发布（正文见 `docs/RELEASE_NOTES_v1.9.0.md`）
 
 ## 已完成
 
 | 事项 | 提交 |
 |---|---|
+| G1：离线设备 `last_seen` 持久化 —— 重启后不再把已收起设备当"刚断开"重新显示（偏好 `last_seen` + Monitor 续算 + presence 首帧兜底） | `60f25c7` |
 | G5：升 **v1.9.0** + 打包单文件 exe 到 `dist/`（7 个旧产物一个不动）+ 文档同步；新增版本号 AST 单一来源护栏；`pytest.ini` 加 `--basetemp` 修好「不带参数跑 pytest 会在 sessionfinish 崩」 | `68961ff` |
 | 设置页删「演示数据」开关（能力保留、旧配置 `demo:true` 加载即忽略）+ 拖动手柄 6 点改为严格等距 + 「全部已连接」改灰底绿点 | `fa6c7d0` |
 | 主页面每次打开都落到**主屏右下角**（托盘区）；顺带修掉「收起时停在设置页 / 齿轮往返」导致的面板悬空 222px | `8756ce6` |
@@ -32,7 +33,7 @@
 | HECATE G3 MAX：补充电位 `byte7` 的 **bit0**，修复充电不显示「充电中」 | `face728` |
 | 进展文档同步到 v1.8.4（含本轮白底白环 + 深色壁纸灰字两轮修复记录） | `d7d1c37` |
 
-测试：**478 passed / 1 skipped**（skip 为真机无应答的 live 用例；本轮新增 `tests/test_version_source.py` 3 条，共 39 个测试文件、479 项）。
+测试：**487 passed**（本轮新增 `tests/test_offline_persist.py` 8 条，共 40 个测试文件、487 项；真机 live 用例本次通过、未跳过）。
 显式 `--basetemp` 与**不带参数的 `-m pytest`** 两次跑法结果一致（`pytest.ini` 已固定 basetemp）。
 
 **打包与启动验收（v1.9.0）**：产物 `dist/电量中枢_PowerHub_v1.9.0.exe` = **45,941,141 字节**；
@@ -169,7 +170,7 @@ git push origin main
 ```
 
 推送成功会打印 `main -> main`；再到 `https://github.com/Yi-One1/PowerHub` 刷新，
-确认最新提交是 `0a71446`（或之后的新提交）。
+确认最新提交是刚推送的那一条（哈希以 `git log -1` 为准）。
 
 **如果报 `non-fast-forward` / `rejected`**（远端有本地没有的提交）：
 先 `git pull --rebase origin main`，解决冲突后再 `git push origin main`。**不要用 `--force`**。
@@ -197,8 +198,8 @@ git push origin main
   仍在，其余 5 项已被自动清理；删除后逐项核对均不存在，`git status` 干净。
   **明确保留**：`dist/` 八个 exe、`preview/` 12 张截图、`.venv/`、`.workbuddy/` 与全部源码。
   注：`.pytest-tmp/` 会在下次跑 pytest 时自动重建，属正常行为。
-- **待用户手动完成**：按 `docs/RELEASE_NOTES_v1.9.0.md` 发布第一个 GitHub Release 并附上 exe。
-  （代码推送已完成，不需要再做。）
+- **已完成**：用户已发布 GitHub Release v1.9.0（2026-11-23 核验，正文与
+  `docs/RELEASE_NOTES_v1.9.0.md` 一致，含 exe 与 SHA-256）。
 - **版权人字样已统一为「毅One」**：远端提交 `5041b9a Update LICENSE` 曾把它改成
   「Yi One」，2026-11-10 按用户决定改回 `LICENSE` 第 3 行 `Copyright (c) 2026 毅One`，
   与 `README.md` 许可证段落一致。GitHub 账号 `Yi-One1` 是仓库地址，不属于版权人字样，不动。

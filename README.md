@@ -5,7 +5,7 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 设备接入完全配置化，新增型号不需要改代码。
 
 > **当前版本 v1.9.0**（2026-11-10）｜ 单文件产物 `dist/电量中枢_PowerHub_v1.9.0.exe` ｜
-> 自动化测试 `478 passed / 1 skipped`（39 个测试文件 / 479 项）｜
+> 自动化测试 `487 passed`（40 个测试文件 / 487 项）｜
 > 本轮变更与发布说明见 `docs/RELEASE_NOTES_v1.9.0.md`。
 > 下方预览图拍摄于 10-20，v1.9.0 已改头部品牌行、胶囊配色、拖动手柄圆点，界面以实际运行为准。
 
@@ -264,6 +264,8 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
   重新连上会自动回来。时长可在设置页调整，范围 **1 秒 ~ 1 小时**（默认 10 分钟），
   输入框 + 秒/分钟/小时单位。判定用的是 `last_seen`（读成功 / 检测到 / 休眠都算看见），
   而不是 `updated_at` —— 后者只在读到电量时前进，会把"一直读不到电量"的设备误判成离线。
+  断连时长会随 `last_seen` 写进 `preferences.json`，重启后接着算，不会把计时清零、
+  让已经收起的设备重新冒出来。
 
 自动登记的设备先按 `hid` 协议被动监听：能读标准电量页就直接生效，
 读不到就显示「暂无电量」，再按第五节补 `protocol.parse` 或改 `vendor_query` 即可。
@@ -448,6 +450,7 @@ run.bat
 | `test_config_devices.py` | 设备清单增删、墓碑、用户层覆盖、偏好新字段 |
 | `test_discovery.py` | 接口归并、已登记排除、通用名过滤、id 冲突 |
 | `test_presence.py` | 断连判定的时间边界与 `last_seen` 语义 |
+| `test_offline_persist.py` | 重启后延续断连计时：持久化往返、非法时间戳丢弃、只落盘离线设备、启动首帧过滤、Monitor 续算 |
 | `test_status_link.py` | 链路状态：2.4G/有线文案、低电量与休眠优先级、一路休眠不挡住另一路、正常路径不多开句柄 |
 | `test_ui_devices.py` | 设置页清单、新增对话框、面板自动登记 / 自动收起 |
 | `test_ui_confirm.py` | 二次确认：对话框按钮/回车/Esc、`ask()` 返回值、移除必须先问且取消后设备仍在 |
@@ -461,7 +464,7 @@ run.bat
 | `test_footer_chip_dot.py` | 「全部已连接」灰胶囊 + `#12734A` 绿点的像素取证、三态高度一致、点 3:1 / 字 4.5·4.3 对比度、改回浅绿必红 |
 | `test_version_source.py` | AST 扫 `tools/build_exe.py`（排除模块 docstring 举例）不许出现版本字面量；产物名必须由 `APP_VERSION` 拼出 |
 
-共 **39 个测试文件 / 479 项**，`-m pytest` 结果 `478 passed / 1 skipped`。
+共 **40 个测试文件 / 487 项**，`-m pytest` 结果 `487 passed`。
 
 
 ---

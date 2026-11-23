@@ -79,8 +79,8 @@
 7. **用户层配置缺单测**：「深合并只覆盖不删键」的通用问题仍在（`protocol` 段已按版本刷新解决）。
 8. **用户层漫步者 notes 仍是旧文案**。
 9. （已决定）`dist/` 历史产物与缓存**全部保留**，本轮不清理（用户 2026-11-23 确认）。
-10. （待用户操作）v1.9.1 Release 手动发布：tag 已推送，正文与校验值见
-    `docs/RELEASE_NOTES_v1.9.1.md`。
+10. （可选修正）v1.9.1 Release 的资产名与正文仍是改名前的形状：建议替换为
+    `电量中枢PowerHub_v1.9.1.exe`，并重新粘贴 `docs/RELEASE_NOTES_v1.9.1.md` 的正文。
 
 ## 四、发布与收尾（v1.9.1）
 
@@ -89,9 +89,13 @@
 - 产物：`dist/电量中枢PowerHub_v1.9.1.exe`，46,679,980 字节（约 44.5 MiB），
   SHA-256 `16b163cbfbbd0a0ba38b6b8585e9b0063f5eae7d7b0e206b727dc9f8c444fd4b`。
 - 打包成功；未做真实启动冒烟（会写用户 APPDATA 并拉起托盘，需用户明确授权后才执行）。
-- **Release 待手动发布**：本机未安装 GitHub CLI、无 `GITHUB_TOKEN`。到
-  <https://github.com/Yi-One1/PowerHub/releases/new>，选已有 tag `v1.9.1`，
-  标题与正文见 `docs/RELEASE_NOTES_v1.9.1.md`，上传上面的 exe 后 Publish。
+- **Release 已发布**：2026-11-23 07:28 UTC，tag `v1.9.1`，target `main`。
+  - 标题：`电量中枢 PowerHub v1.9.1 · 重启后不再复活已收起设备`
+  - 资产：当前为 `PowerHub_v1.9.1.exe`（46,679,980 字节，SHA-256 与本地一致）；
+    文件名缺中文名，建议在 Release 编辑页删除后重传 `电量中枢PowerHub_v1.9.1.exe`。
+  - 正文：线上仍是改名前的版本（校验表写 `电量中枢_PowerHub_v1.9.1.exe`，且缺少
+    「产物命名调整」一条）；可把 `docs/RELEASE_NOTES_v1.9.1.md` 的「Release notes」
+    整段重新粘贴。
 
 ## 五、接续要点
 

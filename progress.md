@@ -11,6 +11,8 @@
 - **断连计时持久化**：离线设备的 `last_seen` 写入 `preferences.json`，重启后接着算断连时长，
   已收起的设备不会再因为重启而重新出现。`SettingsStore.remember_offline()` 只落盘离线设备，
   `Monitor` 用它做首扫基线，`presence.is_present()` 在首帧无快照时兜底；面板与托盘同步生效。
+- **产物命名调整**：`电量中枢_PowerHub_v<版本>.exe` → `电量中枢PowerHub_v<版本>.exe`，
+  dist 内 9 个历史 exe 同步改名；构建脚本、版本守卫测试与文档一起更新。
 - 新增 `tests/test_offline_persist.py`（8 条）；全量 487 passed。
 - 版本号按语义化版本升 **1.9.0 → 1.9.1**（bug 修复，patch）。
 - 文档同步：README / 项目文件说明书 / 新手操作指南 / 本文件；修掉旧路径与过期测试数字。
@@ -24,7 +26,7 @@
   启动即按主界面顺序建齐槽位，扫描回来只换图；注册顺序倒序，修掉「完全反序」。
 - **交互**：设备排序改为 ⋮⋮ 手柄拖拽（设置页与主界面同步，托盘跟随）；
   断连收起时长支持 1 秒 ~ 1 小时；设置页删除「演示数据」开关。
-- **工程**：`APP_VERSION` 单一来源 + 产物名 `电量中枢_PowerHub_v<版本>.exe`；
+- **工程**：`APP_VERSION` 单一来源 + 产物名 `电量中枢PowerHub_v<版本>.exe`；
   内置协议版本变更时按 `version` 刷新老用户 `protocol` 段；开机自启值名迁移到 `PowerHub`；
   软件更名「电量中枢 / PowerHub」；`pytest.ini` 固定 `--basetemp` 绕开本机损坏的临时目录。
 - **协议修正**：迈从 G98 Pro 充电位 `byte6`（有线 `byte9`）bit4；HECATE G3 MAX 充电位
@@ -34,7 +36,8 @@
 
 - **版本号**：唯一来源 `app/core/paths.py: APP_VERSION`；修 bug 升末位、加功能升中位、不兼容升首位。
   **只有内置设备协议变更时**才同步升 `app/config/devices.json` 的 `version`（触达老用户协议刷新的开关）。
-- **打包产物**：`电量中枢_PowerHub_v<版本>.exe`，PyInstaller 先用 ASCII 名打包再重命名；
+- **打包产物**：`电量中枢PowerHub_v<版本>.exe`（中英文名之间不再加下划线），
+  PyInstaller 先用 ASCII 名打包再重命名；
   同版本重打覆盖同名文件，跨版本天然不同名；**旧版本默认保留**，删不删由使用者决定。
 - **断连收起**：内部按秒存（`offline_hide_seconds`，1~3600），旧配置 `offline_hide_minutes` ×60 迁移；
   判定锚点是 `last_seen`（读成功 / 检测到 / 休眠都算看见），不是只在读到电量时前进的 `updated_at`。
@@ -83,7 +86,7 @@
 
 - 语义化版本：**patch 1.9.0 → 1.9.1**，提交 `ea053b5`。
 - 推送：`main` 已推送（`eaaa33c..ea053b5`），tag **`v1.9.1`** 已创建并推送（指向 `ea053b5`）。
-- 产物：`dist/电量中枢_PowerHub_v1.9.1.exe`，46,679,980 字节（约 44.5 MiB），
+- 产物：`dist/电量中枢PowerHub_v1.9.1.exe`，46,679,980 字节（约 44.5 MiB），
   SHA-256 `16b163cbfbbd0a0ba38b6b8585e9b0063f5eae7d7b0e206b727dc9f8c444fd4b`。
 - 打包成功；未做真实启动冒烟（会写用户 APPDATA 并拉起托盘，需用户明确授权后才执行）。
 - **Release 待手动发布**：本机未安装 GitHub CLI、无 `GITHUB_TOKEN`。到

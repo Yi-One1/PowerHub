@@ -4,7 +4,7 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 罗技 GPW2、漫步者 G3 MAX 的电量与状态；界面为澎湃 OS 4 式**柔光玻璃**（会透出壁纸并跟着变色）；
 设备接入完全配置化，新增型号不需要改代码。
 
-> **当前版本 v1.9.1**（2026-11-23）｜ 单文件产物 `dist/电量中枢_PowerHub_v1.9.1.exe` ｜
+> **当前版本 v1.9.1**（2026-11-23）｜ 单文件产物 `dist/电量中枢PowerHub_v1.9.1.exe` ｜
 > 自动化测试 `487 passed`（40 个测试文件 / 487 项）｜
 > 本轮变更与发布说明见 `docs/RELEASE_NOTES_v1.9.1.md`。
 > 下方预览图拍摄于 10-20，未反映 v1.8.1 之后的界面改动，以实际运行为准。
@@ -403,7 +403,7 @@ run.bat
 
 :: 3) 打包成 exe（产物名 = 中文名 + 英文名 + 版本号）
 .venv\Scripts\python.exe -m pip install pyinstaller
-.venv\Scripts\python.exe tools\build_exe.py            :: 单文件 dist\电量中枢_PowerHub_v1.9.1.exe
+.venv\Scripts\python.exe tools\build_exe.py            :: 单文件 dist\电量中枢PowerHub_v1.9.1.exe
 .venv\Scripts\python.exe tools\build_exe.py --onedir   :: 目录版，冷启动更快
 ```
 
@@ -413,7 +413,7 @@ run.bat
 
 - 版本号在 `app/core/paths.py` 的 `APP_VERSION`；改动前先升版本号再打包：
   修 bug 升末位（1.4.0 → 1.4.1），加功能升中位，不兼容改动升首位。
-- 产物文件名固定为 `电量中枢_PowerHub_v<版本>.exe`，不同版本互不覆盖。
+- 产物文件名固定为 `电量中枢PowerHub_v<版本>.exe`，不同版本互不覆盖。
 - **旧版本产物一律保留**，是否删除由使用者自己决定。
 - 设备协议的修复靠 `app/config/devices.json` 的 `version` 触达老用户：
   该值一变，用户层里内置设备的副本会自动刷新 protocol 段（保留显示名等自定义），

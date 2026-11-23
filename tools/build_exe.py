@@ -1,6 +1,6 @@
 """打包成免安装 exe（PyInstaller）。
 
-产物命名 = 中文名 + 英文名 + 版本号，例如 ``dist/电量中枢_PowerHub_v1.4.0.exe``。
+产物命名 = 中文名 + 英文名 + 版本号，例如 ``dist/电量中枢PowerHub_v1.4.0.exe``。
 版本号取自 ``app/core/paths.py`` 的 ``APP_VERSION``；每次改功能/修协议先升版本号再打包，
 不同版本的产物互不覆盖，旧版本一律保留（是否删除由使用者决定）。
 
@@ -27,7 +27,7 @@ from app.core.paths import APP_DISPLAY_NAME, APP_EN_NAME, APP_VERSION  # noqa: E
 # PyInstaller 以纯 ASCII 名打包（规避非 ASCII 路径在部分工具链上的编码问题），
 # 打完再重命名成中文+英文+版本号。
 BUILD_NAME = f"{APP_EN_NAME}_v{APP_VERSION}"
-FINAL_STEM = f"{APP_DISPLAY_NAME}_{APP_EN_NAME}_v{APP_VERSION}"
+FINAL_STEM = f"{APP_DISPLAY_NAME}{APP_EN_NAME}_v{APP_VERSION}"
 
 
 def main() -> int:

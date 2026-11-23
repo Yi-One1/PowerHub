@@ -1,6 +1,6 @@
 # Release：电量中枢 PowerHub v1.9.1
 
-> 生成时间：2026-11-23；产物：`dist/电量中枢_PowerHub_v1.9.1.exe`。
+> 生成时间：2026-11-23；产物：`dist/电量中枢PowerHub_v1.9.1.exe`。
 > 上一版：v1.9.0（2026-11-10）。
 
 ## Release title
@@ -30,13 +30,15 @@
   启动首帧过滤、599/600 秒边界、关闭自动收起、Monitor 续算。
 - 全量自动化测试：**487 passed**（40 个测试文件 / 487 项）。
 - 版本号按语义化版本升 **1.9.0 → 1.9.1**（bug 修复，patch）。
+- 产物命名去掉中英文名之间的下划线：`电量中枢_PowerHub_v*` → `电量中枢PowerHub_v*`，
+  `dist/` 内 9 个历史 exe 同步改名；本次上传请用新文件名。
 - 文档同步：README、进度、项目文件说明书、新手操作指南。
 
 ### 下载与校验
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `电量中枢_PowerHub_v1.9.1.exe` | 46,679,980 字节（约 44.5 MiB） | `16b163cbfbbd0a0ba38b6b8585e9b0063f5eae7d7b0e206b727dc9f8c444fd4b` |
+| `电量中枢PowerHub_v1.9.1.exe` | 46,679,980 字节（约 44.5 MiB） | `16b163cbfbbd0a0ba38b6b8585e9b0063f5eae7d7b0e206b727dc9f8c444fd4b` |
 
 Windows 10/11 x64，绿色单文件，无需安装；未做代码签名，首次运行如出现 SmartScreen 提示属正常。
 旧版本用户直接运行新 exe 即可；如果设置过开机自启并指向旧路径，请在设置页把自启动关一次再开一次。
@@ -46,5 +48,5 @@ Windows 10/11 x64，绿色单文件，无需安装；未做代码签名，首次
 1. 打开 <https://github.com/Yi-One1/PowerHub/releases/new>。
 2. **Choose a tag** 填 `v1.9.1`，target 选包含本轮提交的 `main`。
 3. **Release title** 用上面的标题；正文粘贴「Release notes」部分（含校验表）。
-4. **Attach binaries** 上传 `dist/电量中枢_PowerHub_v1.9.1.exe`。
+4. **Attach binaries** 上传 `dist/电量中枢PowerHub_v1.9.1.exe`。
 5. Publish release，然后核对资产 SHA-256 与上表一致。

@@ -7,3 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 publish.workspace = true
+
+[dependencies]
+# preserve_order：用户层 objects 的键顺序要与文件一致（types 的显示顺序靠它）。
+serde_json = { version = "1", features = ["preserve_order"] }

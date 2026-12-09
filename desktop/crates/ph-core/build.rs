@@ -16,4 +16,9 @@ fn main() {
         .unwrap_or_else(|| panic!("无法从 {} 推导仓库根", manifest.display()));
     println!("cargo:rustc-env=PH_DEV_ROOT={}", repo_root.display());
     println!("cargo:rerun-if-changed=build.rs");
+    // 内置设备清单与 Python 版共用同一份文件，改它必须触发重编译。
+    println!(
+        "cargo:rerun-if-changed={}",
+        repo_root.join("app").join("config").join("devices.json").display()
+    );
 }

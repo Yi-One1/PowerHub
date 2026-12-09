@@ -127,6 +127,28 @@ impl App {
                 &format!("已从旧目录复制：{}", prepared.copied.join("、")),
             );
         }
+
+        // 配置先读一遍：设备清单的协议刷新可能顺手写回用户层，偏好只做校验。
+        let registry = ph_core::config::DeviceRegistry::load_from(&prepared.dir);
+        let prefs = ph_core::prefs::Preferences::load(
+            &prepared.dir.join("preferences.json"),
+            &registry,
+        );
+        note(
+            "配置",
+            &format!(
+                "设备 {} 台（启用 {}），内置版本 {}，刷新 {} 秒，提醒阈值 {}%",
+                registry.devices().len(),
+                registry.enabled_devices().len(),
+                registry.version(),
+                prefs.refresh_seconds,
+                prefs.low_battery_threshold
+            ),
+        );
+        if registry.protocol_refreshed() {
+            note("配置", "用户层的协议段已按最新内置版本刷新并写回");
+        }
+
         Self {
             hwnd: None,
             window: None,

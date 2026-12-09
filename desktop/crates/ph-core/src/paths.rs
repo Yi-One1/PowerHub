@@ -328,7 +328,7 @@ mod tests {
         let blocker = dir.path().join("blocker");
         std::fs::write(&blocker, b"x").expect("写阻塞文件");
         let bad = blocker.join("sub");
-        let err = pick_data_dir(&[bad.clone()]).expect_err("必须失败");
+        let err = pick_data_dir(std::slice::from_ref(&bad)).expect_err("必须失败");
         assert_eq!(err.path, bad);
         assert!(err.to_string().contains("数据目录不可写"));
     }

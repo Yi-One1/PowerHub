@@ -5,7 +5,11 @@
 
 #![warn(missing_docs)]
 
+pub mod config;
 pub mod paths;
+pub mod prefs;
+
+mod store;
 
 /// 中文名。
 pub const APP_CN_NAME: &str = "电量中枢";

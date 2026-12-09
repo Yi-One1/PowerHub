@@ -47,11 +47,14 @@
 
 | 文件 | 大小 | SHA-256 |
 | --- | --- | --- |
-| `PowerHub_v1.9.2_Setup.exe` | 33,740,601 字节（约 32.2 MiB） | `13db28fb218900ee9579a3ff648c0652da6e7606204315a788ecd81140560137` |
-| `PowerHub_v1.9.2_Portable.exe` | 46,804,860 字节（约 44.6 MiB） | `dca17376bfeed6c0aae52aa7819e39a601dab9e53445628e818eae8cd4e15739` |
+| `PowerHub_v1.9.2_Setup.exe` | 33,741,621 字节（约 32.2 MiB） | `2cd5f0f453e187edab462d9e256d559b29d574e1a0576cba8fb0c4374ad0fcb6` |
+| `PowerHub_v1.9.2_Portable.exe` | 46,804,320 字节（约 44.6 MiB） | `f52325b3e6a7a662a4e34ae7eae5c544f3d318e7b4fbc5ba2cd4b8d95d79f095` |
 
 > 本地文件名带中文，线上资产名被 GitHub 剥成 `PowerHub_v1.9.2_Setup.exe` /
 > `PowerHub_v1.9.2_Portable.exe`，字节数与 SHA-256 与本地完全相同。
+>
+> PyInstaller 的产物不保证逐字节可复现（嵌入了打包时间等元数据），
+> 所以上表是**本次打包**的结果；自己重打一次，哈希会变，别拿旧表核对新文件。
 
 Windows 10/11 x64。**想省事就下 `_Setup`**（装完有快捷方式和卸载项）；**想便携就下 `_Portable`**（单文件，不写注册表）。
 

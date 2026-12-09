@@ -240,7 +240,11 @@ def main(argv: list[str] | None = None) -> int:
         artifacts.append(build_setup(build_appdir(), dist))
 
     if not args.keep_build:
-        shutil.rmtree(ROOT / "build", ignore_errors=True)
+        # 中间目录只是缓存：删不掉也要把结果说完，不能因为清理失败就当成打包失败
+        try:
+            shutil.rmtree(ROOT / "build", ignore_errors=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"· build/ 没清干净（不影响产物，可手动删）：{exc}")
 
     print("\n✓ 完成，本次产物：")
     for artifact in artifacts:

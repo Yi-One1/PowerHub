@@ -336,7 +336,7 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
 ```
 外设电量显示软件_DeepSeek版/
 ├─ main.py                  入口：单实例、参数、装配
-├─ run.bat                  一键启动（首次自动建 venv 装依赖）
+├─ 一键启动预览.bat         验收用：关旧实例 → 启动最新源码 → 关窗即退
 ├─ requirements.txt
 ├─ app/
 │  ├─ config/devices.json   ★ 设备清单（新增型号改这里）
@@ -426,8 +426,8 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
 :: 0) 先自检一眼（不弹界面）
 .venv\Scripts\python.exe tools\selfcheck.py
 
-:: 1) 直接跑（首次会自动建虚拟环境）
-run.bat
+:: 1) 双击验收（关旧实例、起最新代码、关窗即退）
+一键启动预览.bat
 
 :: 2) 手动跑
 .venv\Scripts\python.exe main.py          :: 启动并弹出面板

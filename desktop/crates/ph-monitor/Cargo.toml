@@ -1,0 +1,13 @@
+[package]
+name = "ph-monitor"
+description = "电量中枢 PowerHub 的监测状态机：在线/断连/休眠、历史与 last_seen 持久化"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ph-core = { path = "../ph-core" }
+ph-hid = { path = "../ph-hid" }

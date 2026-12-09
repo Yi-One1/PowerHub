@@ -3,6 +3,7 @@
 # 目录分层（与 BarWright 同构，但只保留本产品需要的部分）：
 #   crates/ph-core   纯逻辑：产品身份常量、数据目录解析、旧数据迁移（无 UI、无窗口）
 #   crates/ph-hid    HID 枚举、读数协议（HID++ / 厂商查询 / XInput），无 UI
+#   crates/ph-monitor 监测状态机：在线/断连/休眠、历史与 last_seen 持久化
 #   crates/ph-shell  壳：日志、单实例、隐藏宿主窗口与消息循环
 #   crates/ph-app    主 exe：启动流程 + Tauri 窗口
 #
@@ -10,7 +11,13 @@
 
 [workspace]
 resolver = "2"
-members = ["crates/ph-core", "crates/ph-hid", "crates/ph-shell", "crates/ph-app"]
+members = [
+    "crates/ph-core",
+    "crates/ph-hid",
+    "crates/ph-monitor",
+    "crates/ph-shell",
+    "crates/ph-app",
+]
 
 [workspace.package]
 version = "2.0.0"

@@ -4,9 +4,9 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 罗技 GPW2、漫步者 G3 MAX 的电量与状态；界面为澎湃 OS 4 式**柔光玻璃**（会透出壁纸并跟着变色）；
 设备接入完全配置化，新增型号不需要改代码。
 
-> **当前版本 v1.10.0**（2026-12-09）｜ 每次打包出两份：
-> `dist/电量中枢PowerHub_v1.10.0_Setup.exe`（安装版）+ `dist/电量中枢PowerHub_v1.10.0_Portable.exe`（免安装单文件）｜
-> 自动化测试 `545 passed`（44 个测试文件 / 545 项）｜
+> **当前版本 v1.10.1**（2026-12-09）｜ 每次打包出两份：
+> `dist/电量中枢PowerHub_v1.10.1_Setup.exe`（安装版）+ `dist/电量中枢PowerHub_v1.10.1_Portable.exe`（免安装单文件）｜
+> 自动化测试 `548 passed`（44 个测试文件 / 548 项）｜
 > 本轮变更与发布说明见 `docs/RELEASE_NOTES_v1.9.2.md`。
 > 下方预览图拍摄于 10-20，未反映 v1.8.1 之后的界面改动，以实际运行为准。
 
@@ -373,7 +373,8 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
    ├─ make_icon.py          生成 app.ico
    ├─ screenshot.py         界面预览图（--live 真实设备数据 / --wall=light|mid|dark 换壁纸）
    ├─ build_exe.py          打包：一次出 Setup（安装版）+ Portable（免安装）
-   └─ installer.iss         Inno Setup 模板（版本与应用名由 build_exe.py 通过 /D 注入）
+   ├─ installer.iss         Inno Setup 模板（版本与应用名由 build_exe.py 通过 /D 注入）
+   └─ languages/            安装向导语言包（ChineseSimplified.isl 随仓库携带）
 ```
 
 ---
@@ -444,8 +445,9 @@ run.bat
 ```
 
 > 新环境先补依赖：`.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`
-> （已含 PyInstaller）。安装版还要 Inno Setup 6（只需装一次）——脚本会自己找 `ISCC.exe`，
-> 找不到会明确给出两条出路（`--portable-only`，或装 Inno Setup / 设 `ISCC_PATH`），不会半途失败。
+> （已含 PyInstaller）。安装版还要 Inno Setup 6（只需装一次，语言包不用另装——
+> 简体中文在 `tools/languages/` 里随仓库走）。脚本会自己找 `ISCC.exe`，找不到会明确给出
+> 两条出路（`--portable-only`，或装 Inno Setup / 设 `ISCC_PATH`），不会半途失败。
 
 > 演示数据只在命令行可用（`main.py --demo`），设置页已不再提供「演示数据」开关。
 
@@ -512,12 +514,12 @@ run.bat
 | `test_demo_setting_removed.py` | 设置页无「演示数据」行、旧配置 `demo:true` 加载即忽略且不写回、`--demo` 与琥珀标记仍可用 |
 | `test_footer_chip_dot.py` | 「全部已连接」灰胶囊 + `#12734A` 绿点的像素取证、三态高度一致、点 3:1 / 字 4.5·4.3 对比度、改回浅绿必红 |
 | `test_version_source.py` | AST 扫 `tools/build_exe.py`（排除模块 docstring 举例）不许出现版本字面量；两份产物名必须由 `APP_VERSION` 拼出 |
-| `test_build_exe.py` | 打包规则：`_Portable`/`_Setup` 命名、默认两份都打、`--portable-only` 与 `--setup-only` 互斥、`/D` 里的版本取自常量、`installer.iss` 不许写死版本与应用名、`AppId` 固定（升版本不会多出卸载项） |
+| `test_build_exe.py` | 打包规则：`_Portable`/`_Setup` 命名、默认两份都打、`--portable-only` 与 `--setup-only` 互斥、`/D` 里的版本取自常量、`installer.iss` 不许写死版本与应用名、`AppId` 固定（升版本不会多出卸载项）、**简体中文语言包随仓库携带且路径可解析** |
 | `test_ignore_rules.py` | `.gitignore`：`AGENTS.md` 不进库、git 实际认账（`check-ignore`）、`dist/` 等底线规则不被顺手删掉 |
 | `test_fullscreen.py` | 全屏压住提醒：几何判定（铺满才算、留任务栏不算、1~2px 容差）、自己的窗口/桌面/最小化不算、默认开启、设置页能关、压住时不写"已提醒"时间戳（退出全屏会补） |
 | `test_data_place.py` | 数据跟着程序走：exe 旁 `data\` / 源码 `项目\data`、环境变量与手选目录的优先级、写不进去时问到可写为止、取消则退回旧目录、老数据只补缺不覆盖、日志与设置页「数据位置」跟着走 |
 
-共 **44 个测试文件 / 545 项**，`-m pytest` 结果 `545 passed`。
+共 **44 个测试文件 / 548 项**，`-m pytest` 结果 `548 passed`。
 
 
 ---
@@ -552,8 +554,9 @@ run.bat
    换壁纸最迟半分钟内跟上。隐藏时定时器停掉，不做任何截屏。
    独显全屏游戏、部分远程桌面下截屏会返回黑图，此时自动回落到静态玻璃。
    多显示器下只取面板所在的那块屏；面板跨屏拖动时，超出那块屏的部分会用板材边缘色。
-8. **安装版的两个小遗憾**：安装包没有数字签名，首次运行会被 SmartScreen 提示「未知发布者」；
-   安装向导是英文的（Inno Setup 官方不带简体中文语言包，自己塞一份语言包属于额外维护成本）。
+8. **安装版的唯一遗憾是没有代码签名**：首次运行会被 SmartScreen 提示「未知发布者」。
+   安装向导已改为简体中文（语言包 `tools/languages/ChineseSimplified.isl` 随仓库携带，
+   不依赖本机 Inno Setup 装了什么语言）。
    安装版与免安装版**各自一份数据**，互不影响：便携版把数据带走，安装版的数据留在安装目录里。
 
 ---

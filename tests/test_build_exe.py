@@ -150,3 +150,40 @@ def test_installer_has_stable_app_id():
     ]
     assert len(app_id) == 1, f"AppId 应当只出现一次，实际：{app_id}"
     assert re.fullmatch(r"AppId=\{\{[0-9A-F-]{36}\}", app_id[0]), app_id[0]
+
+
+# --------------------------------------------------------------------------- #
+# 安装向导必须是中文（验收问题：装的时候全是英文）
+# --------------------------------------------------------------------------- #
+LANGUAGE_FILE = build_exe.ISS_TEMPLATE.parent / "languages" / "ChineseSimplified.isl"
+
+
+def test_installer_declares_chinese_language():
+    """模板必须声明简体中文，并且指向随仓库携带的语言包。"""
+    text = _iss_text()
+    assert "[Languages]" in text
+    assert 'Name: "chinesesimp"' in text
+    assert 'MessagesFile: "languages\\ChineseSimplified.isl"' in text
+
+
+def test_chinese_language_file_ships_with_repo():
+    """语言包要在仓库里，不能指望本机 Inno Setup 装没装中文。"""
+    assert LANGUAGE_FILE.is_file(), f"缺少语言包：{LANGUAGE_FILE}"
+    text = LANGUAGE_FILE.read_text(encoding="utf-8-sig")
+    for entry in (
+        "LanguageName=简体中文",
+        "LanguageID=$0804",
+        "ButtonNext=",
+        "WelcomeLabel1=",
+        "LicenseAccepted=",
+        "FinishedLabel=",
+        "UninstallStatusLabel=",
+    ):
+        assert entry in text, f"语言包缺少条目：{entry}"
+
+
+def test_language_file_path_matches_declaration():
+    """模板里写的相对路径必须能在磁盘上找到（防目录写错）。"""
+    declared = "languages/ChineseSimplified.isl"
+    resolved = build_exe.ISS_TEMPLATE.parent / declared
+    assert resolved.is_file(), f"模板声明的语言包路径不存在：{resolved}"

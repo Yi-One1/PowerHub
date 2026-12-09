@@ -37,6 +37,11 @@ WizardStyle=modern
 ; 安装包本身不签名，SmartScreen 会提示「未知发布者」，属预期
 MinVersion=10.0
 
+[Languages]
+; 简体中文语言包随仓库携带（tools/languages/），不依赖本机 Inno Setup 装了什么语言。
+; 只有一种语言时，安装向导不会弹"选择语言"，直接中文到底。
+Name: "chinesesimp"; MessagesFile: "languages\ChineseSimplified.isl"
+
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加任务："; Flags: unchecked
 

@@ -19,6 +19,9 @@ dist/
 # ---- 截图临时文件（正式预览图 preview/*.png 需要入库）----
 preview/tmp_*
 
+# ---- 本地私有规则（只留在本机，不入库）----
+AGENTS.md
+
 # ---- 编辑器 / 系统 ----
 .vscode/
 .idea/

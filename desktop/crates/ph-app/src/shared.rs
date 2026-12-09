@@ -527,4 +527,33 @@ mod tests {
             .unwrap();
         assert!(index < 3);
     }
+
+    #[test]
+    fn expired_last_seen_marks_device_hidden() {
+        let shared = shared();
+        {
+            let mut prefs = shared.prefs.lock().unwrap();
+            prefs
+                .last_seen
+                .insert("logitech-gpx-superlight".into(), 1.0);
+        }
+        let state = shared.state();
+        let device = state["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == "logitech-gpx-superlight")
+            .unwrap();
+        assert_eq!(device["hidden"], true);
+        assert_eq!(state["counts"]["hidden"], 1);
+
+        // 没有快照也没有 last_seen 的设备保持可见，避免界面刚起来空一片。
+        let fresh = state["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["id"] == "edifier-g3max")
+            .unwrap();
+        assert_eq!(fresh["hidden"], false);
+    }
 }

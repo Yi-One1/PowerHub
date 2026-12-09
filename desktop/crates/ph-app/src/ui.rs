@@ -171,6 +171,12 @@ impl Window {
         });
     }
 
+    /// 显示窗口并切到指定页面（托盘菜单用）。
+    pub fn show_page(&self, page: &str) {
+        self.show();
+        let _ = self.app.emit("powerhub:page", page.to_string());
+    }
+
     /// 按顺序刷新托盘图标（多余图标会被移除）。
     pub fn update_trays(&self, items: Vec<TrayItem>) {
         let app = self.app.clone();

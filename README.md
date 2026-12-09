@@ -12,7 +12,8 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 
 > **2.0 开发中：Rust + Tauri 2 版在 [`desktop/`](desktop/)。**
 > 新界面与安装包尚未完成，**Python 版仍是当前可用版本**（上面的版本号、产物与截图都指 Python 版）。
-> 骨架阶段命令（PowerShell 7）：`cd desktop` → `cargo test --workspace`；
+> 功能对照、明确不复刻的部分与退役方案见 [`docs/RUST_2.0_ALIGNMENT.md`](docs/RUST_2.0_ALIGNMENT.md)。
+> 骨架阶段命令（PowerShell 7）：`cd desktop` → `cargo test --workspace`（当前 178 项全绿）；
 > 实跑：`cargo run --bin powerhub`（开窗口）或 `cargo run --bin powerhub -- --status`（只看数据目录/互斥体）。
 > 真机读数：`cargo run -p ph-hid --bin ph-probe`（逐台读数）或加 `-- --enum`（只列 HID 接口）。
 > 常驻形态：启动即建好每设备一枚托盘图标；关闭窗口只是隐藏，退出走托盘菜单。
@@ -482,6 +483,21 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
 - 设备协议的修复靠 `app/config/devices.json` 的 `version` 触达老用户：
   该值一变，用户层里内置设备的副本会自动刷新 protocol 段（保留显示名等自定义），
   所以**改动内置协议时必须同步升 `version`**。
+
+**Rust + Tauri 2（2.0，开发中）**
+
+```bat
+cd desktop
+cargo test --workspace
+cargo tauri build
+:: 产物：desktop\target\x86_64-pc-windows-msvc\release\bundle\nsis\PowerHub_2.0.0_x64-setup.exe
+```
+
+- 双击仓库根的 `2. Rust 预览.bat` 启动调试版（会先关掉旧实例）。
+- 安装包按当前用户安装（免管理员、不弹 UAC），卸载项在「应用和功能」里。
+- 数据仍放在 exe 同级 `data`；安装版升级或卸载前请自行备份该目录。
+- Rust 版版本号的唯一来源是 `desktop/Cargo.toml` 的 workspace version；
+  `tauri.conf.json` 的 `version` 由单元测试锁死，两边不一致会直接测试失败。
 
 ---
 

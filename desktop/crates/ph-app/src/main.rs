@@ -189,8 +189,18 @@ impl App {
                 note("退出", "收到托盘退出命令，进程退出");
                 HostAction::Exit
             }
-            HostMessage::Command(CMD_SHOW_WINDOW | CMD_SETTINGS) => {
+            HostMessage::Command(CMD_SHOW_WINDOW) => {
                 self.open_window();
+                if let Some(window) = &self.window {
+                    window.show_page("devices");
+                }
+                HostAction::Continue
+            }
+            HostMessage::Command(CMD_SETTINGS) => {
+                self.open_window();
+                if let Some(window) = &self.window {
+                    window.show_page("settings");
+                }
                 HostAction::Continue
             }
             HostMessage::Command(CMD_REFRESH) => {
@@ -348,5 +358,44 @@ mod tests {
             with_trailing_separator(Path::new(r"D:\Data\PowerHub\")),
             r"D:\Data\PowerHub\"
         );
+    }
+
+    /// 版本号必须与 Tauri 清单一致，否则安装包、exe 属性与关于页会互相矛盾。
+    #[test]
+    fn tauri_conf_version_matches_crate() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../tauri.conf.json")).expect("解析 tauri.conf.json");
+        assert_eq!(conf["version"].as_str(), Some(VERSION));
+        assert_eq!(conf["productName"].as_str(), Some("PowerHub"));
+        assert_eq!(conf["bundle"]["active"], true);
+    }
+
+    /// 界面契约：关键节、控件与状态事件必须在产物里，改版时先跑这条再验收。
+    #[test]
+    fn ui_asset_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        for needle in [
+            "data-tauri-drag-region",
+            "page-devices",
+            "page-settings",
+            "device-grid",
+            "device-settings",
+            "data-pref=\"refresh_seconds\"",
+            "data-pref=\"low_battery_threshold\"",
+            "data-pref=\"notifications\"",
+            "data-pref=\"background_mode\"",
+            "data-reset=\"monitor\"",
+            "about-version",
+        ] {
+            assert!(html.contains(needle), "界面缺少契约元素：{needle}");
+        }
+        let js = include_str!("../ui/dist/app.js");
+        for needle in ["powerhub:state", "set_device_enabled", "reset_section", "toggleMaximize"] {
+            assert!(js.contains(needle), "脚本缺少契约调用：{needle}");
+        }
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in ["--seg-track", "grid-template-columns: 186px", "prefers-reduced-motion"] {
+            assert!(css.contains(needle), "样式缺少契约规则：{needle}");
+        }
     }
 }

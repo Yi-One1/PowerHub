@@ -32,6 +32,9 @@ async function init() {
   await listen("powerhub:state", (event) => {
     if (event && event.payload) render(event.payload);
   });
+  await listen("powerhub:page", (event) => {
+    if (event && event.payload) switchPage(event.payload);
+  });
   try {
     render(await invoke("get_state"));
   } catch (error) {
@@ -482,6 +485,12 @@ async function act(run) {
     clearFlash();
   } catch (error) {
     flashError(String(error));
+    // 失败时回读一次，把乐观改动的开关拨回真实值。
+    try {
+      render(await invoke("get_state"));
+    } catch (ignored) {
+      /* 读不到就保持错误提示 */
+    }
   }
 }
 

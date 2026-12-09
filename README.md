@@ -527,6 +527,9 @@ run.bat
 
 ## 十、还可以往哪走
 
+> 同类项目调研与改进建议（含 HaloBattery / battery-hub / Solaar 的横向对比）见
+> [`docs/COMPETITIVE_ANALYSIS.md`](docs/COMPETITIVE_ANALYSIS.md)。
+
 - 给未支持设备加一个"校准向导"：面板内引导抓包 → 自动生成 `parse` 配置。
 - 电量历史落盘（SQLite），面板里画 7 天曲线，顺便估算剩余可用时长。
 - 用 `--low-power` 模式：面板隐藏时 5 分钟一次，面板打开时 10 秒一次。

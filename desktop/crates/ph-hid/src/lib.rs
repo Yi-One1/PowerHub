@@ -20,6 +20,7 @@ pub mod model;
 pub mod native;
 pub mod protocol;
 pub mod rules;
+pub mod usb_port;
 pub mod util;
 pub mod vendor;
 pub mod xinput;

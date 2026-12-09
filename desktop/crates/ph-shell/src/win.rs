@@ -8,3 +8,9 @@ pub(crate) fn last_error_code() -> u32 {
     // SAFETY: GetLastError 无参数，只读当前线程的错误码。
     unsafe { windows::Win32::Foundation::GetLastError().0 }
 }
+
+/// 把字符串补成以 0 结尾的 UTF-16 缓冲。
+#[must_use]
+pub(crate) fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}

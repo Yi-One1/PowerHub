@@ -8,11 +8,12 @@ use std::collections::HashSet;
 use ph_core::config::DeviceConfig;
 use serde_json::Value;
 
-use crate::generic::read_generic_hid;
+use crate::generic::{is_truthy, read_generic_hid};
 use crate::info::HidDeviceInfo;
 use crate::logitech::read_logitech;
-use crate::model::{Reading, LINK_WIRED};
+use crate::model::{Reading, LINK_WIRED, LINK_WIRELESS};
 use crate::rules::{info_matches, sort_preferred};
+use crate::usb_port;
 use crate::util::{string_field, value_to_int};
 use crate::vendor::read_vendor_query;
 use crate::xinput;
@@ -44,6 +45,8 @@ pub fn read_device(
     used_slots: &mut HashSet<u32>,
 ) -> Reading {
     let mut reading = dispatch(cfg, infos, used_slots);
+    // 接收器与有线手柄共享 USB 实例 ID 的设备，用端口判别链路。
+    apply_port_link(&mut reading, cfg, infos);
     // 协议自己不知道链路时，才用配置里的静态声明兜底。
     if reading.link.is_empty() {
         if let Some(link) = string_field(&cfg.protocol, "link") {
@@ -51,6 +54,53 @@ pub fn read_device(
         }
     }
     reading
+}
+
+/// 用 USB 端口判别链路（飞智 / 迈从类"接收器与有线手柄同实例"的设备）。
+///
+/// 配置示例：
+///
+/// ```json
+/// "link": {
+///   "mode": "port",
+///   "wireless_port": "Port_#0011.Hub_#0001",
+///   "wired_charging": true
+/// }
+/// ```
+fn apply_port_link(reading: &mut Reading, cfg: &DeviceConfig, infos: &[HidDeviceInfo]) {
+    if !reading.ok || !reading.link.is_empty() {
+        return;
+    }
+    let Some(link_cfg) = cfg.protocol.get("link").and_then(Value::as_object) else {
+        return;
+    };
+    if link_cfg.get("mode").and_then(Value::as_str) != Some("port") {
+        return;
+    }
+    let Some(info) = candidate_infos(infos, cfg).into_iter().next() else {
+        return;
+    };
+    let Some(location) =
+        usb_port::location_from_vid_pid_serial(info.vid, info.pid, &info.serial)
+    else {
+        return;
+    };
+    let wireless_port = link_cfg.get("wireless_port").and_then(Value::as_str);
+    if port_is_wireless(&location, wireless_port) {
+        reading.link = LINK_WIRELESS.to_string();
+    } else {
+        reading.link = LINK_WIRED.to_string();
+        if is_truthy(link_cfg.get("wired_charging")) {
+            // 插线即由 USB 供电，官方驱动也显示充电图标。
+            reading.charging = Some(true);
+        }
+    }
+}
+
+/// 端口命中 `wireless_port` 即判为 2.4G；否则是有线。
+#[must_use]
+fn port_is_wireless(location: &str, wireless_port: Option<&str>) -> bool {
+    wireless_port.is_some_and(|port| port == location)
 }
 
 /// 按协议名分发；链路兜底在 [`read_device`] 里统一处理。
@@ -224,5 +274,53 @@ mod tests {
     fn demo_protocol_is_recognized() {
         assert!(is_demo(&device(json!({"name": "demo"}), json!({}))));
         assert!(!is_demo(&device(json!({"name": "hid"}), json!({}))));
+    }
+
+    #[test]
+    fn port_wireless_decision() {
+        assert!(port_is_wireless(
+            "Port_#0011.Hub_#0001",
+            Some("Port_#0011.Hub_#0001")
+        ));
+        assert!(!port_is_wireless(
+            "Port_#0012.Hub_#0001",
+            Some("Port_#0011.Hub_#0001")
+        ));
+        assert!(!port_is_wireless("Port_#0011.Hub_#0001", None));
+    }
+
+    #[test]
+    fn port_link_without_infos_leaves_reading_untouched() {
+        let cfg = device(
+            json!({"name": "hid", "link": {"mode": "port", "wireless_port": "x"}}),
+            json!({"vid": 1}),
+        );
+        let mut reading = Reading::success(50, None, "hid", "");
+        apply_port_link(&mut reading, &cfg, &[]);
+        assert!(reading.link.is_empty());
+        assert_eq!(reading.charging, None);
+    }
+
+    #[test]
+    fn port_link_ignores_other_modes() {
+        let cfg = device(
+            json!({"name": "hid", "link": {"mode": "static", "wireless_port": "x"}}),
+            json!({"vid": 1}),
+        );
+        let mut reading = Reading::success(50, None, "hid", "");
+        apply_port_link(&mut reading, &cfg, &[]);
+        assert!(reading.link.is_empty());
+    }
+
+    #[test]
+    fn port_link_does_not_override_existing_link() {
+        let cfg = device(
+            json!({"name": "hid", "link": {"mode": "port", "wireless_port": "x"}}),
+            json!({"vid": 1}),
+        );
+        let mut reading = Reading::success(50, None, "hid", "");
+        reading.link = LINK_WIRED.to_string();
+        apply_port_link(&mut reading, &cfg, &[]);
+        assert_eq!(reading.link, LINK_WIRED);
     }
 }

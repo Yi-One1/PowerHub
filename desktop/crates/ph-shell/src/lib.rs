@@ -10,6 +10,8 @@
 #![deny(unsafe_op_in_unsafe_fn)]
 #![warn(missing_docs)]
 
+pub mod autostart;
+pub mod fullscreen;
 pub mod host;
 pub mod logging;
 pub mod single_instance;

@@ -376,7 +376,7 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
 │     ├─ ph-core/           产品身份常量、数据目录解析、设备清单与偏好（纯逻辑）
 │     ├─ ph-hid/            HID 枚举 + HID++ / 厂商查询 / XInput 读数（含 ph-probe 真机脚本）
 │     ├─ ph-monitor/        监测状态机：在线/断连/休眠、历史曲线与 last_seen 持久化
-│     ├─ ph-shell/          日志、单实例、隐藏宿主窗口与消息循环
+│     ├─ ph-shell/          日志、单实例、隐藏宿主窗口、全屏检测与开机自启
 │     └─ ph-app/            主 exe（powerhub）：启动流程 + Tauri 窗口
 └─ tools/
    ├─ selfcheck.py          ★ 一键自检（环境/配置/逐台读数）

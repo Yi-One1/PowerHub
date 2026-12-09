@@ -12,12 +12,14 @@ publish.workspace = true
 ph-core = { path = "../ph-core" }
 
 # 与 BarWright 锁同一版本（=0.58.0）：单实例要 Threading，
-# 宿主窗口要 LibraryLoader / WindowsAndMessaging，日志要 SystemInformation。
+# 宿主窗口要 LibraryLoader / WindowsAndMessaging，日志要 SystemInformation，
+# 全屏检测要 Graphics_Gdi，开机自启要 System_Registry。
 windows = { version = "=0.58.0", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_Security",
     "Win32_System_LibraryLoader",
+    "Win32_System_Registry",
     "Win32_System_SystemInformation",
     "Win32_System_Threading",
     "Win32_UI_WindowsAndMessaging",

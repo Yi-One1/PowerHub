@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>电量中枢 PowerHub</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(120% 90% at 15% 0%, rgba(86, 156, 214, 0.22), transparent 60%),
+          radial-gradient(100% 80% at 95% 100%, rgba(124, 92, 214, 0.20), transparent 55%),
+          #101319;
+        color: #eef2f7;
+        user-select: none;
+      }
+      main {
+        width: min(560px, 84vw);
+        padding: 32px 36px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        background: rgba(28, 32, 40, 0.72);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+        backdrop-filter: blur(18px);
+      }
+      .brand {
+        display: flex;
+        align-items: baseline;
+        gap: 10px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .en {
+        color: #9fb0c6;
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      p {
+        margin: 18px 0 0;
+        color: #b8c4d4;
+        font-size: 14px;
+        line-height: 1.7;
+      }
+      .tag {
+        display: inline-block;
+        margin-top: 22px;
+        padding: 4px 10px;
+        border: 1px solid rgba(110, 190, 255, 0.35);
+        border-radius: 999px;
+        color: #8fd0ff;
+        font-size: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <h1>电量中枢</h1>
+        <span class="en">PowerHub</span>
+      </div>
+      <p>Rust + Tauri 2 骨架已就位。设备列表、托盘图标与设置页将在后续阶段接入。</p>
+      <span class="tag">v2.0.0 · 开发中</span>
+    </main>
+  </body>
+</html>

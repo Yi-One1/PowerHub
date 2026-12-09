@@ -1,0 +1,22 @@
+# cargo 构建配置：只放必须对所有构建一致的项。
+#
+# 目标三元组固定，产物路径恒为 target/x86_64-pc-windows-msvc/<profile>/；
+# 静态 CRT 让产物不依赖 VCRUNTIME140.dll / MSVCP140.dll；
+# 链接器用 rust-lld，避开 Git Bash 的 /usr/bin/link.exe 抢占。
+
+[build]
+target = "x86_64-pc-windows-msvc"
+
+[target.x86_64-pc-windows-msvc]
+rustflags = [
+    "-C", "target-feature=+crt-static",
+    "-C", "link-arg=/OPT:ICF",
+]
+linker = "rust-lld.exe"
+
+[env]
+# 未进 "x64 Native Tools" 时 LIB 为空，rust-lld 找不到 kernel32.lib 等 SDK 库。
+# cargo 只在环境变量缺失时注入（force = false）：
+#   · VS 开发者命令提示符 → 用你的 LIB，本段不生效；
+#   · 直接 cargo build → 用本段兜底。
+LIB = { value = 'D:\10_Apps\Installed\VS2026\VC\Tools\MSVC\14.52.37025\lib\x64;C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\ucrt\x64;C:\Program Files (x86)\Windows Kits\10\Lib\10.0.26100.0\um\x64', force = false }

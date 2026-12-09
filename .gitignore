@@ -13,6 +13,14 @@ dist/
 # ---- 运行期数据（源码运行时放这里，打包后跟着 exe 走）----
 data/
 
+# ---- Rust / Tauri ----
+desktop/target/
+desktop/crates/*/gen/
+desktop/crates/*/ui/node_modules/
+# 顶部的 dist/ 是 Python 打包产物规则，会误伤 Tauri 的前端产物目录
+!desktop/crates/*/ui/dist/
+!desktop/crates/*/ui/dist/**
+
 # ---- 测试与工具本地状态 ----
 .workbuddy/
 .pytest_cache/

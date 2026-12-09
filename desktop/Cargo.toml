@@ -1,0 +1,32 @@
+# 电量中枢 PowerHub —— Rust + Tauri 2 桌面版工作区
+#
+# 目录分层（与 BarWright 同构，但只保留本产品需要的部分）：
+#   crates/ph-core   纯逻辑：产品身份常量、数据目录解析、旧数据迁移（无 UI、无窗口）
+#   crates/ph-shell  壳：日志、单实例、隐藏宿主窗口与消息循环
+#   crates/ph-app    主 exe：启动流程 + Tauri 窗口
+#
+# 产物固定目标三元组，路径恒为 desktop/target/x86_64-pc-windows-msvc/<profile>/。
+
+[workspace]
+resolver = "2"
+members = ["crates/ph-core", "crates/ph-shell", "crates/ph-app"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT"
+authors = ["毅One"]
+publish = false
+
+# 发布构建：体积优先（与 BarWright 同一套取舍）。
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
+debug = false
+debug-assertions = false
+overflow-checks = false
+incremental = false

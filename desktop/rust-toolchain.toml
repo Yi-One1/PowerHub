@@ -1,0 +1,6 @@
+# 固定工具链与目标：stable 不钉死版本，避免每个新环境多下一份工具链。
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-msvc"]
+profile = "minimal"

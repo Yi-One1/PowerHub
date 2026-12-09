@@ -1,0 +1,21 @@
+[package]
+name = "ph-app"
+description = "电量中枢 PowerHub 主程序（启动流程 + Tauri 窗口）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "powerhub"
+path = "src/main.rs"
+
+[dependencies]
+ph-core = { path = "../ph-core" }
+ph-shell = { path = "../ph-shell" }
+tauri = { version = "2", features = [] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

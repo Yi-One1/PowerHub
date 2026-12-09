@@ -1,0 +1,281 @@
+//! 电量中枢 PowerHub 进程入口 —— G0 骨架：单实例 + 隐藏宿主窗口 + 一个 Tauri 窗口。
+//!
+//! # 现在有什么
+//!
+//! * 双击 = 单实例启动；第二次双击唤醒既有窗口后立即退出；
+//! * 一个 Tauri 窗口（原生标题栏），关窗即退出（托盘接入后改为隐藏）；
+//! * 数据目录跟着程序走：源码运行时 `<仓库根>\data`，打包后 `<exe 目录>\data`；
+//! * 旧版 Python 的 `preferences.json` / `devices.json` 首次启动自动复制；
+//! * `--version` / `--status` / `--help` 给脚本与验收用。
+//!
+//! # 退出码
+//!
+//! * `0` 正常（含第二实例激活后自行退出）；
+//! * `2` 未知参数；
+//! * `3` 运行时失败（宿主窗口创建不出来）。
+
+// 窗口子系统：双击时不弹控制台；管道里的 stdout 仍可被脚本读到。
+#![windows_subsystem = "windows"]
+
+mod storage;
+mod ui;
+
+use std::path::Path;
+use std::process::ExitCode;
+
+use ph_shell::host::{self, Host, HostAction, HostHwnd, HostMessage};
+use ph_shell::{logging, single_instance};
+
+/// 本 exe 的版本。唯一来源是本 crate 的 `Cargo.toml`。
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// 宿主窗口类名。第二实例的 `FindWindowW` 按它找到既有实例。
+const WINDOW_CLASS: &str = "PowerHub.MainWindow";
+
+/// 菜单命令：退出。新命令只能追加编号，不要重排既有的。
+pub(crate) const CMD_QUIT: u32 = 3;
+
+/// 未知参数。
+const EXIT_USAGE: u8 = 2;
+/// 运行时失败（宿主窗口创建不出来）。
+const EXIT_RUNTIME: u8 = 3;
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    match args.next().as_deref() {
+        // 无参数 = 用户手动启动；`--autostart` 由以后的开机自启注册项调用，
+        // 现在与手动启动同路（还没有「启动时最小化」开关）。
+        None | Some("--autostart") => run_app(),
+        Some("--version" | "-V") => {
+            println!("{}", version_line());
+            ExitCode::SUCCESS
+        }
+        Some("--status") => {
+            let prepared = storage::prepare();
+            for line in status_lines(&prepared.dir) {
+                println!("{line}");
+            }
+            ExitCode::SUCCESS
+        }
+        Some("--help" | "-h") => {
+            println!("{}", help_text());
+            ExitCode::SUCCESS
+        }
+        Some(other) => {
+            eprintln!("未知参数：{other}");
+            eprintln!();
+            eprintln!("{}", help_text());
+            ExitCode::from(EXIT_USAGE)
+        }
+    }
+}
+
+/// 常驻形态：单实例守卫 → 隐藏宿主窗口 → 打开窗口 → 消息循环。
+fn run_app() -> ExitCode {
+    // 守卫必须活到消息循环结束；提前 drop 等于放弃单实例。
+    let Some(_guard) = single_instance::acquire(ph_core::MUTEX_NAME) else {
+        // 第二实例：唤醒既有窗口后立即退出。窗口可能尚未建好，投递失败也照常退出。
+        let _ = single_instance::activate_existing(WINDOW_CLASS, host::ACTIVATE_MSG);
+        return ExitCode::SUCCESS;
+    };
+
+    // 数据目录必须在读配置、写日志之前定好：后面所有落盘都跟着它。
+    let prepared = storage::prepare();
+    // 日志超上限就归档（只在启动做：运行中换文件会让预览的实时跟随断掉）。
+    logging::rotate_on_start(ph_core::LOG_FILE_NAME);
+    // 崩溃留证据：release 是 panic=abort，钩子是崩溃前唯一能写日志的地方。
+    logging::install_panic_hook(ph_core::LOG_FILE_NAME);
+    let mut app = App::new(&prepared);
+
+    let Some(host) = Host::create(WINDOW_CLASS) else {
+        logging::note(ph_core::LOG_FILE_NAME, "启动", "宿主窗口创建失败，退出");
+        return ExitCode::from(EXIT_RUNTIME);
+    };
+    app.hwnd = Some(host.hwnd());
+    app.open_window();
+
+    // 处理函数接管 App 的所有权；消息循环结束时一并释放。
+    let code = host.run(Box::new(move |message| app.handle(message)));
+    if code == 0 {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(EXIT_RUNTIME)
+    }
+}
+
+/// 主线程上的运行期状态（窗口只在第一次打开时创建，之后复用）。
+struct App {
+    hwnd: Option<HostHwnd>,
+    window: Option<ui::Window>,
+}
+
+impl App {
+    /// 写启动日志。此时还没有窗口。
+    fn new(prepared: &storage::Prepared) -> Self {
+        note(
+            "启动",
+            &format!(
+                "{} v{}，数据目录 {}",
+                ph_core::full_name(),
+                VERSION,
+                prepared.dir.display()
+            ),
+        );
+        if !prepared.copied.is_empty() {
+            note(
+                "数据",
+                &format!("已从旧目录复制：{}", prepared.copied.join("、")),
+            );
+        }
+        Self {
+            hwnd: None,
+            window: None,
+        }
+    }
+
+    /// 处理一条窗口消息。
+    fn handle(&mut self, message: HostMessage) -> HostAction {
+        match message {
+            HostMessage::Command(CMD_QUIT) => {
+                note("退出", "窗口已关闭，进程退出");
+                HostAction::Exit
+            }
+            HostMessage::Command(other) => {
+                note("菜单", &format!("未知命令 {other}，已忽略"));
+                HostAction::Continue
+            }
+            HostMessage::Activate => {
+                self.open_window();
+                HostAction::Continue
+            }
+            // 托盘与 explorer 重启留到 G5；现在收到也什么都不做。
+            HostMessage::Tray(_) | HostMessage::TaskbarCreated => HostAction::Continue,
+        }
+    }
+
+    /// 打开窗口；已经开着就只叫到前面。
+    fn open_window(&mut self) {
+        if let Some(window) = &self.window {
+            window.show();
+            return;
+        }
+        let Some(hwnd) = self.hwnd else {
+            return;
+        };
+        match ui::open(hwnd.0 as isize, &ph_core::full_name()) {
+            Ok(window) => {
+                self.window = Some(window);
+                note("窗口", "窗口已打开");
+            }
+            Err(e) => note("窗口", &format!("窗口打不开：{e}")),
+        }
+    }
+}
+
+/// 写一行运行日志。日志文件名统一从 [`ph_core::LOG_FILE_NAME`] 取，避免分叉。
+fn note(tag: &str, line: &str) {
+    logging::note(ph_core::LOG_FILE_NAME, tag, line);
+}
+
+/// `--version` 的一行输出：`电量中枢 PowerHub v2.0.0`。
+///
+/// 纯函数：不碰 stdout，便于单测锁死格式。
+fn version_line() -> String {
+    format!("{} v{}", ph_core::full_name(), VERSION)
+}
+
+/// `--status` 的输出行。
+///
+/// 输出的资源名是验收用的：数据目录 / 互斥体 / 窗口类必须与 Python 版、
+/// 与其它实例拉开，逐行打出来就能直接比对。
+fn status_lines(dir: &Path) -> Vec<String> {
+    vec![
+        format!("产品        : {}", ph_core::full_name()),
+        format!("版本        : v{VERSION}"),
+        String::from("启动形态    : 单实例 + 隐藏宿主窗口 + Tauri 窗口（骨架阶段，暂无托盘）"),
+        format!("数据目录    : {}", with_trailing_separator(dir)),
+        format!("单实例互斥体: {}", ph_core::MUTEX_NAME),
+        format!("窗口类      : {WINDOW_CLASS}"),
+        format!("日志文件    : {}", ph_core::LOG_FILE_NAME),
+    ]
+}
+
+/// 目录展示形态：统一以 `\` 结尾，脚本与文档的写法不会分叉。
+fn with_trailing_separator(dir: &Path) -> String {
+    let shown = dir.display().to_string();
+    if shown.ends_with('\\') {
+        shown
+    } else {
+        format!("{shown}\\")
+    }
+}
+
+/// `--help` 的全文。纯函数，便于测试断言"用法里列出了所有支持的参数"。
+fn help_text() -> String {
+    format!(
+        "{name} v{version}\n\
+         \n\
+         2.4G 无线外设电量监测工具（常驻托盘；当前为 Rust + Tauri 2 骨架阶段）。\n\
+         \n\
+         用法:\n\
+         \x20 powerhub              启动并打开窗口\n\
+         \x20 powerhub --autostart  由开机自启调用（目前与手动启动相同）\n\
+         \x20 powerhub --version    打印产品名与版本\n\
+         \x20 powerhub --status     打印数据目录 / 互斥体 / 窗口类\n\
+         \x20 powerhub --help       打印本说明",
+        name = ph_core::full_name(),
+        version = VERSION,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_line_uses_full_name_and_own_crate_version() {
+        assert_eq!(version_line(), format!("电量中枢 PowerHub v{VERSION}"));
+    }
+
+    /// 窗口类名是第二实例的检索键，改了就等于单实例失效。
+    #[test]
+    fn window_class_is_stable() {
+        assert_eq!(WINDOW_CLASS, "PowerHub.MainWindow");
+    }
+
+    #[test]
+    fn status_lines_expose_runtime_resources() {
+        let lines =
+            status_lines(Path::new(r"C:\Apps\PowerHub\data")).join("\n");
+        assert!(lines.contains("电量中枢 PowerHub"), "{lines}");
+        assert!(lines.contains(&format!("版本        : v{VERSION}")), "{lines}");
+        assert!(
+            lines.contains(r"数据目录    : C:\Apps\PowerHub\data\"),
+            "数据目录行必须补尾部分隔符：{lines}"
+        );
+        assert!(
+            lines.contains(r"单实例互斥体: Local\PowerHub.SingleInstance"),
+            "{lines}"
+        );
+        assert!(lines.contains("窗口类      : PowerHub.MainWindow"), "{lines}");
+        assert!(lines.contains("日志文件    : app.log"), "{lines}");
+    }
+
+    #[test]
+    fn help_text_lists_every_supported_flag() {
+        let help = help_text();
+        for flag in ["--autostart", "--version", "--status", "--help"] {
+            assert!(help.contains(flag), "用法里缺少 {flag}：{help}");
+        }
+        assert!(help.contains("电量中枢 PowerHub"), "{help}");
+    }
+
+    /// 数据目录展示形态：已带分隔符时不再重复补。
+    #[test]
+    fn trailing_separator_is_idempotent() {
+        assert_eq!(
+            with_trailing_separator(Path::new(r"D:\Data\PowerHub\")),
+            r"D:\Data\PowerHub\"
+        );
+    }
+}

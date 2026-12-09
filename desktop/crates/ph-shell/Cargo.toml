@@ -1,0 +1,24 @@
+[package]
+name = "ph-shell"
+description = "电量中枢 PowerHub 的壳：日志、单实例、隐藏宿主窗口与消息循环（不含 UI）"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[dependencies]
+ph-core = { path = "../ph-core" }
+
+# 与 BarWright 锁同一版本（=0.58.0）：单实例要 Threading，
+# 宿主窗口要 LibraryLoader / WindowsAndMessaging，日志要 SystemInformation。
+windows = { version = "=0.58.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_SystemInformation",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

@@ -17,6 +17,7 @@ ph-core = { path = "../ph-core" }
 ph-hid = { path = "../ph-hid" }
 ph-monitor = { path = "../ph-monitor" }
 ph-shell = { path = "../ph-shell" }
+serde_json = { version = "1", features = ["preserve_order"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
 

@@ -16,13 +16,14 @@ use ph_monitor::{Monitor, Snapshot};
 use ph_shell::icon::{render_battery_icon, IconSpec};
 use ph_shell::{fullscreen, logging};
 
+use crate::shared::Shared;
 use crate::ui::{TrayItem, Window};
 
 /// 托盘图标尺寸（Windows 会按 DPI 缩放）。
 pub const TRAY_ICON_SIZE: u32 = 32;
 
 /// 扫描线程的控制句柄。
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ScanWorker {
     /// 手动刷新标志。
     refresh: Arc<AtomicBool>,
@@ -43,7 +44,7 @@ impl ScanWorker {
 }
 
 /// 启动扫描线程。
-pub fn spawn(registry: DeviceRegistry, prefs: Preferences, window: Window) -> ScanWorker {
+pub fn spawn(shared: Arc<Shared>, window: Window) -> ScanWorker {
     let refresh = Arc::new(AtomicBool::new(false));
     let lock = Arc::new(Mutex::new(()));
     let wake = Arc::new(Condvar::new());
@@ -53,7 +54,7 @@ pub fn spawn(registry: DeviceRegistry, prefs: Preferences, window: Window) -> Sc
     let thread_wake = wake.clone();
     let _ = std::thread::Builder::new()
         .name(String::from("ph-scan"))
-        .spawn(move || run_loop(registry, prefs, window, thread_refresh, thread_lock, thread_wake));
+        .spawn(move || run_loop(shared, window, thread_refresh, thread_lock, thread_wake));
 
     ScanWorker {
         refresh,
@@ -64,24 +65,36 @@ pub fn spawn(registry: DeviceRegistry, prefs: Preferences, window: Window) -> Sc
 
 /// 线程主体：先扫一轮，然后按刷新间隔等待（可被手动刷新立即唤醒）。
 fn run_loop(
-    registry: DeviceRegistry,
-    prefs: Preferences,
+    shared: Arc<Shared>,
     window: Window,
     refresh: Arc<AtomicBool>,
     lock: Arc<Mutex<()>>,
     wake: Arc<Condvar>,
 ) {
-    let mut monitor = Monitor::new(registry.clone(), prefs.clone());
+    let mut monitor = Monitor::new(shared.registry_snapshot(), shared.prefs_snapshot());
     let mut notifier = ph_monitor::Notifier::default();
 
     loop {
         let started = std::time::Instant::now();
         let now = unix_seconds();
+        let registry = shared.registry_snapshot();
+        let prefs = shared.prefs_snapshot();
+        monitor.set_registry(registry.clone());
+        monitor.set_prefs(prefs.clone());
+
         let infos = enumerate_devices();
         let snapshots = monitor.scan_once(&infos, now);
+        {
+            let mut slot = shared
+                .snapshots
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            *slot = snapshots.clone();
+        }
         let items = tray_items(&registry, &prefs, &snapshots);
         let count = items.len();
         window.update_trays(items);
+        window.emit_state(shared.state());
 
         let muted = prefs.mute_in_fullscreen && fullscreen::foreground_is_fullscreen();
         let notices = notifier.plan(&snapshots, &registry, &prefs, now, muted);

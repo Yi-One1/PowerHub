@@ -80,6 +80,11 @@ impl Monitor {
         self.prefs = prefs;
     }
 
+    /// 替换设备清单（设置页改完开关后由扫描线程每轮同步）。
+    pub fn set_registry(&mut self, registry: DeviceRegistry) {
+        self.registry = registry;
+    }
+
     /// 扫一轮：对每台启用设备读数并合并成快照。
     pub fn scan_once(
         &mut self,

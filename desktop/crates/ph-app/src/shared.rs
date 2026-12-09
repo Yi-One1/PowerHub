@@ -1,0 +1,530 @@
+//! 界面与后台线程共享的状态，以及前端调用的设置操作。
+//!
+//! 分工：
+//!
+//! * 扫描线程每轮从这里取设备清单与偏好，扫完把快照写回来；
+//! * Tauri 命令在这里改偏好 / 设备清单并落盘，然后唤醒扫描线程。
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+
+use ph_core::config::{DeviceRegistry, STYLES};
+use ph_core::prefs::{Preferences, BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE};
+use ph_monitor::{presence, Snapshot};
+use serde_json::{json, Value};
+
+use crate::worker::{unix_seconds, ScanWorker};
+
+/// 共享状态。
+pub struct Shared {
+    /// 设备清单。
+    pub registry: Mutex<DeviceRegistry>,
+    /// 用户偏好。
+    pub prefs: Mutex<Preferences>,
+    /// 最近一轮快照。
+    pub snapshots: Mutex<HashMap<String, Snapshot>>,
+    /// 数据目录（偏好落盘位置）。
+    pub data_dir: PathBuf,
+    /// 扫描线程句柄（窗口建好后才有）。
+    pub worker: Mutex<Option<ScanWorker>>,
+}
+
+impl Shared {
+    /// 构造。
+    #[must_use]
+    pub fn new(registry: DeviceRegistry, prefs: Preferences, data_dir: PathBuf) -> Self {
+        Self {
+            registry: Mutex::new(registry),
+            prefs: Mutex::new(prefs),
+            snapshots: Mutex::new(HashMap::new()),
+            data_dir,
+            worker: Mutex::new(None),
+        }
+    }
+
+    /// 设备清单快照。
+    #[must_use]
+    pub fn registry_snapshot(&self) -> DeviceRegistry {
+        self.registry
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// 偏好快照。
+    #[must_use]
+    pub fn prefs_snapshot(&self) -> Preferences {
+        self.prefs
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// 安装扫描线程句柄。
+    pub fn set_worker(&self, worker: ScanWorker) {
+        let mut slot = self.worker.lock().unwrap_or_else(|error| error.into_inner());
+        *slot = Some(worker);
+    }
+
+    /// 唤醒扫描线程（设置改完后立即生效）。
+    pub fn trigger_refresh(&self) {
+        let worker = self
+            .worker
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        if let Some(worker) = worker {
+            worker.refresh();
+        }
+    }
+
+    /// 保存偏好；写不进去返回 `false`。
+    fn save_prefs(&self) -> bool {
+        let prefs = self.prefs_snapshot();
+        prefs.save(&self.data_dir.join("preferences.json"))
+    }
+
+    /// 保存设备清单用户层。
+    fn save_registry(&self) -> bool {
+        let registry = self.registry_snapshot();
+        registry.save_to(&self.data_dir)
+    }
+
+    /// 当前界面状态（序列化成前端直接消费的 JSON）。
+    #[must_use]
+    pub fn state(&self) -> Value {
+        let registry = self.registry_snapshot();
+        let prefs = self.prefs_snapshot();
+        let snapshots = self
+            .snapshots
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone();
+        let now = unix_seconds();
+        let devices = registry.devices();
+        let hide_seconds = presence::effective_hide_seconds(&prefs);
+
+        let views: Vec<Value> = devices
+            .iter()
+            .map(|device| {
+                let type_config = registry.type_of(device);
+                let hidden = !presence::is_present(
+                    snapshots.get(&device.id),
+                    now,
+                    hide_seconds,
+                    prefs.last_seen.get(&device.id).copied(),
+                );
+                json!({
+                    "id": device.id,
+                    "display_name": device.display_name,
+                    "subtitle": device.subtitle,
+                    "type_label": type_config.label,
+                    "enabled": device.enabled,
+                    "hidden": hidden,
+                    "color": prefs.color_for_device(&device.id, &device.device_type),
+                    "style": prefs.style_for_device(&device.id, &device.device_type),
+                    "tray_visible": !prefs.tray_hidden_devices.contains(&device.id),
+                    "snapshot": snapshots.get(&device.id).map(|snapshot| snapshot_view(snapshot, &prefs, now)),
+                })
+            })
+            .collect();
+
+        let owned: Vec<ph_core::config::DeviceConfig> = devices.to_vec();
+        let hidden = presence::hidden_devices(&owned, &snapshots, &prefs, now).len();
+        let online = snapshots.values().filter(|snapshot| snapshot.online).count();
+        let readable = snapshots
+            .values()
+            .filter(|snapshot| snapshot.level.is_some())
+            .count();
+        let last_sync = snapshots
+            .values()
+            .map(|snapshot| snapshot.updated_at)
+            .fold(0.0, f64::max);
+
+        json!({
+            "version": env!("CARGO_PKG_VERSION"),
+            "product": ph_core::full_name(),
+            "data_dir": self.data_dir.display().to_string(),
+            "autostart": ph_shell::autostart::is_enabled(),
+            "prefs": prefs_view(&prefs),
+            "devices": views,
+            "counts": {
+                "total": devices.len(),
+                "enabled": devices.iter().filter(|device| device.enabled).count(),
+                "online": online,
+                "readable": readable,
+                "hidden": hidden,
+            },
+            "last_sync": last_sync,
+            "now": now,
+        })
+    }
+
+    /// 修改一个偏好项；成功返回 `Ok`。
+    pub fn apply_pref(&self, key: &str, value: &Value) -> Result<(), String> {
+        let mut prefs = self
+            .prefs
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        match key {
+            "refresh_seconds" => {
+                prefs.refresh_seconds = int_value(value, key)?.clamp(10, 600);
+            }
+            "low_battery_threshold" => {
+                prefs.low_battery_threshold = int_value(value, key)?.clamp(0, 90);
+            }
+            "offline_hide_seconds" => {
+                prefs.offline_hide_seconds = int_value(value, key)?.clamp(1, 3600);
+            }
+            "notifications" => prefs.notifications = bool_value(value, key)?,
+            "mute_in_fullscreen" => prefs.mute_in_fullscreen = bool_value(value, key)?,
+            "auto_hide_offline" => prefs.auto_hide_offline = bool_value(value, key)?,
+            "tray_show_percent" => prefs.tray_show_percent = bool_value(value, key)?,
+            "start_minimized" => prefs.start_minimized = bool_value(value, key)?,
+            "background_mode" => {
+                let mode = value
+                    .as_str()
+                    .ok_or_else(|| format!("{key} 需要字符串"))?;
+                if ![BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE].contains(&mode) {
+                    return Err(format!("不认识的背景模式：{mode}"));
+                }
+                prefs.background_mode = mode.to_string();
+            }
+            "device_order" => prefs.device_order = string_vec(value, key)?,
+            "tray_hidden_devices" => prefs.tray_hidden_devices = string_vec(value, key)?,
+            other => return Err(format!("未知设置项：{other}")),
+        }
+        drop(prefs);
+        if !self.save_prefs() {
+            return Err(String::from("偏好保存失败"));
+        }
+        Ok(())
+    }
+
+    /// 启用 / 停用设备。
+    pub fn set_device_enabled(&self, device_id: &str, enabled: bool) -> Result<(), String> {
+        let changed = {
+            let mut registry = self
+                .registry
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            registry.set_enabled(device_id, enabled)
+        };
+        if !changed {
+            return Err(format!("设备不存在：{device_id}"));
+        }
+        if !self.save_registry() {
+            return Err(String::from("设备清单保存失败"));
+        }
+        Ok(())
+    }
+
+    /// 设置单台设备的颜色。
+    pub fn set_device_color(&self, device_id: &str, color: &str) -> Result<(), String> {
+        if !color.starts_with('#') || color.len() != 7 {
+            return Err(String::from("颜色必须是 #RRGGBB"));
+        }
+        {
+            let mut prefs = self
+                .prefs
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            prefs
+                .device_colors
+                .insert(device_id.to_string(), color.to_string());
+        }
+        if !self.save_prefs() {
+            return Err(String::from("偏好保存失败"));
+        }
+        Ok(())
+    }
+
+    /// 设置单台设备的样式。
+    pub fn set_device_style(&self, device_id: &str, style: &str) -> Result<(), String> {
+        if !STYLES.contains(&style) {
+            return Err(format!("未知样式：{style}"));
+        }
+        {
+            let mut prefs = self
+                .prefs
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            prefs
+                .device_styles
+                .insert(device_id.to_string(), style.to_string());
+        }
+        if !self.save_prefs() {
+            return Err(String::from("偏好保存失败"));
+        }
+        Ok(())
+    }
+
+    /// 单台设备是否在托盘显示。
+    pub fn set_device_tray_visible(&self, device_id: &str, visible: bool) -> Result<(), String> {
+        {
+            let mut prefs = self
+                .prefs
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            prefs.tray_hidden_devices.retain(|id| id != device_id);
+            if !visible {
+                prefs.tray_hidden_devices.push(device_id.to_string());
+            }
+        }
+        if !self.save_prefs() {
+            return Err(String::from("偏好保存失败"));
+        }
+        Ok(())
+    }
+
+    /// 在设备顺序里上移 / 下移一格。
+    pub fn move_device(&self, device_id: &str, delta: i32) -> Result<(), String> {
+        let registry = self.registry_snapshot();
+        let prefs = self.prefs_snapshot();
+        let mut order: Vec<String> = registry
+            .devices()
+            .iter()
+            .map(|device| device.id.clone())
+            .collect();
+        // 先把已有自定义顺序排到前面。
+        if !prefs.device_order.is_empty() {
+            order.sort_by_key(|id| {
+                prefs
+                    .device_order
+                    .iter()
+                    .position(|item| item == id)
+                    .unwrap_or(usize::MAX)
+            });
+        }
+        let Some(index) = order.iter().position(|id| id == device_id) else {
+            return Err(format!("设备不存在：{device_id}"));
+        };
+        let target = index as i32 + delta;
+        if target < 0 || target as usize >= order.len() {
+            return Ok(());
+        }
+        order.swap(index, target as usize);
+        {
+            let mut prefs = self
+                .prefs
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            prefs.device_order = order;
+        }
+        if !self.save_prefs() {
+            return Err(String::from("偏好保存失败"));
+        }
+        Ok(())
+    }
+
+    /// 开启 / 关闭开机自启（写注册表 + 落盘偏好）。
+    pub fn set_autostart(&self, enabled: bool) -> Result<(), String> {
+        if !ph_shell::autostart::apply(enabled) {
+            return Err(String::from("写开机自启注册表失败"));
+        }
+        {
+            let mut prefs = self
+                .prefs
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            prefs.autostart = enabled;
+        }
+        if !self.save_prefs() {
+            return Err(String::from("偏好保存失败"));
+        }
+        Ok(())
+    }
+
+    /// 恢复某一节的默认值。
+    pub fn reset_section(&self, section: &str) -> Result<(), String> {
+        {
+            let mut prefs = self
+                .prefs
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            match section {
+                "monitor" => {
+                    prefs.refresh_seconds = 60;
+                    prefs.low_battery_threshold = 20;
+                    prefs.notifications = true;
+                    prefs.mute_in_fullscreen = true;
+                    prefs.auto_hide_offline = true;
+                    prefs.offline_hide_seconds = 600;
+                }
+                "display" => {
+                    prefs.tray_show_percent = false;
+                    prefs.background_mode = BACKGROUND_LIVE_GLASS.to_string();
+                }
+                "startup" => {
+                    prefs.start_minimized = true;
+                }
+                "devices" => {
+                    prefs.device_colors.clear();
+                    prefs.device_styles.clear();
+                    prefs.device_order.clear();
+                    prefs.tray_hidden_devices.clear();
+                }
+                other => return Err(format!("未知设置节：{other}")),
+            }
+        }
+        if !self.save_prefs() {
+            return Err(String::from("偏好保存失败"));
+        }
+        Ok(())
+    }
+}
+
+/// 快照的前端视图。
+fn snapshot_view(snapshot: &Snapshot, prefs: &Preferences, now: f64) -> Value {
+    json!({
+        "level": snapshot.display_level(),
+        "charging": snapshot.display_charging(),
+        "online": snapshot.online,
+        "sleeping": snapshot.sleeping,
+        "link": snapshot.link_label(),
+        "source": snapshot.source_label(),
+        "detail": snapshot.detail,
+        "status": snapshot.status_text(prefs.low_battery_threshold),
+        "updated_at": snapshot.updated_at,
+        "age": snapshot.age_text(now),
+        "history": snapshot.history,
+    })
+}
+
+/// 偏好视图。
+fn prefs_view(prefs: &Preferences) -> Value {
+    json!({
+        "refresh_seconds": prefs.refresh_seconds,
+        "low_battery_threshold": prefs.low_battery_threshold,
+        "notifications": prefs.notifications,
+        "mute_in_fullscreen": prefs.mute_in_fullscreen,
+        "auto_hide_offline": prefs.auto_hide_offline,
+        "offline_hide_seconds": prefs.offline_hide_seconds,
+        "tray_show_percent": prefs.tray_show_percent,
+        "background_mode": prefs.background_mode,
+        "start_minimized": prefs.start_minimized,
+        "autostart": prefs.autostart,
+        "device_order": prefs.device_order,
+        "tray_hidden_devices": prefs.tray_hidden_devices,
+    })
+}
+
+/// 取整数值。
+fn int_value(value: &Value, key: &str) -> Result<i64, String> {
+    value
+        .as_i64()
+        .ok_or_else(|| format!("{key} 需要整数"))
+}
+
+/// 取布尔值。
+fn bool_value(value: &Value, key: &str) -> Result<bool, String> {
+    value
+        .as_bool()
+        .ok_or_else(|| format!("{key} 需要布尔值"))
+}
+
+/// 取字符串数组。
+fn string_vec(value: &Value, key: &str) -> Result<Vec<String>, String> {
+    let items = value
+        .as_array()
+        .ok_or_else(|| format!("{key} 需要字符串数组"))?;
+    items
+        .iter()
+        .map(|item| {
+            item.as_str()
+                .map(ToString::to_string)
+                .ok_or_else(|| format!("{key} 需要字符串数组"))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ph_core::config::BUNDLED_DEVICES_JSON;
+
+    fn shared() -> Shared {
+        let registry = DeviceRegistry::from_json(BUNDLED_DEVICES_JSON, None);
+        Shared::new(
+            registry,
+            Preferences::default(),
+            std::env::temp_dir(),
+        )
+    }
+
+    #[test]
+    fn state_has_all_devices_and_counts() {
+        let shared = shared();
+        let state = shared.state();
+        assert_eq!(state["devices"].as_array().unwrap().len(), 4);
+        assert_eq!(state["counts"]["total"], 4);
+        assert!(state["product"].as_str().unwrap().contains("PowerHub"));
+    }
+
+    #[test]
+    fn prefs_are_validated_and_clamped() {
+        let shared = shared();
+        assert!(shared.apply_pref("refresh_seconds", &json!(2)).is_ok());
+        assert_eq!(shared.prefs_snapshot().refresh_seconds, 10);
+        assert!(shared
+            .apply_pref("background_mode", &json!("neon"))
+            .is_err());
+        assert!(shared.apply_pref("unknown", &json!(1)).is_err());
+        assert_eq!(shared.prefs_snapshot().background_mode, BACKGROUND_LIVE_GLASS);
+    }
+
+    #[test]
+    fn device_actions_update_registry_and_prefs() {
+        let shared = shared();
+        shared
+            .set_device_enabled("logitech-gpx-superlight", false)
+            .unwrap();
+        assert!(!shared
+            .registry_snapshot()
+            .get("logitech-gpx-superlight")
+            .unwrap()
+            .enabled);
+
+        shared
+            .set_device_color("logitech-gpx-superlight", "#123456")
+            .unwrap();
+        assert_eq!(
+            shared
+                .prefs_snapshot()
+                .device_colors
+                .get("logitech-gpx-superlight")
+                .map(String::as_str),
+            Some("#123456")
+        );
+
+        shared
+            .set_device_style("logitech-gpx-superlight", "bar")
+            .unwrap();
+        assert!(shared
+            .set_device_style("logitech-gpx-superlight", "pie")
+            .is_err());
+    }
+
+    #[test]
+    fn reset_monitor_section_restores_defaults() {
+        let shared = shared();
+        shared.apply_pref("refresh_seconds", &json!(20)).unwrap();
+        shared.reset_section("monitor").unwrap();
+        let prefs = shared.prefs_snapshot();
+        assert_eq!(prefs.refresh_seconds, 60);
+        assert_eq!(prefs.low_battery_threshold, 20);
+    }
+
+    #[test]
+    fn move_device_changes_order() {
+        let shared = shared();
+        shared.move_device("edifier-g3max", -1).unwrap();
+        let order = shared.prefs_snapshot().device_order;
+        let index = order
+            .iter()
+            .position(|id| id == "edifier-g3max")
+            .unwrap();
+        assert!(index < 3);
+    }
+}

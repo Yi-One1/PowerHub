@@ -17,15 +17,16 @@ use std::time::Duration;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
 use ph_shell::host;
 use ph_shell::logging;
 
+use crate::shared::Shared;
 use crate::{
-    CMD_QUIT, CMD_REFRESH, CMD_SETTINGS, CMD_SHOW_WINDOW, TRAY_MENU_REFRESH, TRAY_MENU_SETTINGS,
-    TRAY_MENU_SHOW, TRAY_MENU_QUIT,
+    CMD_QUIT, CMD_REFRESH, CMD_SETTINGS, CMD_SHOW_WINDOW, TRAY_MENU_QUIT, TRAY_MENU_REFRESH,
+    TRAY_MENU_SETTINGS, TRAY_MENU_SHOW,
 };
 
 /// 窗口标签。只有一个窗口，标签写成常量避免前后端各写一份字符串。
@@ -62,7 +63,13 @@ pub struct Window {
 /// # Errors
 ///
 /// 窗口建不出来（WebView2 缺失、资源损坏）、或 30 秒内没就绪。
-pub fn open(hwnd: isize, title: &str, initial: Vec<TrayItem>) -> Result<Window, String> {
+pub fn open(
+    hwnd: isize,
+    title: &str,
+    initial: Vec<TrayItem>,
+    visible: bool,
+    shared: Arc<Shared>,
+) -> Result<Window, String> {
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<AppHandle, String>>();
     let tx_in_setup = ready_tx.clone();
     let title = title.to_string();
@@ -75,6 +82,20 @@ pub fn open(hwnd: isize, title: &str, initial: Vec<TrayItem>) -> Result<Window, 
             let setup_title = title;
             let result = tauri::Builder::default()
                 .plugin(tauri_plugin_notification::init())
+                .manage(shared)
+                .invoke_handler(tauri::generate_handler![
+                    crate::commands::get_state,
+                    crate::commands::update_pref,
+                    crate::commands::set_device_enabled,
+                    crate::commands::set_device_color,
+                    crate::commands::set_device_style,
+                    crate::commands::set_device_tray_visible,
+                    crate::commands::move_device,
+                    crate::commands::refresh_now,
+                    crate::commands::set_autostart,
+                    crate::commands::reset_section,
+                    crate::commands::open_data_dir,
+                ])
                 // **必须调**：tao 默认拒绝在主线程之外创建事件循环。
                 .any_thread()
                 .setup(move |app| {
@@ -84,14 +105,17 @@ pub fn open(hwnd: isize, title: &str, initial: Vec<TrayItem>) -> Result<Window, 
                         WebviewUrl::App(String::from("index.html").into()),
                     )
                     .title(&setup_title)
-                    .inner_size(760.0, 560.0)
-                    .min_inner_size(560.0, 420.0)
+                    .inner_size(880.0, 620.0)
+                    .min_inner_size(720.0, 520.0)
                     .center()
-                    .visible(true)
+                    .decorations(false)
+                    .visible(visible)
                     .build();
                     match built {
                         Ok(window) => {
-                            let _ = window.set_focus();
+                            if visible {
+                                let _ = window.set_focus();
+                            }
                             apply_trays(app.handle(), &ids_in_setup, &initial, hwnd);
                             let _ = tx_in_setup.send(Ok(app.handle().clone()));
                             Ok(())
@@ -156,6 +180,11 @@ impl Window {
         let _ = inner.run_on_main_thread(move || {
             apply_trays(&app, &ids, &items, hwnd);
         });
+    }
+
+    /// 把最新状态推给前端。
+    pub fn emit_state(&self, state: serde_json::Value) {
+        let _ = self.app.emit("powerhub:state", state);
     }
 
     /// 弹一条系统通知；失败只写日志，不影响下一轮扫描。

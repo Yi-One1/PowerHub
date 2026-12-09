@@ -1,77 +1,244 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>电量中枢 PowerHub</title>
-    <style>
-      :root {
-        color-scheme: dark;
-        font-family: "Microsoft YaHei UI", "Segoe UI", sans-serif;
-      }
-      * { box-sizing: border-box; }
-      html, body { height: 100%; margin: 0; }
-      body {
-        display: grid;
-        place-items: center;
-        background:
-          radial-gradient(120% 90% at 15% 0%, rgba(86, 156, 214, 0.22), transparent 60%),
-          radial-gradient(100% 80% at 95% 100%, rgba(124, 92, 214, 0.20), transparent 55%),
-          #101319;
-        color: #eef2f7;
-        user-select: none;
-      }
-      main {
-        width: min(560px, 84vw);
-        padding: 32px 36px;
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 16px;
-        background: rgba(28, 32, 40, 0.72);
-        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
-        backdrop-filter: blur(18px);
-      }
-      .brand {
-        display: flex;
-        align-items: baseline;
-        gap: 10px;
-      }
-      h1 {
-        margin: 0;
-        font-size: 22px;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-      }
-      .en {
-        color: #9fb0c6;
-        font-size: 13px;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-      p {
-        margin: 18px 0 0;
-        color: #b8c4d4;
-        font-size: 14px;
-        line-height: 1.7;
-      }
-      .tag {
-        display: inline-block;
-        margin-top: 22px;
-        padding: 4px 10px;
-        border: 1px solid rgba(110, 190, 255, 0.35);
-        border-radius: 999px;
-        color: #8fd0ff;
-        font-size: 12px;
-      }
-    </style>
-  </head>
-  <body>
-    <main>
-      <div class="brand">
-        <h1>电量中枢</h1>
-        <span class="en">PowerHub</span>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>电量中枢 PowerHub</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <symbol id="ico-battery" viewBox="0 0 24 24">
+      <rect x="2.5" y="7.5" width="16" height="9" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <rect x="19.6" y="10.2" width="2" height="3.6" rx="1" fill="currentColor"/>
+      <rect x="5" y="10" width="7" height="4" rx="1" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-devices" viewBox="0 0 24 24">
+      <rect x="3" y="4.5" width="12" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M6 17.5h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <rect x="15.5" y="9" width="5.5" height="10" rx="1.6" fill="none" stroke="currentColor" stroke-width="1.5"/>
+    </symbol>
+    <symbol id="ico-settings" viewBox="0 0 24 24">
+      <path d="M12 8.4a3.6 3.6 0 1 0 0 7.2 3.6 3.6 0 0 0 0-7.2Z" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M12 3.6v1.7M12 18.7v1.7M4.6 12H2.9M21.1 12h-1.7M6.8 6.8 5.6 5.6M18.4 18.4l-1.2-1.2M17.2 6.8l1.2-1.2M5.6 18.4l1.2-1.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ico-refresh" viewBox="0 0 24 24">
+      <path d="M19 12a7 7 0 1 1-2.05-4.95" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+      <path d="M19.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="ico-search" viewBox="0 0 24 24">
+      <circle cx="10.5" cy="10.5" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="m15 15 4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="ico-bolt" viewBox="0 0 24 24">
+      <path d="M13.2 2.8 5.8 13.4h5.1L9.9 21.2l7.6-10.6h-5.2l.9-7.8Z" fill="currentColor"/>
+    </symbol>
+    <symbol id="ico-up" viewBox="0 0 24 24"><path d="m6 14 6-6 6 6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="ico-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="ico-win-min" viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+    <symbol id="ico-win-max" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+    <symbol id="ico-win-close" viewBox="0 0 24 24"><path d="m7.5 7.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
+    <symbol id="ico-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  </svg>
+
+  <div class="app">
+    <header class="titlebar" data-tauri-drag-region>
+      <div class="tb-brand" data-tauri-drag-region>
+        <svg class="app-mark" aria-hidden="true"><use href="#ico-battery"/></svg>
+        <span class="tb-name">电量中枢 <b>PowerHub</b></span>
+        <span class="tb-version" id="tb-version">v2.0.0</span>
       </div>
-      <p>Rust + Tauri 2 骨架已就位。设备列表、托盘图标与设置页将在后续阶段接入。</p>
-      <span class="tag">v2.0.0 · 开发中</span>
-    </main>
-  </body>
+      <div class="tb-actions">
+        <button class="tb-btn" id="btn-min" aria-label="最小化"><svg><use href="#ico-win-min"/></svg></button>
+        <button class="tb-btn" id="btn-max" aria-label="最大化"><svg><use href="#ico-win-max"/></svg></button>
+        <button class="tb-btn close" id="btn-close" aria-label="关闭到托盘"><svg><use href="#ico-win-close"/></svg></button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar">
+        <nav class="nav" aria-label="主导航">
+          <button class="nav-item active" data-page="devices">
+            <svg><use href="#ico-devices"/></svg><span>设备</span>
+          </button>
+          <button class="nav-item" data-page="settings">
+            <svg><use href="#ico-settings"/></svg><span>设置</span>
+          </button>
+        </nav>
+        <div class="side-footer">
+          <button class="btn subtle" id="btn-refresh">
+            <svg><use href="#ico-refresh"/></svg><span>立即刷新</span>
+          </button>
+          <span class="sync" id="sync-line">等待首次同步…</span>
+        </div>
+      </aside>
+
+      <main class="content">
+        <section class="page" id="page-devices">
+          <div class="page-head">
+            <div>
+              <h1>设备</h1>
+              <p id="device-subtitle">正在读取设备…</p>
+            </div>
+            <div class="head-chip" id="chip">读取中</div>
+          </div>
+          <div class="device-grid" id="device-grid"></div>
+          <div class="empty-state hidden" id="devices-empty">
+            <strong>没有启用的设备</strong>
+            <span>在「设置 → 设备」里启用至少一台外设。</span>
+          </div>
+        </section>
+
+        <section class="page hidden" id="page-settings">
+          <div class="page-head">
+            <div>
+              <h1>设置</h1>
+              <p>设备清单、提醒、显示与启动项</p>
+            </div>
+            <label class="search">
+              <svg><use href="#ico-search"/></svg>
+              <input id="search" type="search" placeholder="搜索设置   Ctrl+F" autocomplete="off">
+            </label>
+          </div>
+
+          <div id="settings-body">
+            <section class="group" data-section="monitor">
+              <div class="group-head">
+                <h2>监测与提醒</h2>
+                <button class="btn ghost compact" data-reset="monitor">恢复默认设置</button>
+              </div>
+              <div class="card">
+                <div class="row">
+                  <div class="row-label"><span>刷新间隔</span><small>两次扫描之间等待的时间</small></div>
+                  <div class="row-control">
+                    <input type="range" min="10" max="600" step="10" data-pref="refresh_seconds" id="refresh-range">
+                    <span class="value mono" id="refresh-value">60 秒</span>
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="row-label"><span>低电量阈值</span><small>低于或等于此值时提醒</small></div>
+                  <div class="row-control">
+                    <input type="range" min="0" max="90" step="1" data-pref="low_battery_threshold" id="threshold-range">
+                    <span class="value mono" id="threshold-value">20%</span>
+                  </div>
+                </div>
+                <div class="row">
+                  <div class="row-label"><span>低电量气泡提醒</span><small>仅在跌破阈值时提醒一次，同设备 30 分钟内不重复</small></div>
+                  <div class="row-control"><button class="toggle" role="switch" aria-checked="false" data-pref="notifications"></button></div>
+                </div>
+                <div class="row">
+                  <div class="row-label"><span>全屏时暂停提醒</span><small>全屏游戏或视频结束后补上</small></div>
+                  <div class="row-control"><button class="toggle" role="switch" aria-checked="false" data-pref="mute_in_fullscreen"></button></div>
+                </div>
+                <div class="row">
+                  <div class="row-label"><span>自动收起断连设备</span><small>长时间读不到的设备不再占面板与托盘</small></div>
+                  <div class="row-control"><button class="toggle" role="switch" aria-checked="false" data-pref="auto_hide_offline"></button></div>
+                </div>
+                <div class="row">
+                  <div class="row-label"><span>断连多久后收起</span><small>从最后一次被看见开始计时</small></div>
+                  <div class="row-control">
+                    <div class="seg" data-pref="offline_hide_seconds" data-kind="int">
+                      <button data-value="60">1 分钟</button>
+                      <button data-value="300">5 分钟</button>
+                      <button data-value="600">10 分钟</button>
+                      <button data-value="1800">30 分钟</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group" data-section="display">
+              <div class="group-head">
+                <h2>显示</h2>
+                <button class="btn ghost compact" data-reset="display">恢复默认设置</button>
+              </div>
+              <div class="card">
+                <div class="row">
+                  <div class="row-label"><span>托盘图标显示电量数字</span><small>关闭后使用电池外壳画法</small></div>
+                  <div class="row-control"><button class="toggle" role="switch" aria-checked="false" data-pref="tray_show_percent"></button></div>
+                </div>
+                <div class="row">
+                  <div class="row-label"><span>背景</span><small>柔光玻璃会透出环境色，纯白更安静</small></div>
+                  <div class="row-control">
+                    <div class="seg" data-pref="background_mode">
+                      <button data-value="live_glass">柔光玻璃</button>
+                      <button data-value="white">纯白</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group" data-section="startup">
+              <div class="group-head">
+                <h2>启动</h2>
+                <button class="btn ghost compact" data-reset="startup">恢复默认设置</button>
+              </div>
+              <div class="card">
+                <div class="row">
+                  <div class="row-label"><span>开机自启动</span><small>写入当前用户的启动项，无需管理员权限</small></div>
+                  <div class="row-control"><button class="toggle" role="switch" aria-checked="false" id="autostart-toggle"></button></div>
+                </div>
+                <div class="row">
+                  <div class="row-label"><span>启动时最小化</span><small>只在开机自启动时生效；手动启动不受影响</small></div>
+                  <div class="row-control"><button class="toggle" role="switch" aria-checked="false" data-pref="start_minimized"></button></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group" data-section="devices">
+              <div class="group-head">
+                <h2>设备</h2>
+                <button class="btn ghost compact" data-reset="devices">恢复默认设置</button>
+              </div>
+              <div class="card" id="device-settings"></div>
+            </section>
+
+            <section class="group" data-section="data">
+              <div class="group-head"><h2>数据与缓存</h2></div>
+              <div class="card">
+                <div class="row">
+                  <div class="row-label"><span>数据目录</span><small>默认在程序同级 data 文件夹；配置与日志都在这里</small></div>
+                  <div class="row-control">
+                    <button class="path" id="data-path">…</button>
+                    <button class="btn compact" id="btn-open-data">打开</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <section class="group" data-section="about">
+              <div class="group-head"><h2>关于</h2></div>
+              <div class="card about">
+                <div class="about-row"><span>产品</span><b id="about-product">电量中枢 PowerHub</b></div>
+                <div class="about-row"><span>版本</span><b class="mono" id="about-version">v2.0.0</b></div>
+                <div class="about-row"><span>作者</span><b>毅One</b></div>
+                <div class="about-row"><span>许可</span><b>MIT</b></div>
+              </div>
+            </section>
+          </div>
+
+          <div class="empty-state hidden" id="search-empty">
+            <strong>没有匹配的设置</strong>
+            <span>换一个关键词试试，或按 Esc 清空搜索。</span>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal-backdrop hidden" id="modal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h2 id="modal-title">恢复默认设置</h2>
+      <p id="modal-text">只会重置这一节，设备清单与其它设置不受影响。</p>
+      <div class="modal-actions">
+        <button class="btn" id="modal-cancel">取消</button>
+        <button class="btn primary" id="modal-ok">恢复默认</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
 </html>

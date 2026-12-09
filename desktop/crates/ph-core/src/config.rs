@@ -342,6 +342,25 @@ impl DeviceRegistry {
         true
     }
 
+    /// 启用 / 停用一台设备（写入用户层覆盖）。调用方决定何时保存。
+    pub fn set_enabled(&mut self, device_id: &str, enabled: bool) -> bool {
+        let Some(device) = self.get(device_id).cloned() else {
+            return false;
+        };
+        let mut raw = device.to_raw_value();
+        raw["enabled"] = Value::Bool(enabled);
+        if self.is_builtin(device_id) && source_of(&raw).unwrap_or(SOURCE_USER) == SOURCE_BUILTIN
+        {
+            raw["based_on"] = Value::String(self.version.clone());
+        }
+        match self.user_raw.iter_mut().find(|(id, _)| id == device_id) {
+            Some(slot) => slot.1 = raw,
+            None => self.user_raw.push((device_id.to_string(), raw)),
+        }
+        self.rebuild();
+        true
+    }
+
     /// 撤销删除。返回是否真的恢复了。
     pub fn restore_device(&mut self, device_id: &str) -> bool {
         let Some(position) = self.removed.iter().position(|id| id == device_id) else {

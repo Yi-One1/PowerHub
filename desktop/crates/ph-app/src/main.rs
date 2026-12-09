@@ -17,6 +17,8 @@
 // 窗口子系统：双击时不弹控制台；管道里的 stdout 仍可被脚本读到。
 #![windows_subsystem = "windows"]
 
+mod commands;
+mod shared;
 mod storage;
 mod ui;
 mod worker;
@@ -24,11 +26,12 @@ mod worker;
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 
-use ph_core::config::DeviceRegistry;
-use ph_core::prefs::Preferences;
 use ph_shell::host::{self, Host, HostAction, HostHwnd, HostMessage};
 use ph_shell::{logging, single_instance};
+
+use crate::shared::Shared;
 
 /// 本 exe 的版本。唯一来源是本 crate 的 `Cargo.toml`。
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -62,9 +65,9 @@ const EXIT_RUNTIME: u8 = 3;
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     match args.next().as_deref() {
-        // 无参数 = 用户手动启动；`--autostart` 由以后的开机自启注册项调用，
-        // 现在与手动启动同路（还没有「启动时最小化」开关）。
-        None | Some("--autostart") => run_app(),
+        // 无参数 = 用户手动启动；`--autostart` 才允许按偏好只留托盘。
+        None => run_app(false),
+        Some("--autostart") => run_app(true),
         Some("--version" | "-V") => {
             println!("{}", version_line());
             ExitCode::SUCCESS
@@ -90,7 +93,7 @@ fn main() -> ExitCode {
 }
 
 /// 常驻形态：单实例守卫 → 隐藏宿主窗口 → 打开窗口 → 消息循环。
-fn run_app() -> ExitCode {
+fn run_app(autostart: bool) -> ExitCode {
     // 守卫必须活到消息循环结束；提前 drop 等于放弃单实例。
     let Some(_guard) = single_instance::acquire(ph_core::MUTEX_NAME) else {
         // 第二实例：唤醒既有窗口后立即退出。窗口可能尚未建好，投递失败也照常退出。
@@ -104,7 +107,7 @@ fn run_app() -> ExitCode {
     logging::rotate_on_start(ph_core::LOG_FILE_NAME);
     // 崩溃留证据：release 是 panic=abort，钩子是崩溃前唯一能写日志的地方。
     logging::install_panic_hook(ph_core::LOG_FILE_NAME);
-    let mut app = App::new(&prepared);
+    let mut app = App::new(&prepared, autostart);
 
     let Some(host) = Host::create(WINDOW_CLASS) else {
         logging::note(ph_core::LOG_FILE_NAME, "启动", "宿主窗口创建失败，退出");
@@ -126,14 +129,14 @@ fn run_app() -> ExitCode {
 struct App {
     hwnd: Option<HostHwnd>,
     window: Option<ui::Window>,
-    registry: DeviceRegistry,
-    prefs: Preferences,
-    scan: Option<worker::ScanWorker>,
+    shared: Arc<Shared>,
+    /// 首次打开时是否隐藏（只在开机自启 + 偏好开启时成立）。
+    start_hidden: bool,
 }
 
 impl App {
     /// 写启动日志。此时还没有窗口。
-    fn new(prepared: &storage::Prepared) -> Self {
+    fn new(prepared: &storage::Prepared, autostart: bool) -> Self {
         note(
             "启动",
             &format!(
@@ -174,9 +177,8 @@ impl App {
         Self {
             hwnd: None,
             window: None,
-            registry,
-            prefs,
-            scan: None,
+            start_hidden: autostart && prefs.start_minimized,
+            shared: Arc::new(Shared::new(registry, prefs, prepared.dir.clone())),
         }
     }
 
@@ -192,10 +194,8 @@ impl App {
                 HostAction::Continue
             }
             HostMessage::Command(CMD_REFRESH) => {
-                if let Some(scan) = &self.scan {
-                    scan.refresh();
-                    note("刷新", "收到手动刷新命令");
-                }
+                self.shared.trigger_refresh();
+                note("刷新", "收到手动刷新命令");
                 HostAction::Continue
             }
             HostMessage::Command(other) => {
@@ -216,16 +216,26 @@ impl App {
         if let Some(window) = &self.window {
             window.show();
             return;
-        }
-        let Some(hwnd) = self.hwnd else {
+        }        let Some(hwnd) = self.hwnd else {
             return;
         };
-        let initial = worker::tray_items(&self.registry, &self.prefs, &HashMap::new());
-        match ui::open(hwnd.0 as isize, &ph_core::full_name(), initial) {
+        let initial = worker::tray_items(
+            &self.shared.registry_snapshot(),
+            &self.shared.prefs_snapshot(),
+            &HashMap::new(),
+        );
+        match ui::open(
+            hwnd.0 as isize,
+            &ph_core::full_name(),
+            initial,
+            !self.start_hidden,
+            self.shared.clone(),
+        ) {
             Ok(window) => {
-                let scan = worker::spawn(self.registry.clone(), self.prefs.clone(), window.clone());
+                let scan = worker::spawn(self.shared.clone(), window.clone());
+                self.shared.set_worker(scan);
                 self.window = Some(window);
-                self.scan = Some(scan);
+                self.start_hidden = false;
                 note("窗口", "窗口已打开，扫描线程已启动");
             }
             Err(e) => note("窗口", &format!("窗口打不开：{e}")),

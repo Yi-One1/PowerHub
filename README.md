@@ -16,6 +16,8 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 > 实跑：`cargo run --bin powerhub`（开窗口）或 `cargo run --bin powerhub -- --status`（只看数据目录/互斥体）。
 > 真机读数：`cargo run -p ph-hid --bin ph-probe`（逐台读数）或加 `-- --enum`（只列 HID 接口）。
 > 常驻形态：启动即建好每设备一枚托盘图标；关闭窗口只是隐藏，退出走托盘菜单。
+> 界面：880×620 自绘标题栏 + 左侧导航；「设备」页按环形/条形/数字三种样式显示电量，
+> 「设置」页支持搜索、提醒阈值、断连收起、托盘数字、自启、设备开关/颜色/样式/顺序。
 
 <p align="center">
   <img src="preview/panel-demo.png" width="700" alt="主面板">

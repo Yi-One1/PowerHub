@@ -13,6 +13,11 @@ dist/
 *.pdb
 
 # ---- 本地状态 ----
+.venv/
+.pytest_cache/
+.pytest-*/
+.screenshots/
+.trae-html-share-packages/
 .workbuddy/
 .vscode/
 .idea/

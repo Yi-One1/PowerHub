@@ -1,10 +1,25 @@
 # 项目进展（progress）
 
-> 更新：2026-11-23　版本：**v1.9.1**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：源码、文档、exe 与 GitHub Release **均已完成**，全量测试 **487 passed**。
+> 更新：2026-12-09　版本：**v1.9.2**　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：源码、文档、两份产物（Setup + Portable）**已完成**，全量测试 **501 passed**；Release 待发。
 > 配置目录：`%APPDATA%\BatteryGlass`（历史名保留，改名不迁移用户数据）。
 
 ## 一、已完成的事项
+
+### v1.9.2（2026-12-09）
+
+- **一次打包出两份产物**：`dist/电量中枢PowerHub_v1.9.2_Setup.exe`（Inno Setup 安装版，
+  免管理员、带开始菜单快捷方式与卸载项，内层为目录版）+ `..._Portable.exe`（单文件免安装）。
+- **产物命名统一**为「中文名英文名_v版本号_后缀」，后缀只允许 `_Setup` / `_Portable`；
+  历史单文件产物（v1.7.0~v1.9.1）原样保留。
+- **打包脚本重构**（`tools/build_exe.py`）：默认两份都打；`--portable-only` / `--setup-only`
+  用于快速验证；ISCC 自动探测（`ISCC_PATH` → `%LOCALAPPDATA%` → `Program Files`），
+  找不到时给可执行出路。版本号、应用名、图标、许可证全部经 `/D` 注入 `tools/installer.iss`。
+- **`.gitignore` 增加本机私有规则段**：`AGENTS.md` 不再进库（项目规则只留本机）。
+- `requirements-dev.txt` 补 `pyinstaller`；新增 `tests/test_build_exe.py`（11 条）、
+  `tests/test_ignore_rules.py`（3 条）；`test_version_source.py` 跟上新命名规则。
+- 文档同步：README、项目文件说明书、本文件、新增 `docs/RELEASE_NOTES_v1.9.2.md`；全量 **501 passed**。
+- 版本号按语义化版本升 **1.9.1 → 1.9.2**（patch）。
 
 ### v1.9.1（2026-11-23）
 
@@ -36,8 +51,10 @@
 
 - **版本号**：唯一来源 `app/core/paths.py: APP_VERSION`；修 bug 升末位、加功能升中位、不兼容升首位。
   **只有内置设备协议变更时**才同步升 `app/config/devices.json` 的 `version`（触达老用户协议刷新的开关）。
-- **打包产物**：`电量中枢PowerHub_v<版本>.exe`（中英文名之间不再加下划线），
-  PyInstaller 先用 ASCII 名打包再重命名；
+- **打包产物（v1.9.2 起固定两份）**：`电量中枢PowerHub_v<版本>_Setup.exe`（安装版）+
+  `电量中枢PowerHub_v<版本>_Portable.exe`（免安装单文件）；后缀只允许 `_Setup` / `_Portable`。
+  PyInstaller 与 Inno Setup 都用 ASCII 名构建，最后统一重命名成中文名；
+  安装版的 `AppId` 固定，装新版覆盖旧版、不会多出第二个卸载项；
   同版本重打覆盖同名文件，跨版本天然不同名；**旧版本默认保留**，删不删由使用者决定。
 - **断连收起**：内部按秒存（`offline_hide_seconds`，1~3600），旧配置 `offline_hide_minutes` ×60 迁移；
   判定锚点是 `last_seen`（读成功 / 检测到 / 休眠都算看见），不是只在读到电量时前进的 `updated_at`。
@@ -97,8 +114,9 @@
 
 - 跑测试：`./.venv/Scripts/python.exe -m pytest`（`pytest.ini` 已带 `--basetemp=.pytest-tmp` 与 `-q`，
   不要再重复加参数）。真机 live 用例在设备在线时通过，离线时 skip。
-- 打包：`./.venv/Scripts/python.exe tools/build_exe.py`（单文件）/ `--onedir`（目录版）；
-  目标 exe 被占用时先退出软件；venv 重建后需补装 PyInstaller。
+- 打包：`./.venv/Scripts/python.exe tools/build_exe.py`（默认 Setup + Portable 两份）/
+  `--portable-only`（只打单文件，快一半）/ `--setup-only`（只打安装包）；
+  安装版需 Inno Setup 6（ISCC 自动探测，可用 `ISCC_PATH` 覆盖）；目标 exe 被占用时先退出软件。
 - 托盘测试：把 `SWAP_DELAY_MS`、`CREATE_INTERVAL_MS` 归零，再用空转事件循环跑完两轮定时器。
 - 关键文件：`app/core/paths.py`（名称/版本）、`app/config/devices.json`（设备规则 + 配置版本）、
   `app/core/config.py`（三层合并 + 偏好 + 协议刷新）、`app/core/presence.py`（断连收起）、

@@ -8,8 +8,8 @@
 守三件事：
 1. ``APP_VERSION`` 就是本次要发的版本（防止有人只改测试不改常量）；
 2. 打包脚本里不许出现任何版本字面量；
-3. ``BUILD_NAME`` / ``FINAL_STEM`` 必须由 ``APP_VERSION`` 拼出，且产物名沿用
-   「中文名英文名_v版本」规则（``dist/`` 里 v1.7.0~v1.9.1 都是这个形状）。
+3. ``BUILD_NAME`` / ``PORTABLE_STEM`` / ``SETUP_STEM`` 必须由 ``APP_VERSION`` 拼出，
+   且产物名沿用「中文名英文名_v版本_后缀」规则（``_Portable`` / ``_Setup``）。
 """
 from __future__ import annotations
 
@@ -27,8 +27,8 @@ VERSION_LITERAL = re.compile(r"v?\d+\.\d+\.\d+")
 
 
 def test_app_version_matches_this_release():
-    """版本号只有一个来源，且必须升到本次发布的 1.9.1。"""
-    assert APP_VERSION == "1.9.1", f"APP_VERSION 还是 {APP_VERSION}，发版前忘了升版本"
+    """版本号只有一个来源，且必须升到本次发布的 1.9.2。"""
+    assert APP_VERSION == "1.9.2", f"APP_VERSION 还是 {APP_VERSION}，发版前忘了升版本"
 
 
 def test_build_script_has_no_hardcoded_version():
@@ -54,15 +54,16 @@ def test_build_script_has_no_hardcoded_version():
 
 
 def test_build_artifact_name_comes_from_app_version():
-    """ASCII 中间名与最终中文名都由常量拼出，且沿用既有命名规则。"""
+    """ASCII 中间名与两份最终产物名都由常量拼出，且沿用「中文名英文名_v版本_后缀」规则。"""
     from tools import build_exe
 
     assert build_exe.BUILD_NAME == f"{APP_EN_NAME}_v{APP_VERSION}", (
         "PyInstaller 的中间名没跟着 APP_VERSION 走"
     )
-    assert build_exe.FINAL_STEM == f"{APP_DISPLAY_NAME}{APP_EN_NAME}_v{APP_VERSION}", (
-        "最终产物名没跟着 APP_VERSION 走"
-    )
-    assert build_exe.FINAL_STEM.startswith(f"{APP_DISPLAY_NAME}PowerHub_v"), (
-        "产物名偏离「中文名英文名_v版本」规则，dist/ 里的历史产物都是这个形状"
-    )
+    head = f"{APP_DISPLAY_NAME}{APP_EN_NAME}_v{APP_VERSION}"
+    assert build_exe.PORTABLE_STEM == f"{head}_Portable", "免安装产物名没跟着 APP_VERSION 走"
+    assert build_exe.SETUP_STEM == f"{head}_Setup", "安装程序产物名没跟着 APP_VERSION 走"
+    for stem in (build_exe.PORTABLE_STEM, build_exe.SETUP_STEM):
+        assert stem.startswith(f"{APP_DISPLAY_NAME}PowerHub_v"), (
+            "产物名偏离「中文名英文名_v版本_后缀」规则"
+        )

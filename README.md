@@ -4,9 +4,10 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 罗技 GPW2、漫步者 G3 MAX 的电量与状态；界面为澎湃 OS 4 式**柔光玻璃**（会透出壁纸并跟着变色）；
 设备接入完全配置化，新增型号不需要改代码。
 
-> **当前版本 v1.9.1**（2026-11-23）｜ 单文件产物 `dist/电量中枢PowerHub_v1.9.1.exe` ｜
-> 自动化测试 `487 passed`（40 个测试文件 / 487 项）｜
-> 本轮变更与发布说明见 `docs/RELEASE_NOTES_v1.9.1.md`。
+> **当前版本 v1.9.2**（2026-12-09）｜ 每次打包出两份：
+> `dist/电量中枢PowerHub_v1.9.2_Setup.exe`（安装版）+ `dist/电量中枢PowerHub_v1.9.2_Portable.exe`（免安装单文件）｜
+> 自动化测试 `501 passed`（42 个测试文件 / 501 项）｜
+> 本轮变更与发布说明见 `docs/RELEASE_NOTES_v1.9.2.md`。
 > 下方预览图拍摄于 10-20，未反映 v1.8.1 之后的界面改动，以实际运行为准。
 
 <p align="center">
@@ -340,7 +341,8 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
    ├─ hid_trace.py          ★ 在驱动进程里追踪 HID 通信（私有协议定位）
    ├─ make_icon.py          生成 app.ico
    ├─ screenshot.py         界面预览图（--live 真实设备数据 / --wall=light|mid|dark 换壁纸）
-   └─ build_exe.py          PyInstaller 打包
+   ├─ build_exe.py          打包：一次出 Setup（安装版）+ Portable（免安装）
+   └─ installer.iss         Inno Setup 模板（版本与应用名由 build_exe.py 通过 /D 注入）
 ```
 
 ---
@@ -401,11 +403,18 @@ run.bat
 .venv\Scripts\pythonw.exe main.py --tray  :: 静默进托盘（开机自启用这个）
 .venv\Scripts\python.exe main.py --demo   :: 演示数据，先看界面
 
-:: 3) 打包成 exe（产物名 = 中文名 + 英文名 + 版本号）
-.venv\Scripts\python.exe -m pip install pyinstaller
-.venv\Scripts\python.exe tools\build_exe.py            :: 单文件 dist\电量中枢PowerHub_v1.9.1.exe
-.venv\Scripts\python.exe tools\build_exe.py --onedir   :: 目录版，冷启动更快
+:: 3) 打包：一次出两份（发版用这个）
+.venv\Scripts\python.exe tools\build_exe.py
+::    dist\电量中枢PowerHub_v<版本>_Setup.exe     安装版：快捷方式 + 卸载项
+::    dist\电量中枢PowerHub_v<版本>_Portable.exe  免安装：双击即用，不写注册表
+
+:: 改代码时只想快速验一版（跳过安装包，省一半时间）
+.venv\Scripts\python.exe tools\build_exe.py --portable-only
 ```
+
+> 新环境先补依赖：`.venv\Scripts\python.exe -m pip install -r requirements-dev.txt`
+> （已含 PyInstaller）。安装版还要 Inno Setup 6（只需装一次）——脚本会自己找 `ISCC.exe`，
+> 找不到会明确给出两条出路（`--portable-only`，或装 Inno Setup / 设 `ISCC_PATH`），不会半途失败。
 
 > 演示数据只在命令行可用（`main.py --demo`），设置页已不再提供「演示数据」开关。
 
@@ -413,8 +422,14 @@ run.bat
 
 - 版本号在 `app/core/paths.py` 的 `APP_VERSION`；改动前先升版本号再打包：
   修 bug 升末位（1.4.0 → 1.4.1），加功能升中位，不兼容改动升首位。
-- 产物文件名固定为 `电量中枢PowerHub_v<版本>.exe`，不同版本互不覆盖。
-- GitHub Release 会自动去掉资产名里的中文，线上文件名为 `PowerHub_v<版本>.exe`，内容与本地一致。
+- 产物名固定为 `电量中枢PowerHub_v<版本>_<后缀>.exe`，后缀只有 `_Setup` / `_Portable` 两种，
+  不同版本互不覆盖。
+- **两份产物的区别**：
+  - `_Setup` 是安装程序，装到 `%LOCALAPPDATA%\Programs\PowerHub`（免管理员、不弹 UAC），
+    带开始菜单快捷方式、可选桌面图标和「应用和功能」里的卸载项；内部是目录版，冷启动更快。
+  - `_Portable` 是单文件，双击即用、不写注册表，代价是每次启动要解压 1~3 秒。
+- GitHub Release 会自动去掉资产名里的中文，线上文件名形如 `PowerHub_v<版本>_Setup.exe`，
+  内容与本地一致。
 - **旧版本产物一律保留**，是否删除由使用者自己决定。
 - 设备协议的修复靠 `app/config/devices.json` 的 `version` 触达老用户：
   该值一变，用户层里内置设备的副本会自动刷新 protocol 段（保留显示名等自定义），
@@ -428,7 +443,9 @@ run.bat
 可自由使用、修改和分发，需保留版权与许可声明。
 
 用户配置与日志在 `%APPDATA%\BatteryGlass\`（`preferences.json` / `devices.json` / `app.log`）。
-卸载直接删目录即可，自启动项在设置里关掉或从任务管理器「启动应用」里禁用。
+**卸载**：安装版走「设置 → 应用 → 已安装的应用」；免安装版直接删 exe。
+两种方式都不会删 `%APPDATA%\BatteryGlass`，你的设备清单与偏好在卸载后仍然保留，
+想彻底清干净再手动删这个目录；自启动项在设置里关掉，或从任务管理器「启动应用」里禁用。
 
 ## 八、测试
 
@@ -463,9 +480,11 @@ run.bat
 | `test_drag_handle_dots.py` | 手柄 6 点墨迹分组：行距 4/4、上下留白 7/7、左右对称；圆度断言（硬边方块必红）与旧算法必红自证 |
 | `test_demo_setting_removed.py` | 设置页无「演示数据」行、旧配置 `demo:true` 加载即忽略且不写回、`--demo` 与琥珀标记仍可用 |
 | `test_footer_chip_dot.py` | 「全部已连接」灰胶囊 + `#12734A` 绿点的像素取证、三态高度一致、点 3:1 / 字 4.5·4.3 对比度、改回浅绿必红 |
-| `test_version_source.py` | AST 扫 `tools/build_exe.py`（排除模块 docstring 举例）不许出现版本字面量；产物名必须由 `APP_VERSION` 拼出 |
+| `test_version_source.py` | AST 扫 `tools/build_exe.py`（排除模块 docstring 举例）不许出现版本字面量；两份产物名必须由 `APP_VERSION` 拼出 |
+| `test_build_exe.py` | 打包规则：`_Portable`/`_Setup` 命名、默认两份都打、`--portable-only` 与 `--setup-only` 互斥、`/D` 里的版本取自常量、`installer.iss` 不许写死版本与应用名、`AppId` 固定（升版本不会多出卸载项） |
+| `test_ignore_rules.py` | `.gitignore`：`AGENTS.md` 不进库、git 实际认账（`check-ignore`）、`dist/` 等底线规则不被顺手删掉 |
 
-共 **40 个测试文件 / 487 项**，`-m pytest` 结果 `487 passed`。
+共 **42 个测试文件 / 501 项**，`-m pytest` 结果 `501 passed`。
 
 
 ---
@@ -500,6 +519,9 @@ run.bat
    换壁纸最迟半分钟内跟上。隐藏时定时器停掉，不做任何截屏。
    独显全屏游戏、部分远程桌面下截屏会返回黑图，此时自动回落到静态玻璃。
    多显示器下只取面板所在的那块屏；面板跨屏拖动时，超出那块屏的部分会用板材边缘色。
+8. **安装版的两个小遗憾**：安装包没有数字签名，首次运行会被 SmartScreen 提示「未知发布者」；
+   安装向导是英文的（Inno Setup 官方不带简体中文语言包，自己塞一份语言包属于额外维护成本）。
+   安装版与免安装版共用同一份 `%APPDATA%\BatteryGlass` 配置，换着用不会丢设备清单。
 
 ---
 

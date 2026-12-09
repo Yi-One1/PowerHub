@@ -2213,6 +2213,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ph-hid"
+version = "2.0.0"
+dependencies = [
+ "ph-core",
+ "serde_json",
+ "windows 0.58.0",
+]
+
+[[package]]
 name = "ph-shell"
 version = "2.0.0"
 dependencies = [

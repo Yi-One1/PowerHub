@@ -1,0 +1,31 @@
+[package]
+name = "ph-hid"
+description = "电量中枢 PowerHub 的 HID 层：设备枚举、HID++ / 厂商查询 / XInput 读数"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ph-probe"
+path = "src/bin/ph-probe.rs"
+
+[dependencies]
+ph-core = { path = "../ph-core" }
+serde_json = { version = "1", features = ["preserve_order"] }
+
+# 与 ph-shell 锁同一版本（=0.58.0）：HID 走 SetupAPI + hid.dll，
+# 不引入 C 依赖，编译产物与 shell 保持同一套 Win32 绑定。
+windows = { version = "=0.58.0", features = [
+    "Win32_Devices_DeviceAndDriverInstallation",
+    "Win32_Devices_HumanInterfaceDevice",
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_WindowsAndMessaging",
+] }

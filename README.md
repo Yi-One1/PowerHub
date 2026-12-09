@@ -14,6 +14,7 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 > 新界面与安装包尚未完成，**Python 版仍是当前可用版本**（上面的版本号、产物与截图都指 Python 版）。
 > 骨架阶段命令（PowerShell 7）：`cd desktop` → `cargo test --workspace`；
 > 实跑：`cargo run --bin powerhub`（开窗口）或 `cargo run --bin powerhub -- --status`（只看数据目录/互斥体）。
+> 真机读数：`cargo run -p ph-hid --bin ph-probe`（逐台读数）或加 `-- --enum`（只列 HID 接口）。
 
 <p align="center">
   <img src="preview/panel-demo.png" width="700" alt="主面板">
@@ -372,7 +373,8 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
 │     ├─ tray.py            托盘图标与菜单
 ├─ desktop/                 Rust + Tauri 2 版（2.0，开发中）
 │  └─ crates/
-│     ├─ ph-core/           产品身份常量、数据目录解析、旧数据复制（纯逻辑）
+│     ├─ ph-core/           产品身份常量、数据目录解析、设备清单与偏好（纯逻辑）
+│     ├─ ph-hid/            HID 枚举 + HID++ / 厂商查询 / XInput 读数（含 ph-probe 真机脚本）
 │     ├─ ph-shell/          日志、单实例、隐藏宿主窗口与消息循环
 │     └─ ph-app/            主 exe（powerhub）：启动流程 + Tauri 窗口
 └─ tools/

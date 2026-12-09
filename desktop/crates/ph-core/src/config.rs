@@ -1,15 +1,14 @@
 //! 设备清单：内置模板 + 用户层 + 墓碑，运行时合并成一份视图。
 //!
-//! 三层与 Python 版一一对应：
+//! 三层：
 //!
-//! 1. **内置模板**：编译期嵌入 `app/config/devices.json`（与 Python 版同一份文件，
-//!    改协议只用改那一处）。
+//! 1. **内置模板**：编译期嵌入仓库根的 `config/devices.json`，改协议只用改那一处。
 //! 2. **用户层**：`<数据目录>\devices.json`，程序写入；`devices` 里是用户新增的设备、
 //!    被用户改过的内置设备整份快照（`source = builtin` + `based_on`）、`types` 外观覆盖、
 //!    `removed` 墓碑列表。
 //! 3. **运行时视图**：[`DeviceRegistry::devices`] —— 前两层合并、剔除墓碑后的结果。
 //!
-//! 关键规则（与 Python 版逐条对齐）：
+//! 关键规则：
 //!
 //! * 深度合并**只覆盖不删键**：用户改过的字段保留，内置新增字段自动继承；
 //! * `protocol` 段不参与用户覆盖：内置 `version` 变了就整体换成内置的，
@@ -22,8 +21,8 @@ use serde_json::{Map, Value};
 
 use crate::store::write_atomic;
 
-/// 内置设备清单（与 Python 版共用同一份文件）。
-pub const BUNDLED_DEVICES_JSON: &str = include_str!("../../../../app/config/devices.json");
+/// 内置设备清单（仓库根 `config/devices.json`，编译期嵌入）。
+pub const BUNDLED_DEVICES_JSON: &str = include_str!("../../../../config/devices.json");
 
 /// 外观样式白名单。
 pub const STYLES: [&str; 3] = ["ring", "bar", "number"];

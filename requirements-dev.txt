@@ -1,5 +1,0 @@
-# 开发/测试依赖（运行程序本身不需要）
--r requirements.txt
-pytest>=8.0
-# 打包用（tools/build_exe.py 调 PyInstaller；安装版另需 Inno Setup 6，不是 pip 包）
-pyinstaller>=6.0

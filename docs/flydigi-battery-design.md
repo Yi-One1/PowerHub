@@ -5,6 +5,9 @@
 > 但接收器与有线手柄各占不同的物理端口，Windows 把端口写进了注册表，
 > 因此链路可以老实地区分开。  
 > 日期：2026-10-20　基线：`9ebbd5f`
+>
+> 说明：本文是 1.x 时期的协议逆向记录；文中提到的 Python 工具脚本已随 1.x 源码移除，
+> 协议结论仍适用于 2.0 的 `config/devices.json` 与 `desktop/crates/ph-hid/`。
 
 ---
 
@@ -202,9 +205,9 @@ XInput 报告也一致 —— **硬件不上报任何充电标志**。
 ```
 
 新增 / 改动：
-- `app/core/usb_port.py`：读 `HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_...&PID_...\serial\LocationInformation`
-- `app/core/protocols.py`：`_apply_port_link()` —— 匹配 HID 信息 → 读端口 → 判 `wireless`/`wired`
-- `app/config/devices.json`：飞智的 `link` 改为
+- `desktop/crates/ph-hid/src/usb_port.rs`：读 `HKLM\SYSTEM\CurrentControlSet\Enum\USB\VID_...&PID_...\serial\LocationInformation`
+- `desktop/crates/ph-hid/src/protocol.rs`：`apply_port_link()` —— 匹配 HID 信息 → 读端口 → 判 `wireless`/`wired`
+- `config/devices.json`：飞智的 `link` 改为
   `{"mode":"port","wireless_port":"Port_#0011.Hub_#0001","wired_charging":true}`
 
 > ⚠️ 关键依赖：`wireless_port` 必须是你底座/接收器所在的端口。
@@ -222,7 +225,7 @@ XInput 报告也一致 —— **硬件不上报任何充电标志**。
 | 步骤 | 结果 |
 |---|---|
 | 1. 拔掉接收器，手柄用原装数据线直连电脑 | ✅ 完成 |
-| 2. 跑 `usb_probe.py list`，看有无新厂商接口 | ❌ **没有任何新接口**，仍是 `045E:028E` 一个 |
+| 2. 跑 `ph-probe --enum`，看有无新厂商接口 | ❌ **没有任何新接口**，仍是 `045E:028E` 一个 |
 | 3. 发 `05 EC` / `03 5A A5 01 02 00` | ❌ **7 条命令全部 `rc=-1` 写入失败** |
 | 4. 拿 Space Station 对表 | — 无应答可对 |
 
@@ -324,7 +327,7 @@ XInput 报告也一致 —— **硬件不上报任何充电标志**。
 - [x] 状态行能说「2.4G 连接」（无电量时优先说链路）
 - [x] 状态行能说「未连接」——休眠时接口消失、`XInputGetState` 报 `ERROR_DEVICE_NOT_CONNECTED`
 - [x] 发现接收器与有线手柄共享 USB 实例 ID，但占不同端口；注册表端口可用作链路判据
-- [x] 实现端口判别链路：`app/core/usb_port.py` + `protocols._apply_port_link()`
+- [x] 实现端口判别链路：`desktop/crates/ph-hid/src/usb_port.rs` + `protocol::apply_port_link()`
 - [x] 飞智配置改为 `link.mode=port`，有线时显示「有线 · 充电中」
 - [x] 新增 6 项单元测试，全部 236 项测试通过
 

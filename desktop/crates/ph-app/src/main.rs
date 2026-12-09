@@ -5,7 +5,7 @@
 //! * 双击 = 单实例启动；第二次双击唤醒既有窗口后立即退出；
 //! * 一个 Tauri 窗口（原生标题栏），关窗即退出（托盘接入后改为隐藏）；
 //! * 数据目录跟着程序走：源码运行时 `<仓库根>\data`，打包后 `<exe 目录>\data`；
-//! * 旧版 Python 的 `preferences.json` / `devices.json` 首次启动自动复制；
+//! * 旧版 1.x 的 `preferences.json` / `devices.json` 首次启动自动复制；
 //! * `--version` / `--status` / `--help` 给脚本与验收用。
 //!
 //! # 退出码

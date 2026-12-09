@@ -503,6 +503,8 @@ class Preferences:
     start_minimized: bool = True
     low_battery_threshold: int = 20
     notifications: bool = True
+    # 全屏（游戏 / 全屏视频）时压住低电量提醒，退出全屏后再补
+    mute_in_fullscreen: bool = True
     demo: bool = False
     # 设备自动管理（问题3）
     auto_add: bool = True

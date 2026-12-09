@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core import fullscreen
 from ..core.config import BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE, DeviceRegistry, SettingsStore
 from ..core.discovery import build_device_config
 from ..core.model import Snapshot
@@ -851,6 +852,10 @@ class Panel(QWidget):
 
     def _maybe_notify(self, snapshots: dict[str, Snapshot]) -> None:
         if not self.store.prefs.notifications:
+            return
+        # 全屏游戏 / 全屏视频时不打扰：这里直接返回，不写 _notified 时间戳，
+        # 所以退出全屏后的下一轮刷新会补上这条提醒。
+        if self.store.prefs.mute_in_fullscreen and fullscreen.foreground_is_fullscreen():
             return
         threshold = self.store.prefs.low_battery_threshold
         now = time.time()

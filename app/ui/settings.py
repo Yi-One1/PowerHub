@@ -337,6 +337,17 @@ class SettingsPane(QWidget):
         self.notify_toggle.toggled.connect(self._on_notify)
         column.addWidget(SettingRow("低电量气泡提醒", "仅在跌破阈值时提醒一次", self.notify_toggle))
 
+        self.fullscreen_toggle = ToggleSwitch()
+        self.fullscreen_toggle.setChecked(store.prefs.mute_in_fullscreen)
+        self.fullscreen_toggle.toggled.connect(self._on_mute_in_fullscreen)
+        column.addWidget(
+            SettingRow(
+                "全屏时暂停提醒",
+                "全屏游戏或看片时不弹通知，退出全屏后补上",
+                self.fullscreen_toggle,
+            )
+        )
+
         column.addWidget(Divider())
         column.addWidget(self._section("启动"))
 
@@ -698,6 +709,10 @@ class SettingsPane(QWidget):
 
     def _on_notify(self, checked: bool) -> None:
         self.store.prefs.notifications = checked
+        self._commit()
+
+    def _on_mute_in_fullscreen(self, checked: bool) -> None:
+        self.store.prefs.mute_in_fullscreen = checked
         self._commit()
 
     def _on_autostart(self, checked: bool) -> None:

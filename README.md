@@ -6,7 +6,7 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 
 > **当前版本 v1.9.2**（2026-12-09）｜ 每次打包出两份：
 > `dist/电量中枢PowerHub_v1.9.2_Setup.exe`（安装版）+ `dist/电量中枢PowerHub_v1.9.2_Portable.exe`（免安装单文件）｜
-> 自动化测试 `501 passed`（42 个测试文件 / 501 项）｜
+> 自动化测试 `527 passed`（43 个测试文件 / 527 项）｜
 > 本轮变更与发布说明见 `docs/RELEASE_NOTES_v1.9.2.md`。
 > 下方预览图拍摄于 10-20，未反映 v1.8.1 之后的界面改动，以实际运行为准。
 
@@ -243,6 +243,12 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
   多枚图标的排列顺序与主界面卡片一致，重启不会漂移。
 - 开机自启写 `HKCU\...\CurrentVersion\Run`（免管理员），启动参数 `--tray` 直接静默进托盘。
 - `QLocalServer` 单实例：重复启动只唤起已有面板，不会开第二个监测线程。
+- **低电量提醒**：跌破「低电量阈值」（默认 20%，设置页 5%~60% 可调）时弹一次气泡，
+  同一台设备 30 分钟内不重复；充电中、休眠、离线都不提醒。
+- **全屏时不打扰**：前台窗口铺满整块显示器（全屏游戏、全屏看片）时先压住提醒，
+  退出全屏后的下一轮刷新补上——压住期间**不记"已提醒"时间戳**，所以不会因为打过游戏就漏掉。
+  判定只看几何：最大化窗口留出了任务栏，不算全屏；自己弹出的面板也不算。
+  设置页「全屏时暂停提醒」可以关掉这个行为。
 
 ### 8. 设备清单的增删与自动发现
 设备清单分三层，读写都落在 `%APPDATA%/BatteryGlass/devices.json`：
@@ -322,6 +328,7 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
 │  │  ├─ protocols.py       HID++ / 通用 HID / 厂商报文
 │  │  ├─ xinput.py          XInput 电量
 │  │  ├─ monitor.py         后台监测线程
+│  │  ├─ fullscreen.py      前台全屏检测（全屏时压住提醒）
 │  │  ├─ autostart.py       开机自启注册表
 │  │  └─ demo.py            演示数据
 │  └─ ui/
@@ -483,8 +490,9 @@ run.bat
 | `test_version_source.py` | AST 扫 `tools/build_exe.py`（排除模块 docstring 举例）不许出现版本字面量；两份产物名必须由 `APP_VERSION` 拼出 |
 | `test_build_exe.py` | 打包规则：`_Portable`/`_Setup` 命名、默认两份都打、`--portable-only` 与 `--setup-only` 互斥、`/D` 里的版本取自常量、`installer.iss` 不许写死版本与应用名、`AppId` 固定（升版本不会多出卸载项） |
 | `test_ignore_rules.py` | `.gitignore`：`AGENTS.md` 不进库、git 实际认账（`check-ignore`）、`dist/` 等底线规则不被顺手删掉 |
+| `test_fullscreen.py` | 全屏压住提醒：几何判定（铺满才算、留任务栏不算、1~2px 容差）、自己的窗口/桌面/最小化不算、默认开启、设置页能关、压住时不写"已提醒"时间戳（退出全屏会补） |
 
-共 **42 个测试文件 / 501 项**，`-m pytest` 结果 `501 passed`。
+共 **43 个测试文件 / 527 项**，`-m pytest` 结果 `527 passed`。
 
 
 ---

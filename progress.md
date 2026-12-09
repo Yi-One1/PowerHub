@@ -68,11 +68,12 @@
 
 | 版本 | 日期 | tag / 提交 | 摘要 |
 |---|---|---|---|
-| v2.0.0 | 2026-12-09 | 见下 | Rust + Tauri 2 重写；多托盘图标、Win11 界面、旧数据迁移 |
+| v2.0.0 | 2026-12-09 | `v2.0.0` | Rust + Tauri 2 重写；多托盘图标、Win11 界面、旧数据迁移 |
 
-- 安装包：`dist/电量中枢PowerHub_v2.0.0_Setup.exe`
-- 便携版：`dist/电量中枢PowerHub_v2.0.0_Portable.exe`
-- GitHub Release 与 tag 在收尾时创建（发布后把链接补在这里）。
+- GitHub Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.0.0>
+- 安装包：`dist/电量中枢PowerHub_v2.0.0_Setup.exe`（1,245,903 字节）
+- 便携版：`dist/电量中枢PowerHub_v2.0.0_Portable.exe`（3,367,424 字节）
+- 发布说明：`docs/RELEASE_NOTES_v2.0.0.md`（含 SHA-256）
 
 ## 五、接续要点
 

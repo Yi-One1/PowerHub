@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from ..core import autostart
+from ..core import autostart, paths
 from ..core.config import (
     BACKGROUND_LIVE_GLASS,
     BACKGROUND_WHITE,
@@ -360,6 +360,15 @@ class SettingsPane(QWidget):
         self.minimized_toggle.setChecked(store.prefs.start_minimized)
         self.minimized_toggle.toggled.connect(self._on_start_minimized)
         column.addWidget(SettingRow("启动后直接进托盘", "不弹出面板，保持后台静默", self.minimized_toggle))
+
+        # 只读展示：数据到底住哪。便携版换机、安装版排查"配置怎么没了"都靠这一行
+        try:
+            data_dir_text = str(paths.user_data_dir())
+        except Exception:  # noqa: BLE001
+            data_dir_text = "（暂时无法确定）"
+        data_row = SettingRow("数据位置", f"{data_dir_text}（设备清单、偏好与日志都在这里）", None)
+        data_row.setToolTip(data_dir_text)
+        column.addWidget(data_row)
 
         # 「演示数据」开关已移除：它是开发/预览用的能力，正式使用没有意义，
         # 用户误开后界面上会一直是假电量。演示能力本身保留 —— 走 `main.py --demo`

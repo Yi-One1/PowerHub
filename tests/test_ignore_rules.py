@@ -21,8 +21,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 GITIGNORE = ROOT / ".gitignore"
 
-# 这几条丢了会直接导致「把产物/虚拟环境/本地记忆提交进仓库」，属于硬底线
-REQUIRED_RULES = ("dist/", ".venv/", ".workbuddy/", "preview/tmp_*")
+# 这几条丢了会直接导致「把产物/虚拟环境/本地记忆/运行期数据提交进仓库」，属于硬底线
+REQUIRED_RULES = ("dist/", ".venv/", ".workbuddy/", "preview/tmp_*", "data/")
 
 
 def _rules() -> list[str]:

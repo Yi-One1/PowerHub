@@ -32,13 +32,18 @@ def isolate_user_config(tmp_path_factory):
     ``DeviceRegistry()``（user_dir 默认取 ``%APPDATA%\\BatteryGlass``），
     就会改到用户本机的 devices.json 与 preferences.json。
     """
+    import app.core.paths as paths_module
     import app.core.config as config_module
 
     sandbox = tmp_path_factory.mktemp("user_config")
     original = config_module.user_data_dir
     config_module.user_data_dir = lambda: sandbox
+    # 数据目录现在跟着程序走（默认 <项目根>\data），测试必须把它指向临时目录，
+    # 否则跑一次测试就会在仓库里留下 data\ 目录与日志。
+    paths_module.set_data_dir(sandbox)
     yield sandbox
     config_module.user_data_dir = original
+    paths_module.set_data_dir(None)
 
 
 def ink_points(image: QImage, threshold: int = 60) -> list[tuple[float, float]]:

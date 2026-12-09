@@ -1,17 +1,28 @@
 # 项目进展（progress）
 
-> 更新：2026-12-09　版本：**v1.9.2**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：源码、文档、两份产物（Setup + Portable）**已完成**，全量测试 **501 passed**；Release 待发。
-> 配置目录：`%APPDATA%\BatteryGlass`（历史名保留，改名不迁移用户数据）。
+> 更新：2026-12-09　版本：**v1.10.0**　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：源码与文档完成，全量测试 **545 passed**；两份产物待打包，Release 待发。
+> 数据位置：**跟着程序走**（打包后 `<exe>\data`、源码 `项目\data`）；
+> 老用户数据从 `%APPDATA%\BatteryGlass` **复制**过来，旧文件保留。
 
 ## 一、已完成的事项
 
-### 未发布（v1.10.0 开发中）
+### v1.10.0（2026-12-09）
 
+- **数据跟着程序走**：打包后数据在 `<exe 目录>\data\`（便携版=exe 旁、安装版=安装目录），
+  源码运行在 `项目\data\`；`POWERHUB_DATA_DIR` 可强制指定。`paths.py` 新增
+  `resolve_data_dir / ensure_data_dir / migrate_legacy / is_writable`，启动顺序改为「先定数据目录再开日志」。
+- **旧数据自动复制**：首次启动把 `%APPDATA%\BatteryGlass` 的 `preferences.json` / `devices.json`
+  复制到新位置，只补缺不覆盖，旧文件保留（可回退）。
+- **写不进去时弹窗选目录**：记住选择（`%APPDATA%\BatteryGlass\data_dir.txt`）；取消则退回旧目录，
+  不选也不让程序起不来。设置页新增只读行「数据位置」。
 - **全屏时压住低电量提醒**：新增 `app/core/fullscreen.py`，前台窗口铺满整块显示器就跳过本次提醒，
   且**不写"已提醒"时间戳**，退出全屏后下一轮刷新补上；设置页新增「全屏时暂停提醒」（默认开）。
   判定为纯函数（自己的窗口、桌面/任务栏、最小化窗口都不算全屏），Win32 调用集中在一层。
-  新增 `tests/test_fullscreen.py`（26 条）；全量 527 passed。
+- 新增 `tests/test_data_place.py`（18 条）与 `tests/test_fullscreen.py`（26 条）；
+  `.gitignore` 增加 `data/`；`conftest.py` 把数据目录也指向临时目录（否则测试会在仓库里写 `data\`）。
+- 全量 **545 passed**（44 个测试文件）。
+- 版本号按语义化版本升 **1.9.2 → 1.10.0**（加功能，中位）。
 
 ### v1.9.2（2026-12-09）
 
@@ -91,6 +102,7 @@
 - **配置三层**：内置 `app/config/devices.json` / 用户层 `%APPDATA%\BatteryGlass\devices.json` /
   打包目录 `_internal/config/devices.json`；内置为底、用户层覆盖，内置副本带 `based_on`，
   版本不一致时 `protocol` 段整体改用内置。
+- **数据位置跟着程序走（v1.10.0）**：打包后 `<exe 目录>\data`、源码 `项目\data`；`POWERHUB_DATA_DIR` 可强制指定；默认位置写不进去才弹窗选目录，并把选择记到 `%APPDATA%\BatteryGlass\data_dir.txt`；老数据只**复制**不移动，旧文件保留可回退。**不要改回“固定 `%APPDATA%`”**——便携版就带不走配置，安装版也会和便携版互相打架。
 
 ## 三、未完成的待办
 
@@ -101,7 +113,7 @@
 - **S1 一键导出诊断包**（推荐先做，≈半天）：托盘菜单导出 selfcheck 结果 + 最近日志 + 打码后的设备清单。
 - **S2 每设备独立低电量阈值**（推荐，≈1 天）：现在是全局一个值（`prefs.low_battery_threshold`）。
 - **S4 发布自动化**：`v*` tag 触发 Actions 构建 → 上传两份资产 + `SHA256SUMS.txt`，替代手传。
-- **S5 便携模式**：`portable.flag` 存在时配置/日志写 exe 旁（现在 `_Portable.exe` 仍写 `%APPDATA%`）。
+- ~~S5 便携模式~~ **已完成**（v1.10.0：数据跟着 exe 走，老数据自动复制）。
 - **S6 电量历史 + 剩余时间估算**（成本最高，建议最后评估）。
 - **明确不做**：多语言、任务栏内嵌、规则引擎、自动更新、代码签名——理由都在文档第五节。
 

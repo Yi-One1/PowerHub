@@ -27,8 +27,8 @@ VERSION_LITERAL = re.compile(r"v?\d+\.\d+\.\d+")
 
 
 def test_app_version_matches_this_release():
-    """版本号只有一个来源，且必须升到本次发布的 1.9.2。"""
-    assert APP_VERSION == "1.9.2", f"APP_VERSION 还是 {APP_VERSION}，发版前忘了升版本"
+    """版本号只有一个来源，且必须升到本次发布的 1.10.0。"""
+    assert APP_VERSION == "1.10.0", f"APP_VERSION 还是 {APP_VERSION}，发版前忘了升版本"
 
 
 def test_build_script_has_no_hardcoded_version():

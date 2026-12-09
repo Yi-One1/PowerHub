@@ -11,12 +11,14 @@ import argparse
 import logging
 import sys
 from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from PySide6.QtCore import QTimer
 from PySide6.QtGui import QIcon
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
+from app.core import paths
 from app.core.config import DeviceRegistry, SettingsStore
 from app.core.monitor import Monitor
 from app.core.paths import APP_DISPLAY_NAME, APP_EN_NAME, log_path, resource_root
@@ -59,6 +61,25 @@ def acquire_single_instance(app: QApplication, on_activate) -> tuple[bool, QLoca
     return False, server
 
 
+def bootstrap_data_dir() -> Path | None:
+    """确定数据目录（exe\\data 或项目 data），写不进去时弹窗让用户另选。"""
+
+    def ask(reason: str) -> Path | None:
+        QMessageBox.warning(
+            None,
+            APP_DISPLAY_NAME,
+            f"程序要把设备清单、设置和日志放在这里，但写不进去：\n{reason}\n\n"
+            "请选择一个可写的文件夹（建议放在 U 盘或文档目录里）。",
+        )
+        chosen = QFileDialog.getExistingDirectory(None, "选择数据目录", str(Path.home()))
+        return Path(chosen) if chosen else None
+
+    def warn(message: str) -> None:
+        QMessageBox.warning(None, APP_DISPLAY_NAME, message)
+
+    return paths.ensure_data_dir(ask, warn)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=APP_DISPLAY_NAME)
     parser.add_argument("--tray", action="store_true", help="启动后直接进入托盘，不显示面板")
@@ -66,16 +87,31 @@ def main() -> int:
     parser.add_argument("-v", "--verbose", action="store_true", help="输出调试日志")
     args = parser.parse_args()
 
-    setup_logging(args.verbose)
-    log = logging.getLogger("main")
-    log.info("==== %s 启动 ====", APP_DISPLAY_NAME)
-
     app = QApplication(sys.argv)
     app.setApplicationName(APP_EN_NAME)
     app.setApplicationDisplayName(APP_DISPLAY_NAME)
     app.setQuitOnLastWindowClosed(False)
     app.setFont(theme.font(12))
     app.setStyleSheet(theme.app_stylesheet())
+
+    # 数据目录必须先定下来：日志、设备清单、偏好都写在它里面
+    data_dir = bootstrap_data_dir()
+    if data_dir is None:
+        QMessageBox.critical(
+            None,
+            APP_DISPLAY_NAME,
+            "找不到可写的目录，程序无法保存设备清单与设置。\n"
+            "请把程序（或数据目录）放到可写的位置后重新启动。",
+        )
+        return 1
+
+    setup_logging(args.verbose)
+    log = logging.getLogger("main")
+    log.info("==== %s 启动 ====", APP_DISPLAY_NAME)
+    log.info("数据目录：%s", data_dir)
+    copied = paths.migrate_legacy(data_dir)
+    if copied:
+        log.info("已从旧位置复制：%s（旧文件保留）", "、".join(copied))
 
     registry = DeviceRegistry()
     store = SettingsStore(registry)

@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-12-09　版本：**v1.10.1**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：代码、文档、两份产物均完成；全量测试 **548 passed（44 个测试文件）**；v1.10.1 发布见第四节。
+> 状态：代码、文档、两份产物、GitHub Release 均已完成；全量测试 **548 passed（44 个测试文件）**。
 > 数据位置：**跟着程序走**——打包后 `<exe 目录>\data`，源码运行 `项目\data`（详见第二节）。
 > 本文件是给"下一个会话"看的交接单：先读第一节和第五节，再动手。
 
@@ -116,7 +116,10 @@
 | v1.9.1 | 2026-11-23 | `v1.9.1`（`ea053b5`） | 断连计时持久化，重启后不再复活已收起设备 |
 | v1.9.0 及更早 | ≤2026-11-10 | 各自 tag | 见 GitHub Releases 历史 |
 
-v1.10.1 的产物、校验值与 Release 正文见 `docs/RELEASE_NOTES_v1.10.1.md`。
+**v1.10.1 Release 已发布**（2026-12-09）：<https://github.com/Yi-One1/PowerHub/releases/tag/v1.10.1>，
+tag 指向 `4888af4`。资产两份（GitHub 按规则剥掉中文名）：
+`PowerHub_v1.10.1_Setup.exe` 33,756,289 字节、`PowerHub_v1.10.1_Portable.exe` 46,813,860 字节，
+SHA-256 见 `docs/RELEASE_NOTES_v1.10.1.md`。
 
 ## 五、接续要点
 

@@ -13,6 +13,7 @@
 pub mod autostart;
 pub mod fullscreen;
 pub mod host;
+pub mod icon;
 pub mod logging;
 pub mod single_instance;
 pub(crate) mod win;

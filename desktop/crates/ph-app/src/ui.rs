@@ -1,22 +1,32 @@
-//! Tauri 窗口的装配。
+//! Tauri 窗口与托盘。
 //!
-//! # 为什么起在独立线程
+//! # 线程模型
 //!
-//! 主线程在跑 Win32 消息循环（第二实例激活、以后的托盘回调）。
+//! 主线程在跑 Win32 消息循环（第二实例激活、托盘菜单命令）。
 //! Tauri 的事件循环会独占一条线程，所以这里**新开一条**：
-//! 消息循环的既有行为一行不用改，窗口出问题也拖不垮主线程。
+//! 窗口与托盘都在那条线程上创建，主线程只通过 `AppHandle` 投递操作。
 //!
-//! # 骨架阶段的关闭行为
+//! # 托盘
 //!
-//! 还没有托盘，点 × 就是退出：拦下关闭后向宿主窗口投递 `CMD_QUIT`，
-//! 由消息循环正常收尾。G5 接入托盘后改成"关闭=隐藏"，退出只走托盘菜单。
+//! 每台可见设备一枚图标（与主界面同序），全部隐藏时留一枚灰色占位图标；
+//! 左键单击切换主界面，右键菜单提供 显示 / 立即刷新 / 设置 / 退出。
 
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_notification::NotificationExt;
 
 use ph_shell::host;
+use ph_shell::logging;
+
+use crate::{
+    CMD_QUIT, CMD_REFRESH, CMD_SETTINGS, CMD_SHOW_WINDOW, TRAY_MENU_REFRESH, TRAY_MENU_SETTINGS,
+    TRAY_MENU_SHOW, TRAY_MENU_QUIT,
+};
 
 /// 窗口标签。只有一个窗口，标签写成常量避免前后端各写一份字符串。
 const LABEL: &str = "main";
@@ -24,31 +34,48 @@ const LABEL: &str = "main";
 /// 等窗口建好的上限。超过就认定窗口起不来，主线程不能无限等。
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// 交给 Tauri 托管的窗口。
-pub struct Window {
-    app: tauri::AppHandle,
+/// 一枚托盘图标的完整渲染结果。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrayItem {
+    /// 设备 id；占位图标用 `placeholder`。
+    pub id: String,
+    /// 悬停提示。
+    pub tooltip: String,
+    /// RGBA8 像素。
+    pub rgba: Vec<u8>,
+    /// 边长。
+    pub size: u32,
 }
 
-/// 起窗口线程并等它把窗口建好。
-///
-/// `hwnd` 是隐藏宿主窗口的整数句柄（跨线程只能传 `isize`）：
-/// 用户点关闭时，窗口线程通过它让主线程退出。
+/// 交给 Tauri 托管的窗口与托盘状态。
+#[derive(Clone)]
+pub struct Window {
+    app: AppHandle,
+    /// 当前托盘图标 id（按显示顺序）。
+    ids: Arc<Mutex<Vec<String>>>,
+    /// 隐藏宿主窗口句柄（跨线程只传整数）。
+    hwnd: isize,
+}
+
+/// 起窗口线程、建窗口与首批托盘图标，并等它就绪。
 ///
 /// # Errors
 ///
 /// 窗口建不出来（WebView2 缺失、资源损坏）、或 30 秒内没就绪。
-pub fn open(hwnd: isize, title: &str) -> Result<Window, String> {
-    let (ready_tx, ready_rx) = mpsc::channel::<Result<tauri::AppHandle, String>>();
+pub fn open(hwnd: isize, title: &str, initial: Vec<TrayItem>) -> Result<Window, String> {
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<AppHandle, String>>();
     let tx_in_setup = ready_tx.clone();
     let title = title.to_string();
+    let ids = Arc::new(Mutex::new(Vec::new()));
+    let ids_in_setup = ids.clone();
 
     let spawned = std::thread::Builder::new()
         .name(String::from("ph-ui-window"))
         .spawn(move || {
             let setup_title = title;
             let result = tauri::Builder::default()
-                // **必须调**：tao 默认拒绝在主线程之外创建事件循环，
-                // 不调就是窗口线程 panic、release 下 `panic=abort` 直接把进程带走。
+                .plugin(tauri_plugin_notification::init())
+                // **必须调**：tao 默认拒绝在主线程之外创建事件循环。
                 .any_thread()
                 .setup(move |app| {
                     let built = WebviewWindowBuilder::new(
@@ -65,46 +92,49 @@ pub fn open(hwnd: isize, title: &str) -> Result<Window, String> {
                     match built {
                         Ok(window) => {
                             let _ = window.set_focus();
+                            apply_trays(app.handle(), &ids_in_setup, &initial, hwnd);
                             let _ = tx_in_setup.send(Ok(app.handle().clone()));
                             Ok(())
                         }
-                        Err(e) => {
-                            let message = format!("窗口创建失败：{e}");
+                        Err(error) => {
+                            let message = format!("窗口创建失败：{error}");
                             let _ = tx_in_setup.send(Err(message.clone()));
                             Err(message.into())
                         }
                     }
                 })
-                // 骨架阶段：关窗 = 退出。拦下默认关闭，把决定权交回主线程。
-                .on_window_event(move |window, event| {
+                // 关闭 = 隐藏到托盘；退出只走托盘菜单或进程结束。
+                .on_window_event(|window, event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
                         let _ = window.hide();
-                        host::post_command_raw(hwnd, crate::CMD_QUIT);
+                        logging::note(
+                            ph_core::LOG_FILE_NAME,
+                            "窗口",
+                            "窗口已关闭，隐藏到托盘（退出请用托盘菜单）",
+                        );
                     }
                 })
                 .run(tauri::generate_context!());
 
-            // 事件循环结束（正常退出或启动失败）。没发过就绪信号的话补一个，
-            // 否则主线程会干等到超时。
-            if let Err(e) = result {
-                let _ = ready_tx.send(Err(format!("窗口线程退出：{e}")));
+            if let Err(error) = result {
+                let _ = ready_tx.send(Err(format!("窗口线程退出：{error}")));
             }
         });
 
-    if let Err(e) = spawned {
-        return Err(format!("窗口线程创建失败：{e}"));
+    if let Err(error) = spawned {
+        return Err(format!("窗口线程创建失败：{error}"));
     }
 
     match ready_rx.recv_timeout(READY_TIMEOUT) {
-        Ok(Ok(app)) => Ok(Window { app }),
+        Ok(Ok(app)) => Ok(Window { app, ids, hwnd }),
         Ok(Err(message)) => Err(message),
         Err(_) => Err(String::from("窗口 30 秒内没有就绪")),
     }
 }
 
 impl Window {
-    /// 把窗口叫到前面（已隐藏则先显示）。重复调用无副作用。
+    /// 把窗口叫到前面（已隐藏则先显示）。
     pub fn show(&self) {
         let app = self.app.clone();
         let inner = app.clone();
@@ -116,4 +146,126 @@ impl Window {
             }
         });
     }
+
+    /// 按顺序刷新托盘图标（多余图标会被移除）。
+    pub fn update_trays(&self, items: Vec<TrayItem>) {
+        let app = self.app.clone();
+        let inner = app.clone();
+        let ids = self.ids.clone();
+        let hwnd = self.hwnd;
+        let _ = inner.run_on_main_thread(move || {
+            apply_trays(&app, &ids, &items, hwnd);
+        });
+    }
+
+    /// 弹一条系统通知；失败只写日志，不影响下一轮扫描。
+    pub fn notify(&self, title: &str, message: &str) {
+        let app = self.app.clone();
+        let inner = app.clone();
+        let title = title.to_string();
+        let message = message.to_string();
+        let _ = inner.run_on_main_thread(move || {
+            if let Err(error) = app
+                .notification()
+                .builder()
+                .title(&title)
+                .body(&message)
+                .show()
+            {
+                logging::note(
+                    ph_core::LOG_FILE_NAME,
+                    "提醒",
+                    &format!("气泡提示失败：{error}"),
+                );
+            }
+        });
+    }
+}
+
+/// 同步托盘与目标序列：先删多余的，再补新的，最后更新提示与图标。
+fn apply_trays(app: &AppHandle, ids: &Arc<Mutex<Vec<String>>>, items: &[TrayItem], hwnd: isize) {
+    let wanted: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
+    let previous: Vec<String> = {
+        let guard = ids.lock().unwrap_or_else(|error| error.into_inner());
+        guard.clone()
+    };
+    for id in previous {
+        if !wanted.contains(&id) {
+            app.remove_tray_by_id(&id);
+        }
+    }
+
+    for item in items {
+        let image = Image::new_owned(item.rgba.clone(), item.size, item.size);
+        match app.tray_by_id(&item.id) {
+            Some(tray) => {
+                let _ = tray.set_icon(Some(image));
+                let _ = tray.set_tooltip(Some(item.tooltip.as_str()));
+            }
+            None => {
+                let menu = match build_menu(app) {
+                    Ok(menu) => menu,
+                    Err(error) => {
+                        logging::note(
+                            ph_core::LOG_FILE_NAME,
+                            "托盘",
+                            &format!("菜单创建失败：{error}"),
+                        );
+                        continue;
+                    }
+                };
+                let built = TrayIconBuilder::with_id(item.id.clone())
+                    .icon(image)
+                    .tooltip(item.tooltip.as_str())
+                    .menu(&menu)
+                    .show_menu_on_left_click(false)
+                    .on_menu_event(move |_app, event| {
+                        let command = match event.id().as_ref() {
+                            TRAY_MENU_SHOW => CMD_SHOW_WINDOW,
+                            TRAY_MENU_REFRESH => CMD_REFRESH,
+                            TRAY_MENU_SETTINGS => CMD_SETTINGS,
+                            TRAY_MENU_QUIT => CMD_QUIT,
+                            _ => return,
+                        };
+                        host::post_command_raw(hwnd, command);
+                    })
+                    .on_tray_icon_event(move |_tray, event| {
+                        if let TrayIconEvent::Click {
+                            button: MouseButton::Left,
+                            button_state: MouseButtonState::Up,
+                            ..
+                        } = event
+                        {
+                            host::post_command_raw(hwnd, CMD_SHOW_WINDOW);
+                        }
+                    })
+                    .build(app);
+                if let Err(error) = built {
+                    logging::note(
+                        ph_core::LOG_FILE_NAME,
+                        "托盘",
+                        &format!("图标创建失败：{error}"),
+                    );
+                }
+            }
+        }
+    }
+
+    let mut guard = ids.lock().unwrap_or_else(|error| error.into_inner());
+    *guard = wanted;
+    logging::note(
+        ph_core::LOG_FILE_NAME,
+        "托盘",
+        &format!("托盘已更新：{} 枚", guard.len()),
+    );
+}
+
+/// 构建右键菜单。
+fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let show = MenuItem::with_id(app, TRAY_MENU_SHOW, "显示主界面", true, None::<&str>)?;
+    let refresh = MenuItem::with_id(app, TRAY_MENU_REFRESH, "立即刷新", true, None::<&str>)?;
+    let settings = MenuItem::with_id(app, TRAY_MENU_SETTINGS, "设置…", true, None::<&str>)?;
+    let separator = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, TRAY_MENU_QUIT, "退出", true, None::<&str>)?;
+    Menu::with_items(app, &[&show, &refresh, &settings, &separator, &quit])
 }

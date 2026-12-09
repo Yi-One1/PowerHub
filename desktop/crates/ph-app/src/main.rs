@@ -19,10 +19,14 @@
 
 mod storage;
 mod ui;
+mod worker;
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitCode;
 
+use ph_core::config::DeviceRegistry;
+use ph_core::prefs::Preferences;
 use ph_shell::host::{self, Host, HostAction, HostHwnd, HostMessage};
 use ph_shell::{logging, single_instance};
 
@@ -34,6 +38,21 @@ const WINDOW_CLASS: &str = "PowerHub.MainWindow";
 
 /// 菜单命令：退出。新命令只能追加编号，不要重排既有的。
 pub(crate) const CMD_QUIT: u32 = 3;
+/// 菜单命令：显示主界面。
+pub(crate) const CMD_SHOW_WINDOW: u32 = 4;
+/// 菜单命令：立即刷新。
+pub(crate) const CMD_REFRESH: u32 = 5;
+/// 菜单命令：打开设置页。
+pub(crate) const CMD_SETTINGS: u32 = 6;
+
+/// 托盘菜单项 id：显示主界面。
+pub(crate) const TRAY_MENU_SHOW: &str = "show";
+/// 托盘菜单项 id：立即刷新。
+pub(crate) const TRAY_MENU_REFRESH: &str = "refresh";
+/// 托盘菜单项 id：设置。
+pub(crate) const TRAY_MENU_SETTINGS: &str = "settings";
+/// 托盘菜单项 id：退出。
+pub(crate) const TRAY_MENU_QUIT: &str = "quit";
 
 /// 未知参数。
 const EXIT_USAGE: u8 = 2;
@@ -107,6 +126,9 @@ fn run_app() -> ExitCode {
 struct App {
     hwnd: Option<HostHwnd>,
     window: Option<ui::Window>,
+    registry: DeviceRegistry,
+    prefs: Preferences,
+    scan: Option<worker::ScanWorker>,
 }
 
 impl App {
@@ -152,6 +174,9 @@ impl App {
         Self {
             hwnd: None,
             window: None,
+            registry,
+            prefs,
+            scan: None,
         }
     }
 
@@ -159,8 +184,19 @@ impl App {
     fn handle(&mut self, message: HostMessage) -> HostAction {
         match message {
             HostMessage::Command(CMD_QUIT) => {
-                note("退出", "窗口已关闭，进程退出");
+                note("退出", "收到托盘退出命令，进程退出");
                 HostAction::Exit
+            }
+            HostMessage::Command(CMD_SHOW_WINDOW | CMD_SETTINGS) => {
+                self.open_window();
+                HostAction::Continue
+            }
+            HostMessage::Command(CMD_REFRESH) => {
+                if let Some(scan) = &self.scan {
+                    scan.refresh();
+                    note("刷新", "收到手动刷新命令");
+                }
+                HostAction::Continue
             }
             HostMessage::Command(other) => {
                 note("菜单", &format!("未知命令 {other}，已忽略"));
@@ -170,12 +206,12 @@ impl App {
                 self.open_window();
                 HostAction::Continue
             }
-            // 托盘与 explorer 重启留到 G5；现在收到也什么都不做。
+            // 托盘由 Tauri 自己管理；explorer 重启后 Tauri 会重建图标。
             HostMessage::Tray(_) | HostMessage::TaskbarCreated => HostAction::Continue,
         }
     }
 
-    /// 打开窗口；已经开着就只叫到前面。
+    /// 打开窗口并启动扫描线程；已经开着就只叫到前面。
     fn open_window(&mut self) {
         if let Some(window) = &self.window {
             window.show();
@@ -184,10 +220,13 @@ impl App {
         let Some(hwnd) = self.hwnd else {
             return;
         };
-        match ui::open(hwnd.0 as isize, &ph_core::full_name()) {
+        let initial = worker::tray_items(&self.registry, &self.prefs, &HashMap::new());
+        match ui::open(hwnd.0 as isize, &ph_core::full_name(), initial) {
             Ok(window) => {
+                let scan = worker::spawn(self.registry.clone(), self.prefs.clone(), window.clone());
                 self.window = Some(window);
-                note("窗口", "窗口已打开");
+                self.scan = Some(scan);
+                note("窗口", "窗口已打开，扫描线程已启动");
             }
             Err(e) => note("窗口", &format!("窗口打不开：{e}")),
         }
@@ -214,7 +253,7 @@ fn status_lines(dir: &Path) -> Vec<String> {
     vec![
         format!("产品        : {}", ph_core::full_name()),
         format!("版本        : v{VERSION}"),
-        String::from("启动形态    : 单实例 + 隐藏宿主窗口 + Tauri 窗口（骨架阶段，暂无托盘）"),
+        String::from("启动形态    : 单实例 + 隐藏宿主窗口 + 每设备一枚托盘图标（关窗=隐藏）"),
         format!("数据目录    : {}", with_trailing_separator(dir)),
         format!("单实例互斥体: {}", ph_core::MUTEX_NAME),
         format!("窗口类      : {WINDOW_CLASS}"),

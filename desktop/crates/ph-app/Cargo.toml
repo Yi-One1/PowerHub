@@ -14,8 +14,11 @@ path = "src/main.rs"
 
 [dependencies]
 ph-core = { path = "../ph-core" }
+ph-hid = { path = "../ph-hid" }
+ph-monitor = { path = "../ph-monitor" }
 ph-shell = { path = "../ph-shell" }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-notification = "2"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

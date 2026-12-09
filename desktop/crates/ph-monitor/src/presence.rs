@@ -121,11 +121,11 @@ pub fn hidden_devices<'a>(
 /// 按用户自定义顺序排列设备；未列出的保持原有相对顺序。
 #[must_use]
 pub fn ordered_devices<'a>(
-    devices: &'a [DeviceConfig],
+    devices: &[&'a DeviceConfig],
     prefs: &Preferences,
 ) -> Vec<&'a DeviceConfig> {
     if prefs.device_order.is_empty() {
-        return devices.iter().collect();
+        return devices.to_vec();
     }
     let rank: HashMap<&str, usize> = prefs
         .device_order
@@ -136,6 +136,7 @@ pub fn ordered_devices<'a>(
     let fallback = rank.len();
     let mut ranked: Vec<(usize, usize, &DeviceConfig)> = devices
         .iter()
+        .copied()
         .enumerate()
         .map(|(index, device)| {
             (
@@ -152,11 +153,12 @@ pub fn ordered_devices<'a>(
 /// 托盘可见设备：剔除被用户隐藏的设备（主界面不受影响）。
 #[must_use]
 pub fn tray_visible_devices<'a>(
-    devices: &'a [DeviceConfig],
+    devices: &[&'a DeviceConfig],
     prefs: &Preferences,
 ) -> Vec<&'a DeviceConfig> {
     devices
         .iter()
+        .copied()
         .filter(|device| !prefs.tray_hidden_devices.contains(&device.id))
         .collect()
 }
@@ -280,19 +282,20 @@ mod tests {
 
     #[test]
     fn ordering_follows_device_order_then_original_position() {
-        let devices = vec![device("a", true), device("b", true), device("c", true)];
+        let devices = [device("a", true), device("b", true), device("c", true)];
+        let refs: Vec<&DeviceConfig> = devices.iter().collect();
         let prefs = Preferences {
             device_order: vec!["c".into(), "a".into()],
             ..Preferences::default()
         };
-        let ordered = ordered_devices(&devices, &prefs);
+        let ordered = ordered_devices(&refs, &prefs);
         assert_eq!(
             ordered.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
             vec!["c", "a", "b"]
         );
 
         let prefs = Preferences::default();
-        let ordered = ordered_devices(&devices, &prefs);
+        let ordered = ordered_devices(&refs, &prefs);
         assert_eq!(
             ordered.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
             vec!["a", "b", "c"]
@@ -301,12 +304,13 @@ mod tests {
 
     #[test]
     fn tray_hides_only_explicitly_hidden_devices() {
-        let devices = vec![device("a", true), device("b", false)];
+        let devices = [device("a", true), device("b", false)];
+        let refs: Vec<&DeviceConfig> = devices.iter().collect();
         let prefs = Preferences {
             tray_hidden_devices: vec!["a".into()],
             ..Preferences::default()
         };
-        let visible = tray_visible_devices(&devices, &prefs);
+        let visible = tray_visible_devices(&refs, &prefs);
         assert_eq!(visible.len(), 1);
         assert_eq!(visible[0].id, "b");
     }

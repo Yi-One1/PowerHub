@@ -12,7 +12,9 @@
 
 pub mod model;
 pub mod monitor;
+pub mod notify;
 pub mod presence;
 
 pub use model::Snapshot;
 pub use monitor::{Monitor, HISTORY_POINTS};
+pub use notify::{Notice, Notifier, NOTIFY_COOLDOWN};

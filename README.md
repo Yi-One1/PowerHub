@@ -15,6 +15,7 @@ Windows 桌面端 2.4G 无线外设电量监测工具。常驻托盘，实时显
 > 骨架阶段命令（PowerShell 7）：`cd desktop` → `cargo test --workspace`；
 > 实跑：`cargo run --bin powerhub`（开窗口）或 `cargo run --bin powerhub -- --status`（只看数据目录/互斥体）。
 > 真机读数：`cargo run -p ph-hid --bin ph-probe`（逐台读数）或加 `-- --enum`（只列 HID 接口）。
+> 常驻形态：启动即建好每设备一枚托盘图标；关闭窗口只是隐藏，退出走托盘菜单。
 
 <p align="center">
   <img src="preview/panel-demo.png" width="700" alt="主面板">
@@ -375,9 +376,9 @@ Windows 就固定报"满"档，`XInputGetCapabilities` 的 `Flags` 里也没有 
 │  └─ crates/
 │     ├─ ph-core/           产品身份常量、数据目录解析、设备清单与偏好（纯逻辑）
 │     ├─ ph-hid/            HID 枚举 + HID++ / 厂商查询 / XInput 读数（含 ph-probe 真机脚本）
-│     ├─ ph-monitor/        监测状态机：在线/断连/休眠、历史曲线与 last_seen 持久化
-│     ├─ ph-shell/          日志、单实例、隐藏宿主窗口、全屏检测与开机自启
-│     └─ ph-app/            主 exe（powerhub）：启动流程 + Tauri 窗口
+│     ├─ ph-monitor/        监测状态机：在线/断连/休眠、历史曲线、提醒冷却与 last_seen 持久化
+│     ├─ ph-shell/          日志、单实例、隐藏宿主窗口、全屏检测、开机自启与托盘图标渲染
+│     └─ ph-app/            主 exe（powerhub）：启动流程 + Tauri 窗口 + 每设备托盘 + 扫描线程
 └─ tools/
    ├─ selfcheck.py          ★ 一键自检（环境/配置/逐台读数）
    ├─ usb_probe.py          ★ 设备诊断/被动抓包（接入新设备用）

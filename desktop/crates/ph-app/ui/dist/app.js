@@ -9,10 +9,18 @@ const listen = tauri.event ? tauri.event.listen : async () => () => {};
 const appWindow = tauri.window ? tauri.window.getCurrentWindow() : null;
 
 const STYLE_LABELS = [["ring", "环"], ["bar", "条"], ["number", "数字"]];
-const SECTION_NAMES = { monitor: "监测与提醒", display: "显示", startup: "启动", devices: "设备" };
+const SECTION_NAMES = {
+  monitor: "监测与提醒",
+  display: "显示",
+  startup: "启动",
+  devices: "设备",
+  data: "数据与缓存",
+  about: "关于",
+};
 
 let state = null;
 let currentPage = "devices";
+let currentSection = "monitor";
 let searchQuery = "";
 let pendingSection = null;
 let devicesSignature = "";
@@ -54,21 +62,44 @@ function bindWindowControls() {
 }
 
 function bindNavigation() {
-  $$(".nav-item").forEach((button) => {
+  $$(".nav-item[data-page]").forEach((button) => {
     button.addEventListener("click", () => switchPage(button.dataset.page));
   });
+  $$("#section-nav .nav-item").forEach((button) => {
+    button.addEventListener("click", () => selectSection(button.dataset.section));
+  });
+  $("#btn-open-settings").addEventListener("click", () => switchPage("settings"));
+  $("#btn-back").addEventListener("click", () => switchPage("devices"));
   $("#btn-refresh").addEventListener("click", () => act(() => invoke("refresh_now").then(() => null)));
 }
 
 function switchPage(page) {
   if (!page) return;
   currentPage = page;
-  $$(".nav-item").forEach((button) => button.classList.toggle("active", button.dataset.page === page));
+  $$(".nav-item[data-page]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.page === page);
+  });
   $("#page-devices").classList.toggle("hidden", page !== "devices");
   $("#page-settings").classList.toggle("hidden", page !== "settings");
+  $("#side-devices").classList.toggle("hidden", page !== "devices");
+  $("#side-settings").classList.toggle("hidden", page !== "settings");
+  clearSearch();
   if (page === "settings") {
-    clearSearch();
+    selectSection(currentSection);
   }
+}
+
+function selectSection(section) {
+  if (!section) return;
+  currentSection = section;
+  $$("#section-nav .nav-item").forEach((button) => {
+    button.classList.toggle("active", button.dataset.section === section);
+  });
+  $$("#settings-body .settings-section").forEach((item) => {
+    item.classList.toggle("hidden", item.dataset.section !== section);
+  });
+  const content = $("#page-settings").closest(".content");
+  if (content) content.scrollTop = 0;
 }
 
 /* ---------- 静态设置 ---------- */
@@ -187,25 +218,53 @@ function clearSearch() {
 
 function applySearch() {
   const query = searchQuery.trim().toLowerCase();
-  const groups = $$("#settings-body .group");
-  let anyGroup = false;
+  const sections = $$(".settings-section");
+  const matches = [];
 
-  groups.forEach((group) => {
-    const title = ($("h2", group)?.textContent || "").toLowerCase();
-    const rows = $$(".row, .device-setting, .about-row", group);
-    let anyRow = false;
-    rows.forEach((row) => {
-      const hit = !query || title.includes(query) || row.textContent.toLowerCase().includes(query);
-      row.classList.toggle("hidden", !hit);
-      if (hit) anyRow = true;
+  sections.forEach((section) => {
+    const title = ($(".page-head h1", section)?.textContent || "").toLowerCase();
+    const subtitle = ($(".page-head p", section)?.textContent || "").toLowerCase();
+    const sectionHit = !query || title.includes(query) || subtitle.includes(query);
+    let sectionVisible = sectionHit;
+
+    $$(".group", section).forEach((group) => {
+      const groupTitle = ($("h2", group)?.textContent || "").toLowerCase();
+      const groupHit = !query || sectionHit || groupTitle.includes(query);
+      const rows = $$(".row, .device-setting, .about-row", group);
+      let anyRowHit = false;
+      rows.forEach((row) => {
+        const rowHit = !query || groupHit || row.textContent.toLowerCase().includes(query);
+        row.classList.toggle("hidden", !!query && !rowHit);
+        if (rowHit) anyRowHit = true;
+      });
+      const groupVisible = !query || groupHit || anyRowHit;
+      group.classList.toggle("hidden", !groupVisible);
+      if (groupVisible) sectionVisible = true;
     });
-    const visible = !query || anyRow;
-    group.classList.toggle("hidden", !visible);
-    if (visible) anyGroup = true;
+
+    if (sectionVisible) matches.push(section.dataset.section);
+    const nav = $(`#section-nav .nav-item[data-section="${section.dataset.section}"]`);
+    if (nav) nav.classList.toggle("hidden", !!query && !sectionVisible);
   });
 
-  $("#search-empty").classList.toggle("hidden", !query || anyGroup);
-  $("#settings-body").classList.toggle("hidden", !!query && !anyGroup);
+  if (query && matches.length && !matches.includes(currentSection)) {
+    currentSection = matches[0];
+    $$("#section-nav .nav-item").forEach((button) => {
+      button.classList.toggle("active", button.dataset.section === currentSection);
+    });
+  }
+
+  sections.forEach((section) => {
+    const visible = !query
+      ? section.dataset.section === currentSection
+      : matches.includes(section.dataset.section) && section.dataset.section === currentSection;
+    section.classList.toggle("hidden", !visible);
+  });
+
+  const any = matches.length > 0;
+  $("#nav-empty").classList.toggle("hidden", !query || any);
+  $("#search-empty").classList.toggle("hidden", !query || any);
+  $("#settings-body").classList.toggle("hidden", !!query && !any);
 }
 
 /* ---------- 二次确认 ---------- */
@@ -280,6 +339,7 @@ function render(next) {
   state = next;
   applyTheme();
   $("#tb-version").textContent = `v${state.version}`;
+  $("#side-version").textContent = `v${state.version}`;
   $("#about-version").textContent = `v${state.version}`;
   $("#about-product").textContent = state.product;
   $("#data-path").textContent = state.data_dir;
@@ -466,7 +526,7 @@ function renderCounts() {
   const subtitle = counts.total === 0
     ? "没有启用的设备"
     : `${counts.total} 台设备 · ${counts.online} 台在线 · ${counts.readable} 台可读电量${counts.hidden ? ` · ${counts.hidden} 台已收起` : ""}`;
-  $("#device-subtitle").textContent = subtitle;
+  $("#device-subtitle").textContent = `${subtitle}。`;
 
   const chip = $("#chip");
   chip.classList.remove("ok", "warn");

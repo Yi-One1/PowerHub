@@ -28,6 +28,7 @@
 ### G2 窗口壳与两态左栏
 - 标题栏细节对齐；功能页品牌区 + 底部固定「设置」；设置页「返回 + 搜索 + 节列表」；页头/组标题对齐、副标题成句、切页清空搜索。
 - 测试：HTML/CSS 契约、窗口尺寸、SVG symbol、无 emoji / 字符图标。
+- 状态：已完成（2026-12-10）。
 
 ### G3 设置节模型（后端驱动）
 - 后端输出 sections / groups / rows / controls / atDefaults / hideLabel / enabledWhen / choiceWhen / visibleWhen；前端通用渲染。

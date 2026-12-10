@@ -96,9 +96,8 @@ symbol { overflow: visible; }
   justify-content: space-between;
   height: 40px;
   padding-left: 16px;
-  background: var(--titlebar);
+  background: var(--rail);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(24px) saturate(140%);
 }
 
 .tb-brand {
@@ -107,6 +106,7 @@ symbol { overflow: visible; }
   gap: 8px;
   min-width: 0;
   height: 100%;
+  pointer-events: none;
 }
 
 .app-mark {
@@ -117,7 +117,12 @@ symbol { overflow: visible; }
 
 .tb-name { font-size: 13px; font-weight: 600; letter-spacing: 0.1px; }
 .tb-name b { font-weight: 600; color: var(--ink-2); }
-.tb-version { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tb-version {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
 
 .tb-actions { display: flex; height: 100%; }
 .tb-btn {
@@ -147,8 +152,59 @@ symbol { overflow: visible; }
   display: flex;
   flex-direction: column;
   padding: 8px 16px 12px;
+  background: var(--rail);
   border-right: 1px solid var(--line);
   min-height: 0;
+}
+
+/* 左栏两态：功能页显示品牌+导航+设置入口；设置页显示返回+搜索+分节。 */
+.side-mode {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.side-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 16px;
+}
+
+.brand-mark { width: 26px; height: 26px; color: var(--accent); flex: none; }
+.brand-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.brand-name { font-size: 13px; font-weight: 600; letter-spacing: -0.1px; }
+.brand-en { font-size: 11.5px; color: var(--ink-2); letter-spacing: 0.2px; }
+.brand-version { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+
+.settings-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: default;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+.settings-entry:hover { background: var(--hover); color: var(--ink); }
+.settings-entry svg { width: 16px; height: 16px; flex: none; }
+.settings-entry.back { margin-bottom: 8px; }
+
+#side-settings .search { width: 100%; margin-bottom: 12px; }
+.section-nav { display: flex; flex-direction: column; gap: 2px; }
+.section-nav .nav-item { padding: 0 10px; }
+.nav-empty {
+  padding: 10px 10px;
+  font-size: 12.5px;
+  color: var(--ink-3);
 }
 
 .nav { display: flex; flex-direction: column; gap: 2px; }
@@ -224,7 +280,6 @@ symbol { overflow: visible; }
 }
 .page-head h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.2px; }
 .page-head p { margin: 0; font-size: 13px; color: var(--ink-2); }
-.page-head p::after { content: "。"; }
 
 .head-chip {
   height: 24px;
@@ -370,7 +425,7 @@ symbol { overflow: visible; }
   justify-content: space-between;
   gap: 12px;
   margin: 0 0 8px;
-  padding: 0 1px;
+  padding: 0 17px;
 }
 .group-head h2 { margin: 0; font-size: 14.5px; font-weight: 650; }
 

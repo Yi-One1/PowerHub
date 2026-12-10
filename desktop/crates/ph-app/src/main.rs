@@ -399,6 +399,67 @@ mod tests {
         }
     }
 
+    /// 窗口壳与两态左栏：功能页品牌区、底部设置入口；设置页返回、搜索、节列表。
+    #[test]
+    fn shell_and_rail_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        for needle in [
+            "id=\"side-devices\"",
+            "id=\"side-settings\"",
+            "class=\"side-brand\"",
+            "id=\"btn-open-settings\"",
+            "id=\"btn-back\"",
+            "id=\"section-nav\"",
+            "id=\"nav-empty\"",
+            "class=\"settings-section\"",
+            "data-section=\"monitor\"",
+            "data-section=\"display\"",
+            "data-section=\"startup\"",
+            "data-section=\"devices\"",
+            "data-section=\"data\"",
+            "data-section=\"about\"",
+        ] {
+            assert!(html.contains(needle), "左栏契约缺少：{needle}");
+        }
+        assert!(
+            !html.contains("data-page=\"settings\""),
+            "设置页不能再作为顶部导航项"
+        );
+        assert_eq!(
+            html.matches("class=\"settings-section").count(),
+            6,
+            "设置页必须有六个节"
+        );
+
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".side-mode {",
+            ".side-brand {",
+            ".settings-entry {",
+            "#side-settings .search",
+            ".section-nav {",
+            ".nav-empty {",
+            "padding: 0 17px;",
+        ] {
+            assert!(css.contains(needle), "左栏样式缺少：{needle}");
+        }
+        assert!(
+            !css.contains(".page-head p::after"),
+            "副标题必须自带句号，不能靠伪元素补"
+        );
+
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "currentSection",
+            "selectSection",
+            "btn-open-settings",
+            "btn-back",
+            "nav-empty",
+        ] {
+            assert!(js.contains(needle), "左栏脚本缺少：{needle}");
+        }
+    }
+
     /// 主题令牌只在一处定义：四档主题、五套主题色、字体栈与语义色。
     #[test]
     fn theme_tokens_are_single_source() {

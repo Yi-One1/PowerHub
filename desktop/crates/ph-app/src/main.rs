@@ -408,6 +408,38 @@ mod tests {
         }
     }
 
+    /// 控件与键盘：自绘开关、分段控件语义、路径两行式与焦点环都在产物里。
+    #[test]
+    fn controls_and_keyboard_contract_is_intact() {
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "COLOR_DEBOUNCE_MS",
+            "350",
+            "queueColor",
+            "flushColor",
+            "role=\"radiogroup\"",
+            "role=\"radio\"",
+            "tabIndex",
+            "aria-busy",
+            "ArrowLeft",
+        ] {
+            assert!(js.contains(needle), "脚本缺少控件契约：{needle}");
+        }
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".toggle.busy",
+            ".toggle:focus-visible",
+            ".seg:has(button:focus-visible)",
+            ".row.path-row",
+            "outline-offset: -2px",
+            "width: 40px",
+            "height: 23px",
+            "translateX(17px)",
+        ] {
+            assert!(css.contains(needle), "样式缺少控件契约：{needle}");
+        }
+    }
+
     /// 窗口壳与两态左栏：功能页品牌区、底部设置入口；设置页返回、搜索、节列表。
     #[test]
     fn shell_and_rail_contract_is_intact() {

@@ -5,7 +5,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 > **当前版本 v2.0.0**（2026-12-09）｜Rust + Tauri 2（WebView2 由 Win11 自带）
 > 安装包：`dist/电量中枢PowerHub_v2.0.0_Setup.exe`；便携版：`dist/电量中枢PowerHub_v2.0.0_Portable.exe`
-> 测试：`cargo test --workspace` 共 **192 项**通过；`clippy -D warnings` 无警告。
+> 测试：`cargo test --workspace` 共 **193 项**通过；`clippy -D warnings` 无警告。
 
 ## 一、支持的内置设备
 
@@ -40,7 +40,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 # 双击仓库根的「1. 一键启动预览.bat」也可以（会先关旧实例）
 cd desktop
 
-cargo test --workspace        # 192 项
+cargo test --workspace        # 193 项
 cargo clippy --workspace --all-targets -- -D warnings
 
 cargo run -p ph-app --bin powerhub        # 启动主程序

@@ -24,7 +24,9 @@ let searchQuery = "";
 let pendingSection = null;
 let settingsSignature = "";
 let settingsRowElements = new Map();
+let colorTimers = new Map();
 let errorTimer = 0;
+const COLOR_DEBOUNCE_MS = 350;
 
 init();
 
@@ -122,17 +124,24 @@ function bindSettings() {
       const action = readAction(toggle);
       const next = toggle.getAttribute("aria-checked") !== "true";
       toggle.setAttribute("aria-checked", String(next));
-      act(() => invokeAction(action, next));
+      toggle.dataset.busy = "1";
+      toggle.classList.add("busy");
+      toggle.setAttribute("aria-busy", "true");
+      toggle.disabled = true;
+      act(() => invokeAction(action, next)).finally(() => {
+        delete toggle.dataset.busy;
+        toggle.classList.remove("busy");
+        toggle.removeAttribute("aria-busy");
+        const row = toggle.closest(".row");
+        toggle.disabled = !!(row && row.classList.contains("disabled"));
+      });
       return;
     }
 
     const choice = event.target.closest(".seg button[data-value]");
     if (choice && !choice.disabled) {
       const seg = choice.closest(".seg");
-      $$("button", seg).forEach((item) => item.setAttribute("aria-checked", String(item === choice)));
-      const numeric = seg.dataset.numeric === "true";
-      const value = numeric ? Number(choice.dataset.value) : choice.dataset.value;
-      act(() => invokeAction(readAction(seg), value));
+      applySegmentChoice(seg, choice, false);
       return;
     }
 
@@ -149,10 +158,34 @@ function bindSettings() {
     }
   });
 
+  body.addEventListener("keydown", (event) => {
+    const radio = event.target.closest('.seg button[role="radio"]');
+    if (!radio || radio.disabled) return;
+    const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const seg = radio.closest(".seg");
+    const buttons = $$('button[role="radio"]:not(:disabled)', seg);
+    if (!buttons.length) return;
+    let index = buttons.indexOf(radio);
+    if (event.key === "Home") index = 0;
+    else if (event.key === "End") index = buttons.length - 1;
+    else {
+      const delta = event.key === "ArrowLeft" || event.key === "ArrowUp" ? -1 : 1;
+      index = (index + delta + buttons.length) % buttons.length;
+    }
+    applySegmentChoice(seg, buttons[index], true);
+  });
+
   body.addEventListener("input", (event) => {
     if (event.target.matches('input[type="range"]')) {
       const row = event.target.closest("[data-row-key]");
       updateRangeLabel(row, Number(event.target.value));
+      return;
+    }
+    if (event.target.matches('input[type="color"]')) {
+      updateColorLabel(event.target);
+      queueColor(event.target);
     }
   });
 
@@ -164,9 +197,53 @@ function bindSettings() {
       return;
     }
     if (event.target.matches('input[type="color"]')) {
-      act(() => invokeAction(readAction(control), event.target.value));
+      if (event.target.dataset.dirty !== "1") {
+        updateColorLabel(event.target);
+        queueColor(event.target);
+      }
     }
   });
+
+  body.addEventListener("focusout", (event) => {
+    if (event.target.matches('input[type="color"]')) flushColor(event.target);
+  });
+}
+
+function applySegmentChoice(seg, choice, focus) {
+  $$("button", seg).forEach((item) => {
+    const active = item === choice;
+    item.setAttribute("aria-checked", String(active));
+    item.tabIndex = active ? 0 : -1;
+  });
+  if (focus) choice.focus();
+  const numeric = seg.dataset.numeric === "true";
+  const value = numeric ? Number(choice.dataset.value) : choice.dataset.value;
+  act(() => invokeAction(readAction(seg), value));
+}
+
+function updateColorLabel(input) {
+  const value = input.closest("[data-row-key]")?.querySelector(".value");
+  if (value) value.textContent = input.value;
+}
+
+function queueColor(input) {
+  if (input.dataset.dirty !== "1" && input.value === input.dataset.sent) return;
+  const key = input.dataset.controlKey;
+  input.dataset.dirty = "1";
+  const timer = colorTimers.get(key);
+  if (timer) window.clearTimeout(timer);
+  colorTimers.set(key, window.setTimeout(() => flushColor(input), COLOR_DEBOUNCE_MS));
+}
+
+function flushColor(input) {
+  const key = input.dataset.controlKey;
+  const timer = colorTimers.get(key);
+  if (timer) window.clearTimeout(timer);
+  colorTimers.delete(key);
+  if (input.dataset.dirty !== "1") return;
+  input.dataset.dirty = "0";
+  input.dataset.sent = input.value;
+  act(() => invokeAction(readAction(input), input.value));
 }
 
 function readAction(element) {
@@ -274,6 +351,7 @@ function renderRow(row) {
   const visible = !row.visibleWhen || conditionMatches(row.visibleWhen);
   const enabled = !row.enabledWhen || conditionMatches(row.enabledWhen);
   const classes = ["row"];
+  if (row.control.kind === "path") classes.push("path-row");
   if (!enabled) classes.push("disabled");
   if (!visible) classes.push("hidden");
   return `
@@ -296,10 +374,18 @@ function renderControl(control, enabled, label) {
     case "range":
       return `<input type="range" min="${control.min}" max="${control.max}" step="${control.step}" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>
         <span class="value mono">${escapeHtml(formatControlValue(control))}</span>`;
-    case "segment":
-      return `<div class="seg" data-control-key="${key}" data-action="${action}" data-numeric="${typeof control.value === "number"}">
-        ${(control.choices || []).map((choice) => `<button data-value="${escapeHtml(choice.value)}" aria-checked="${String(control.value) === String(choice.value)}"${disabled}>${escapeHtml(choice.label)}</button>`).join("")}
+    case "segment": {
+      const choices = control.choices || [];
+      if (choices.length === 1) {
+        return `<span class="value">${escapeHtml(choices[0].label)}</span>`;
+      }
+      return `<div class="seg" role="radiogroup" aria-label="${escapeHtml(label)}" data-control-key="${key}" data-action="${action}" data-numeric="${typeof control.value === "number"}">
+        ${choices.map((choice, index) => {
+          const active = String(control.value) === String(choice.value);
+          return `<button type="button" role="radio" data-value="${escapeHtml(choice.value)}" aria-checked="${active}" tabindex="${active || (!control.value && index === 0) ? 0 : -1}"${disabled}>${escapeHtml(choice.label)}</button>`;
+        }).join("")}
       </div>`;
+    }
     case "color":
       return `<input type="color" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>
         <span class="value mono">${escapeHtml(control.value)}</span>`;
@@ -366,7 +452,7 @@ function syncSettings(sections) {
     const toggle = element.querySelector(".toggle");
     if (toggle) {
       toggle.setAttribute("aria-checked", String(!!control.value));
-      toggle.disabled = !enabled;
+      toggle.disabled = !enabled || toggle.dataset.busy === "1";
     }
     const range = element.querySelector('input[type="range"]');
     if (range) {
@@ -378,16 +464,20 @@ function syncSettings(sections) {
     const seg = element.querySelector(".seg");
     if (seg) {
       $$("button", seg).forEach((button) => {
-        button.setAttribute("aria-checked", String(String(control.value) === String(button.dataset.value)));
+        const active = String(control.value) === String(button.dataset.value);
+        button.setAttribute("aria-checked", String(active));
+        button.tabIndex = active ? 0 : -1;
         button.disabled = !enabled;
       });
     }
     const color = element.querySelector('input[type="color"]');
     if (color) {
-      if (document.activeElement !== color) color.value = control.value;
+      if (document.activeElement !== color && color.dataset.dirty !== "1") {
+        color.value = control.value;
+        const value = element.querySelector(".value");
+        if (value) value.textContent = control.value;
+      }
       color.disabled = !enabled;
-      const value = element.querySelector(".value");
-      if (value) value.textContent = control.value;
     }
     const order = element.querySelector(".move-group");
     if (order) {

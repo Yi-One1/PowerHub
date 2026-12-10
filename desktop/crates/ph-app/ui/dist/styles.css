@@ -461,6 +461,18 @@ symbol { overflow: visible; }
   min-width: 168px;
   flex: none;
 }
+.row.path-row {
+  display: block;
+}
+.row.path-row .row-label { margin-bottom: 6px; }
+.row.path-row .row-control {
+  min-width: 0;
+  justify-content: flex-start;
+}
+button:focus-visible, input:focus-visible, .path:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .value { font-size: 12.5px; color: var(--ink-2); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--mono); }
 .sr-only {
@@ -509,7 +521,7 @@ input[type="range"] {
 }
 .toggle[aria-checked="true"] { background: var(--accent); }
 .toggle[aria-checked="true"]::after { transform: translateX(17px); }
-.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .toggle.busy { opacity: 0.6; }
 
 /* 分段控件 */
@@ -519,6 +531,10 @@ input[type="range"] {
   padding: 2px;
   border-radius: 8px;
   background: var(--seg-track);
+}
+.seg:has(button:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 .seg button {
   height: 24px;
@@ -533,6 +549,7 @@ input[type="range"] {
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
   white-space: nowrap;
 }
+.seg button:focus-visible { outline: none; }
 .seg button:hover { color: var(--ink); }
 .seg button[aria-checked="true"] {
   background: var(--seg-selected);

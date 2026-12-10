@@ -49,7 +49,10 @@
   `hideLabel`、`enabledWhen`、`choiceWhen`、`visibleWhen`；前端只渲染，不再写死设置项；
   设备设置改成每台设备一组、组内五行（启用 / 托盘 / 样式 / 颜色 / 排序）。
   测试 192 项通过，clippy 无警告。
-- [ ] G4 控件与键盘
+- [x] **G4 控件与键盘**：开关在途忙碌态只降不透明度、不换图标；分段控件改成
+  `role="radiogroup"` + `role="radio"` + `aria-checked`，整组一次 Tab、方向键切换；
+  颜色改为本地即时预览、停手 350ms 落盘、失焦补发；数据路径改两行式；焦点环
+  画在可见轨道 / 容器上。测试 193 项通过，clippy 无警告。
 - [ ] G5 主题四档 UI
 - [ ] G6 更新器后端
 - [ ] G7 关于页与标题栏胶囊
@@ -101,7 +104,7 @@
 
 ## 五、接续要点
 
-- **跑测试**：`cd desktop` → `cargo test --workspace`（178 项）；
+- **跑测试**：`cd desktop` → `cargo test --workspace`（193 项）；
   静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口。
 - **启动**：仓库根 `1. 一键启动预览.bat`，或 `cargo run -p ph-app --bin powerhub`。

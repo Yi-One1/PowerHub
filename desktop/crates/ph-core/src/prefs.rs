@@ -24,12 +24,35 @@ pub const MIN_OFFLINE_HIDE_SECONDS: i64 = 1;
 /// 收起时间的上限（秒）。
 pub const MAX_OFFLINE_HIDE_SECONDS: i64 = 3600;
 
-/// 柔光玻璃背景。
+/// 柔光玻璃背景（1.x 遗留，2.1 起退役，只用于旧配置迁移）。
 pub const BACKGROUND_LIVE_GLASS: &str = "live_glass";
-/// 纯白背景。
+/// 纯白背景（1.x 遗留，2.1 起退役，只用于旧配置迁移）。
 pub const BACKGROUND_WHITE: &str = "white";
-/// 背景模式白名单。
+/// 背景模式白名单（旧字段，只读兼容）。
 pub const BACKGROUND_MODES: [&str; 2] = [BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE];
+
+/// 主题：跟随系统。
+pub const THEME_SYSTEM: &str = "system";
+/// 主题：浅色。
+pub const THEME_LIGHT: &str = "light";
+/// 主题：深色。
+pub const THEME_DARK: &str = "dark";
+/// 主题：自定义（固定浅色底 + 五套主题色）。
+pub const THEME_CUSTOM: &str = "custom";
+/// 四档主题白名单。
+pub const THEMES: [&str; 4] = [THEME_SYSTEM, THEME_LIGHT, THEME_DARK, THEME_CUSTOM];
+
+/// 主题色：系统蓝（非自定义主题一律用它）。
+pub const ACCENT_SYSTEM: &str = "system";
+/// 五套自定义主题色。
+pub const ACCENTS: [&str; 6] = [
+    ACCENT_SYSTEM,
+    "orange",
+    "pink",
+    "green",
+    "blue",
+    "purple",
+];
 
 /// 用户偏好。字段与 `preferences.json` 的键一一对应。
 #[derive(Debug, Clone, PartialEq)]
@@ -62,8 +85,12 @@ pub struct Preferences {
     pub device_order: Vec<String>,
     /// 不在托盘显示的设备 id。
     pub tray_hidden_devices: Vec<String>,
-    /// 背景模式（[`BACKGROUND_MODES`] 之一）。
+    /// 背景模式（[`BACKGROUND_MODES`] 之一；1.x 遗留，只读兼容）。
     pub background_mode: String,
+    /// 主题四档（[`THEMES`] 之一）。
+    pub theme: String,
+    /// 主题色（[`ACCENTS`] 之一；只在自定义主题生效）。
+    pub accent: String,
     /// 断连后自动收起。
     pub auto_hide_offline: bool,
     /// 断连多久后收起（秒），1~3600。
@@ -90,6 +117,8 @@ impl Default for Preferences {
             device_order: Vec::new(),
             tray_hidden_devices: Vec::new(),
             background_mode: String::from(BACKGROUND_LIVE_GLASS),
+            theme: String::from(THEME_SYSTEM),
+            accent: String::from(ACCENT_SYSTEM),
             auto_hide_offline: true,
             offline_hide_seconds: DEFAULT_OFFLINE_HIDE_SECONDS,
             last_seen: BTreeMap::new(),
@@ -162,6 +191,12 @@ impl Preferences {
         if let Some(value) = obj.get("background_mode").and_then(Value::as_str) {
             prefs.background_mode = value.to_string();
         }
+        if let Some(value) = obj.get("theme").and_then(Value::as_str) {
+            prefs.theme = value.to_string();
+        }
+        if let Some(value) = obj.get("accent").and_then(Value::as_str) {
+            prefs.accent = value.to_string();
+        }
         if let Some(value) = obj.get("auto_hide_offline").and_then(Value::as_bool) {
             prefs.auto_hide_offline = value;
         }
@@ -180,6 +215,15 @@ impl Preferences {
                 BACKGROUND_WHITE.to_string()
             };
         }
+        // 老字段迁移：没有 theme 时按 background_mode 映射一次。
+        // `theme` 键本身就是迁移标记：写过之后不再看旧字段。
+        if !obj.contains_key("theme") {
+            prefs.theme = if prefs.background_mode == BACKGROUND_WHITE {
+                THEME_LIGHT.to_string()
+            } else {
+                THEME_SYSTEM.to_string()
+            };
+        }
         // 老字段迁移：offline_hide_minutes（分钟）→ 秒；显式给了秒就不迁移。
         if !obj.contains_key("offline_hide_seconds") {
             if let Some(minutes) = obj.get("offline_hide_minutes").and_then(int_value) {
@@ -195,6 +239,12 @@ impl Preferences {
     fn finish(&mut self, registry: &DeviceRegistry) {
         if !BACKGROUND_MODES.contains(&self.background_mode.as_str()) {
             self.background_mode = String::from(BACKGROUND_LIVE_GLASS);
+        }
+        if !THEMES.contains(&self.theme.as_str()) {
+            self.theme = String::from(THEME_SYSTEM);
+        }
+        if !ACCENTS.contains(&self.accent.as_str()) {
+            self.accent = String::from(ACCENT_SYSTEM);
         }
         self.refresh_seconds = self.refresh_seconds.clamp(10, 600);
         self.low_battery_threshold = self.low_battery_threshold.clamp(0, 90);
@@ -329,6 +379,8 @@ impl Preferences {
             "background_mode".into(),
             Value::String(self.background_mode.clone()),
         );
+        obj.insert("theme".into(), Value::String(self.theme.clone()));
+        obj.insert("accent".into(), Value::String(self.accent.clone()));
         obj.insert(
             "auto_hide_offline".into(),
             Value::Bool(self.auto_hide_offline),
@@ -443,6 +495,8 @@ mod tests {
         assert!(!prefs.tray_show_percent);
         assert!(!prefs.autostart);
         assert_eq!(prefs.background_mode, BACKGROUND_LIVE_GLASS);
+        assert_eq!(prefs.theme, THEME_SYSTEM);
+        assert_eq!(prefs.accent, ACCENT_SYSTEM);
     }
 
     #[test]
@@ -498,6 +552,65 @@ mod tests {
         let raw = serde_json::json!({"offline_hide_minutes": 30, "offline_hide_seconds": 5});
         let prefs = Preferences::from_json(&raw, &reg);
         assert_eq!(prefs.offline_hide_seconds, 5);
+    }
+
+    #[test]
+    fn legacy_background_maps_to_theme_once() {
+        let reg = registry();
+        let white = Preferences::from_json(
+            &serde_json::json!({"background_mode": "white"}),
+            &reg,
+        );
+        assert_eq!(white.theme, THEME_LIGHT);
+
+        let glass = Preferences::from_json(
+            &serde_json::json!({"background_mode": "live_glass"}),
+            &reg,
+        );
+        assert_eq!(glass.theme, THEME_SYSTEM);
+
+        // theme 键存在时以 theme 为准，不再看旧字段。
+        let explicit = Preferences::from_json(
+            &serde_json::json!({"background_mode": "white", "theme": "dark"}),
+            &reg,
+        );
+        assert_eq!(explicit.theme, THEME_DARK);
+
+        // 以前只有 live_glass 布尔值时也能迁移。
+        let legacy_bool = Preferences::from_json(
+            &serde_json::json!({"live_glass": false}),
+            &reg,
+        );
+        assert_eq!(legacy_bool.theme, THEME_LIGHT);
+    }
+
+    #[test]
+    fn invalid_theme_and_accent_fall_back() {
+        let reg = registry();
+        let prefs = Preferences::from_json(
+            &serde_json::json!({"theme": "neon", "accent": "teal"}),
+            &reg,
+        );
+        assert_eq!(prefs.theme, THEME_SYSTEM);
+        assert_eq!(prefs.accent, ACCENT_SYSTEM);
+    }
+
+    #[test]
+    fn theme_and_accent_roundtrip() {
+        let reg = registry();
+        let dir = temp_dir("theme-roundtrip");
+        let path = dir.join("preferences.json");
+        let prefs = Preferences {
+            theme: THEME_CUSTOM.to_string(),
+            accent: String::from("purple"),
+            ..Preferences::default()
+        };
+        assert!(prefs.save(&path));
+        let loaded = Preferences::load(&path, &reg);
+        assert_eq!(loaded.theme, THEME_CUSTOM);
+        assert_eq!(loaded.accent, "purple");
+        assert_eq!(loaded.to_json().get("theme").and_then(Value::as_str), Some("custom"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -398,4 +398,46 @@ mod tests {
             assert!(css.contains(needle), "样式缺少契约规则：{needle}");
         }
     }
+
+    /// 主题令牌只在一处定义：四档主题、五套主题色、字体栈与语义色。
+    #[test]
+    fn theme_tokens_are_single_source() {
+        let html = include_str!("../ui/dist/index.html");
+        assert!(html.contains("href=\"theme.css\""), "主题令牌必须在主样式之前加载");
+        assert!(html.contains("href=\"styles.css\""));
+
+        let theme = include_str!("../ui/dist/theme.css");
+        for needle in [
+            "--font: \"Segoe UI Variable Text\", \"Segoe UI\", \"Microsoft YaHei UI\"",
+            "[data-theme=\"dark\"]",
+            "--accent: var(--raw-orange)",
+            "--raw-orange: #e8730c",
+            "--raw-pink: #d6336c",
+            "--raw-green: #15803d",
+            "--raw-blue: #2563eb",
+            "--raw-purple: #7c5cd6",
+        ] {
+            assert!(theme.contains(needle), "主题令牌缺少：{needle}");
+        }
+        for accent in ["orange", "pink", "green", "blue", "purple"] {
+            let selector = format!("[data-theme=\"custom\"][data-accent=\"{accent}\"]");
+            assert!(theme.contains(&selector), "缺少自定义主题选择器：{selector}");
+        }
+        // 原始色值只写一次，色块与预览圆点都从 var(--raw-*) 派生。
+        assert_eq!(theme.matches("#e8730c").count(), 1);
+        assert_eq!(theme.matches("#d6336c").count(), 1);
+        assert_eq!(theme.matches("#15803d").count(), 1);
+        assert_eq!(theme.matches("#2563eb").count(), 1);
+        assert_eq!(theme.matches("#7c5cd6").count(), 1);
+
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            !css.contains("@media (prefers-color-scheme: dark)"),
+            "明暗必须由 data-theme 驱动，不能再用媒体查询抢主题"
+        );
+        let js = include_str!("../ui/dist/app.js");
+        for needle in ["applyTheme", "dataset.theme", "dataset.accent"] {
+            assert!(js.contains(needle), "脚本缺少主题应用：{needle}");
+        }
+    }
 }

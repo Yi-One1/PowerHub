@@ -21,6 +21,8 @@ let errorTimer = 0;
 init();
 
 async function init() {
+  applyTheme();
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   bindWindowControls();
   bindNavigation();
   bindStaticSettings();
@@ -257,11 +259,26 @@ function bindGlobalKeys() {
   });
 }
 
+/* ---------- 主题 ---------- */
+
+function applyTheme() {
+  const prefs = state?.prefs || {};
+  const preference = prefs.theme || "system";
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+  const theme = preference === "system" ? (systemDark ? "dark" : "light") : preference;
+  const accent = theme === "custom"
+    ? (prefs.accent && prefs.accent !== "system" ? prefs.accent : "orange")
+    : "system";
+  document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.accent = accent;
+  document.documentElement.dataset.background = prefs.background_mode || "live_glass";
+}
+
 /* ---------- 渲染 ---------- */
 
 function render(next) {
   state = next;
-  document.documentElement.dataset.background = state.prefs.background_mode || "live_glass";
+  applyTheme();
   $("#tb-version").textContent = `v${state.version}`;
   $("#about-version").textContent = `v${state.version}`;
   $("#about-product").textContent = state.product;

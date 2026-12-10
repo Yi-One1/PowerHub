@@ -1,7 +1,8 @@
 # 项目进展（progress）
 
-> 更新：2026-12-09　版本：**v2.0.0**　仓库：<https://github.com/Yi-One1/PowerHub>
+> 更新：2026-12-10　版本：**v2.0.0**　仓库：<https://github.com/Yi-One1/PowerHub>
 > 状态：Rust + Tauri 2 重写完成；Python 1.x 源码已移除；安装包与文档已收尾。
+> **进行中**：Win11 UI 规范化（10 组，见 [`docs/UI_STANDARDS_PLAN.md`](docs/UI_STANDARDS_PLAN.md)）。
 > 数据位置：**跟着程序走**——打包后 `<exe 目录>\data`，源码运行 `<仓库根>\data`。
 > 本文件是给「下一次会话」的交接单：先读第一节、第二节与第五节。
 
@@ -32,6 +33,23 @@
 - 全量测试：`cargo test --workspace` **178 项**通过；`clippy -D warnings` 无警告。
 - 真机读数（2026-12-09）：罗技 GPW2 62%、迈从 G98 PRO 100%、漫步者 G3 MAX 79%、
   飞智冰原狼 4 未连接（手柄未开）。
+
+### 2.1 · Win11 UI 规范化（进行中，2026-12-10 起）
+
+> 计划与决策见 [`docs/UI_STANDARDS_PLAN.md`](docs/UI_STANDARDS_PLAN.md)。一组一提交。
+
+- [x] **G1 设计令牌与主题数据模型**：四档主题 + 五套主题色令牌；prefs 增加
+  `theme` / `accent`，旧 `background_mode` 一次性映射；组件颜色改走变量。
+  测试 183 项通过，clippy 无警告。
+- [ ] G2 窗口壳与两态左栏
+- [ ] G3 设置节模型（后端驱动）
+- [ ] G4 控件与键盘
+- [ ] G5 主题四档 UI
+- [ ] G6 更新器后端
+- [ ] G7 关于页与标题栏胶囊
+- [ ] G8 启动与关闭
+- [ ] G9 数据与缓存
+- [ ] G10 自绘托盘菜单
 
 ## 二、关键决策
 

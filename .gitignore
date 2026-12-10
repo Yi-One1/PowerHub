@@ -8,7 +8,7 @@ desktop/crates/*/ui/node_modules/
 
 # ---- 运行期数据与打包产物 ----
 data/
-dist/
+/dist/
 *.log
 *.pdb
 

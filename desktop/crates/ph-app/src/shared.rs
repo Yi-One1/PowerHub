@@ -10,7 +10,9 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use ph_core::config::{DeviceRegistry, STYLES};
-use ph_core::prefs::{Preferences, BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE};
+use ph_core::prefs::{
+    Preferences, ACCENT_SYSTEM, BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE, THEME_SYSTEM,
+};
 use ph_monitor::{presence, Snapshot};
 use serde_json::{json, Value};
 
@@ -191,6 +193,24 @@ impl Shared {
                 }
                 prefs.background_mode = mode.to_string();
             }
+            "theme" => {
+                let mode = value
+                    .as_str()
+                    .ok_or_else(|| format!("{key} 需要字符串"))?;
+                if !ph_core::prefs::THEMES.contains(&mode) {
+                    return Err(format!("不认识的主题：{mode}"));
+                }
+                prefs.theme = mode.to_string();
+            }
+            "accent" => {
+                let accent = value
+                    .as_str()
+                    .ok_or_else(|| format!("{key} 需要字符串"))?;
+                if !ph_core::prefs::ACCENTS.contains(&accent) {
+                    return Err(format!("不认识的主题色：{accent}"));
+                }
+                prefs.accent = accent.to_string();
+            }
             "device_order" => prefs.device_order = string_vec(value, key)?,
             "tray_hidden_devices" => prefs.tray_hidden_devices = string_vec(value, key)?,
             other => return Err(format!("未知设置项：{other}")),
@@ -355,6 +375,8 @@ impl Shared {
                 "display" => {
                     prefs.tray_show_percent = false;
                     prefs.background_mode = BACKGROUND_LIVE_GLASS.to_string();
+                    prefs.theme = THEME_SYSTEM.to_string();
+                    prefs.accent = ACCENT_SYSTEM.to_string();
                 }
                 "startup" => {
                     prefs.start_minimized = true;
@@ -403,6 +425,8 @@ fn prefs_view(prefs: &Preferences) -> Value {
         "offline_hide_seconds": prefs.offline_hide_seconds,
         "tray_show_percent": prefs.tray_show_percent,
         "background_mode": prefs.background_mode,
+        "theme": prefs.theme,
+        "accent": prefs.accent,
         "start_minimized": prefs.start_minimized,
         "autostart": prefs.autostart,
         "device_order": prefs.device_order,
@@ -443,14 +467,21 @@ fn string_vec(value: &Value, key: &str) -> Result<Vec<String>, String> {
 mod tests {
     use super::*;
     use ph_core::config::BUNDLED_DEVICES_JSON;
+    use std::sync::atomic::{AtomicU64, Ordering};
 
+    static NEXT_DIR: AtomicU64 = AtomicU64::new(0);
+
+    /// 每个测试独立的数据目录：并发落盘到同一临时文件会让原子改名互相踩。
     fn shared() -> Shared {
         let registry = DeviceRegistry::from_json(BUNDLED_DEVICES_JSON, None);
-        Shared::new(
-            registry,
-            Preferences::default(),
-            std::env::temp_dir(),
-        )
+        let unique = NEXT_DIR.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "ph-shared-{}-{}",
+            std::process::id(),
+            unique
+        ));
+        std::fs::create_dir_all(&dir).expect("建临时目录");
+        Shared::new(registry, Preferences::default(), dir)
     }
 
     #[test]
@@ -470,6 +501,10 @@ mod tests {
         assert!(shared
             .apply_pref("background_mode", &json!("neon"))
             .is_err());
+        assert!(shared.apply_pref("theme", &json!("neon")).is_err());
+        assert!(shared.apply_pref("accent", &json!("teal")).is_err());
+        assert_eq!(shared.prefs_snapshot().theme, THEME_SYSTEM);
+        assert_eq!(shared.prefs_snapshot().accent, ACCENT_SYSTEM);
         assert!(shared.apply_pref("unknown", &json!(1)).is_err());
         assert_eq!(shared.prefs_snapshot().background_mode, BACKGROUND_LIVE_GLASS);
     }
@@ -514,6 +549,19 @@ mod tests {
         let prefs = shared.prefs_snapshot();
         assert_eq!(prefs.refresh_seconds, 60);
         assert_eq!(prefs.low_battery_threshold, 20);
+    }
+
+    #[test]
+    fn theme_and_accent_are_validated_and_reset() {
+        let shared = shared();
+        shared.apply_pref("theme", &json!("custom")).unwrap();
+        shared.apply_pref("accent", &json!("pink")).unwrap();
+        let state = shared.state();
+        assert_eq!(state["prefs"]["theme"], "custom");
+        assert_eq!(state["prefs"]["accent"], "pink");
+        shared.reset_section("display").unwrap();
+        assert_eq!(shared.prefs_snapshot().theme, THEME_SYSTEM);
+        assert_eq!(shared.prefs_snapshot().accent, ACCENT_SYSTEM);
     }
 
     #[test]

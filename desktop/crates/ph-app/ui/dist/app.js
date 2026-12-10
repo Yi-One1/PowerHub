@@ -34,6 +34,7 @@ async function init() {
   applyTheme();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   bindWindowControls();
+  bindTitlebarUpdate();
   bindNavigation();
   bindSettings();
   bindModal();
@@ -60,6 +61,143 @@ function bindWindowControls() {
   $("#btn-min").addEventListener("click", () => appWindow && appWindow.minimize());
   $("#btn-max").addEventListener("click", () => appWindow && appWindow.toggleMaximize());
   $("#btn-close").addEventListener("click", () => appWindow && appWindow.close());
+}
+
+function bindTitlebarUpdate() {
+  const pill = $("#tb-update-pill");
+  const button = $("#tb-update-button");
+  const openPage = () => {
+    const url = state && state.update && state.update.pageUrl;
+    if (url) invoke("open_update_page", { url }).catch((error) => flashError(String(error)));
+  };
+  pill.addEventListener("click", openPage);
+  pill.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openPage();
+    }
+  });
+  button.addEventListener("click", runUpdateAction);
+
+  // 标题栏整体是拖动区；更新胶囊与按钮必须先拦下鼠标事件。
+  const titlebar = $(".titlebar");
+  ["mousedown", "dblclick"].forEach((type) => {
+    titlebar.addEventListener(type, (event) => {
+      if (event.target.closest(".titlebar-update")) event.stopPropagation();
+    }, true);
+  });
+}
+
+async function runUpdateAction() {
+  const update = state && state.update;
+  if (!update) return;
+  if (update.state === "available") {
+    state.update = { ...update, state: "downloading", note: "正在下载安装包…" };
+    syncUpdateUI();
+    try {
+      const result = await invoke("apply_update");
+      if (result === "started") {
+        flashInfo("正在安装更新，程序会自动重启。");
+      } else {
+        state.update = { ...state.update, state: "available", note: "已打开更新发布页。" };
+        syncUpdateUI();
+        flashInfo("已打开更新发布页。");
+      }
+    } catch (error) {
+      state.update = { ...update, state: "error", note: String(error) };
+      syncUpdateUI();
+      flashError(String(error));
+    }
+    return;
+  }
+  await checkUpdates(true);
+}
+
+async function checkUpdates(force) {
+  if (!state) return;
+  const previous = state.update || {};
+  state.update = { ...previous, state: "checking", note: "正在检查更新…" };
+  syncUpdateUI();
+  try {
+    const info = await invoke("check_update", { force });
+    state.update = info;
+    syncUpdateUI();
+    if (info.state === "error") {
+      flashError(info.note || "检查更新失败");
+    } else if (info.state === "available") {
+      flashInfo(`发现新版本 v${info.latest}`);
+    } else {
+      flashInfo("已是最新版本。");
+    }
+  } catch (error) {
+    state.update = { ...previous, state: "error", note: String(error) };
+    syncUpdateUI();
+    flashError(String(error));
+  }
+}
+
+function syncUpdateUI() {
+  const update = (state && state.update) || {};
+  const latest = update.latest ? `v${update.latest}` : "";
+  const available = update.state === "available" && !!latest;
+  const block = $("#titlebar-update");
+  if (block) block.classList.toggle("hidden", !available);
+  if (available) {
+    const pill = $("#tb-update-pill");
+    const button = $("#tb-update-button");
+    if (pill) pill.textContent = `新版本 ${latest}`;
+    if (button) button.textContent = update.canInstall ? "更新" : "手动更新";
+  }
+
+  const status = $("#about-update-status");
+  if (!status) return;
+  const action = $("#about-update-action");
+  let text = "尚未检查更新";
+  let label = "检查更新";
+  let active = false;
+  let disabled = false;
+  switch (update.state) {
+    case "checking":
+      text = "正在检查更新…";
+      label = "检查中…";
+      disabled = true;
+      break;
+    case "up-to-date":
+      text = "已是最新版本";
+      break;
+    case "available":
+      text = `发现新版本 ${latest}`;
+      active = true;
+      label = update.canInstall ? "更新" : "手动更新";
+      break;
+    case "downloading":
+      text = "正在下载安装包…";
+      label = "正在更新…";
+      disabled = true;
+      break;
+    case "error":
+      text = update.note || "检查更新失败";
+      label = "重试";
+      break;
+    default:
+      break;
+  }
+  status.textContent = text;
+  status.classList.toggle("active", active);
+  if (action) {
+    action.textContent = label;
+    action.disabled = disabled;
+  }
+
+  const notes = $("#about-update-notes");
+  const notesText = $("#about-update-notes-text");
+  if (notes && notesText) {
+    notes.classList.toggle("hidden", !available);
+    if (available) {
+      const body = update.notes && update.notes.trim();
+      notesText.textContent = body || "未能获取更新内容，请到发布页查看。";
+    }
+  }
 }
 
 function bindNavigation() {
@@ -113,6 +251,12 @@ function bindSettings() {
   const body = $("#settings-body");
 
   body.addEventListener("click", (event) => {
+    const update = event.target.closest("[data-update-action]");
+    if (update) {
+      runUpdateAction();
+      return;
+    }
+
     const reset = event.target.closest("[data-reset-section]");
     if (reset) {
       openConfirm(reset.dataset.resetSection);
@@ -344,7 +488,11 @@ function renderGroup(group) {
   return `
     <section class="group" data-group="${escapeHtml(group.id)}">
       <div class="group-head"><h2>${escapeHtml(group.title)}</h2></div>
-      <div class="card">${group.rows.map(renderRow).join("")}</div>
+      <div class="card">${group.rows.map(renderRow).join("")}${group.id === "about-update" ? `
+        <div class="update-notes hidden" id="about-update-notes">
+          <h3>更新内容</h3>
+          <pre id="about-update-notes-text"></pre>
+        </div>` : ""}</div>
     </section>`;
 }
 
@@ -355,6 +503,8 @@ function renderRow(row) {
   const classes = ["row"];
   if (row.control.kind === "path") classes.push("path-row");
   if (row.control.kind === "tiles") classes.push("tiles-row");
+  if (row.control.kind === "value") classes.push("info-row");
+  if (row.control.kind === "update") classes.push("update-row");
   if (!enabled) classes.push("disabled");
   if (!visible) classes.push("hidden");
   return `
@@ -421,10 +571,27 @@ function renderControl(control, enabled, label) {
     case "path":
       return `<button class="path" data-control-key="${key}" data-action="${action}" title="${escapeHtml(control.value)}"${disabled}>${escapeHtml(control.value)}</button>`;
     case "value":
-      return `<b class="mono">${escapeHtml(control.value)}</b>`;
+      return renderInfoValue(control);
+    case "update":
+      return `<div class="update-line" data-update-row="about">
+        <span class="update-status" id="about-update-status">尚未检查更新</span>
+        <button class="btn compact primary" id="about-update-action" data-update-action="about">检查更新</button>
+      </div>`;
     default:
       return "";
   }
+}
+
+function renderInfoValue(control) {
+  const value = String(control.value ?? "");
+  const match = value.match(/^(.*?)(（.*）)$/);
+  const main = match ? match[1] : value;
+  const suffix = match ? match[2] : "";
+  const mono = control.mono ? " mono" : "";
+  const icon = control.icon
+    ? `<svg class="info-icon" aria-hidden="true"><use href="#ico-${escapeHtml(control.icon)}"/></svg>`
+    : "";
+  return `<span class="info-value${mono}">${icon}<span class="info-main">${escapeHtml(main)}</span>${suffix ? `<span class="info-suffix">${escapeHtml(suffix)}</span>` : ""}</span>`;
 }
 
 function formatControlValue(control) {
@@ -668,6 +835,7 @@ function render(next) {
 
   renderDevices();
   renderSettings();
+  syncUpdateUI();
   renderCounts();
   updateSyncLine();
 }
@@ -816,6 +984,17 @@ function flashError(message) {
   const line = $("#sync-line");
   line.textContent = message;
   line.style.color = "var(--danger)";
+  window.clearTimeout(errorTimer);
+  errorTimer = window.setTimeout(() => {
+    line.style.color = "";
+    updateSyncLine();
+  }, 5000);
+}
+
+function flashInfo(message) {
+  const line = $("#sync-line");
+  line.textContent = message;
+  line.style.color = "var(--accent-ink)";
   window.clearTimeout(errorTimer);
   errorTimer = window.setTimeout(() => {
     line.style.color = "";

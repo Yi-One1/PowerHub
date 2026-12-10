@@ -547,6 +547,54 @@ mod tests {
         }
     }
 
+    /// 关于页与标题栏更新入口：三组两列、版本通道、胶囊只在有新版本时显示。
+    #[test]
+    fn about_and_update_capsule_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        for needle in [
+            "id=\"titlebar-update\"",
+            "id=\"tb-update-pill\"",
+            "id=\"tb-update-button\"",
+            "class=\"titlebar-update hidden\"",
+        ] {
+            assert!(html.contains(needle), "标题栏更新入口缺少：{needle}");
+        }
+
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "syncUpdateUI",
+            "runUpdateAction",
+            "case \"update\"",
+            "renderInfoValue",
+            "about-update-notes-text",
+            "info-icon",
+            "check_update",
+            "apply_update",
+            "titlebar-update",
+        ] {
+            assert!(js.contains(needle), "更新脚本缺少：{needle}");
+        }
+        assert!(
+            js.contains("event.target.closest(\".titlebar-update\")"),
+            "更新胶囊和按钮必须排除在拖动区之外"
+        );
+
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".titlebar-update",
+            ".update-pill",
+            "height: 20px",
+            ".update-cta",
+            ".row.info-row",
+            "grid-template-columns: 84px minmax(0, 1fr)",
+            ".update-notes",
+            "max-height: 240px",
+            ".info-icon",
+        ] {
+            assert!(css.contains(needle), "关于页/更新样式缺少：{needle}");
+        }
+    }
+
     /// 主题令牌只在一处定义：四档主题、五套主题色、字体栈与语义色。
     #[test]
     fn theme_tokens_are_single_source() {

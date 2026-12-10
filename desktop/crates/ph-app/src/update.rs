@@ -777,15 +777,15 @@ fn fake_status(latest: &str, notes: Option<&str>, current: &str, installed: bool
 
 /// 读取调试用的环境变量：
 ///
-/// * `BW_FAKE_UPDATE=1.9.0` 伪造"发现新版本"；
-/// * `BW_FAKE_UPDATE_NOTES=...` 可选，作为更新内容。
+/// * `POWERHUB_FAKE_UPDATE=1.9.0` 伪造"发现新版本"；
+/// * `POWERHUB_FAKE_UPDATE_NOTES=...` 可选，作为更新内容。
 #[cfg(debug_assertions)]
 fn fake_status_from_env(current: &str, installed: bool) -> Option<Status> {
-    let latest = std::env::var("BW_FAKE_UPDATE").ok()?;
+    let latest = std::env::var("POWERHUB_FAKE_UPDATE").ok()?;
     if latest.trim().is_empty() {
         return None;
     }
-    let notes = std::env::var("BW_FAKE_UPDATE_NOTES").ok();
+    let notes = std::env::var("POWERHUB_FAKE_UPDATE_NOTES").ok();
     Some(fake_status(&latest, notes.as_deref(), current, installed))
 }
 

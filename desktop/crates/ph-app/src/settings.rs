@@ -82,6 +82,12 @@ pub struct Control {
     pub unit: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<Choice>,
+    /// 只读值是否用等宽字体（版本、仓库地址为 true；作者、许可为 false）。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mono: Option<bool>,
+    /// 只读值前的单色图标名（sprite 里的 `ico-*`）；多数行没有。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 /// 分段 / 磁贴的一个选项。
@@ -104,6 +110,8 @@ impl Control {
             step: None,
             unit: None,
             choices: Vec::new(),
+            mono: None,
+            icon: None,
         }
     }
 
@@ -123,6 +131,16 @@ impl Control {
                 label: (*label).to_string(),
             })
             .collect();
+        self
+    }
+
+    fn mono(mut self) -> Self {
+        self.mono = Some(true);
+        self
+    }
+
+    fn icon(mut self, name: &str) -> Self {
+        self.icon = Some(name.to_string());
         self
     }
 }
@@ -266,6 +284,7 @@ pub fn model(
     data_dir: &str,
     autostart: bool,
     version: &str,
+    installed: bool,
 ) -> SettingsModel {
     let defaults = Preferences::default();
     let sections = vec![
@@ -274,7 +293,7 @@ pub fn model(
         startup_section(prefs, &defaults, autostart),
         devices_section(registry, prefs),
         data_section(data_dir),
-        about_section(version),
+        about_section(version, installed),
     ];
     SettingsModel { sections }
 }
@@ -544,6 +563,8 @@ fn devices_section(registry: &DeviceRegistry, prefs: &Preferences) -> Section {
                         step: None,
                         unit: None,
                         choices: Vec::new(),
+                        mono: None,
+                        icon: None,
                     },
                 )
                 .at_defaults(prefs.device_order.is_empty())
@@ -588,33 +609,78 @@ fn data_section(data_dir: &str) -> Section {
     }
 }
 
-fn about_section(version: &str) -> Section {
-    let value = |label: &str, key: &str, text: &str| {
-        Row::new(
-            label,
-            label,
-            "",
-            Control::new("value", key, json!(text), Value::Null),
-        )
-        .at_defaults(true)
+fn about_section(version: &str, installed: bool) -> Section {
+    let value = |label: &str, key: &str, text: &str, mono: bool| {
+        let control = Control::new("value", key, json!(text), Value::Null);
+        let control = if mono { control.mono() } else { control };
+        Row::new(label, label, "", control).at_defaults(true)
     };
-    let group = Group::new(
-        "about",
+    let channel = if installed { "安装版" } else { "便携版" };
+    let product = Row::new(
         "产品",
+        "产品",
+        "",
+        Control::new(
+            "value",
+            "about.product",
+            json!(ph_core::full_name()),
+            Value::Null,
+        )
+        .icon("battery"),
+    )
+    .at_defaults(true);
+    let profile = Group::new(
+        "about-profile",
+        "版本与作者",
         vec![
-            value("产品", "product", &ph_core::full_name()),
-            value("版本", "version", &format!("v{version}")),
-            value("作者", "author", "毅One"),
-            value("许可", "license", "MIT"),
+            product,
+            value(
+                "版本",
+                "about.version",
+                &format!("v{version}（{channel}）"),
+                true,
+            ),
+            value("作者", "about.author", "毅One", false),
+        ],
+    );
+    let legal = Group::new(
+        "about-legal",
+        "仓库与许可",
+        vec![
+            value(
+                "仓库",
+                "about.repo",
+                "https://github.com/Yi-One1/PowerHub",
+                true,
+            ),
+            value("许可", "about.license", "MIT", false),
+        ],
+    );
+    let update = Group::new(
+        "about-update",
+        "更新",
+        vec![
+            Row::new(
+                "update",
+                "更新状态",
+                "",
+                Control::new(
+                    "update",
+                    "about.update",
+                    Value::Null,
+                    json!({ "command": "check_update" }),
+                ),
+            )
+            .at_defaults(true),
         ],
     );
     Section {
         id: "about".to_string(),
         title: "关于".to_string(),
-        subtitle: "版本、作者、仓库与许可。".to_string(),
+        subtitle: "版本、作者、仓库、许可与更新。".to_string(),
         resettable: false,
         at_defaults: true,
-        groups: vec![group],
+        groups: vec![profile, legal, update],
     }
 }
 
@@ -634,6 +700,7 @@ mod tests {
             "C:/PowerHub/data",
             false,
             "2.0.0",
+            false,
         )
     }
 
@@ -678,9 +745,62 @@ mod tests {
             .collect();
         for kind in [
             "toggle", "range", "segment", "tiles", "swatches", "color", "order", "path", "value",
+            "update",
         ] {
             assert!(kinds.iter().any(|item| item == kind), "缺少控件：{kind}");
         }
+    }
+
+    #[test]
+    fn about_has_three_groups_and_version_channel() {
+        let default_model = model_default();
+        let about = default_model
+            .sections
+            .iter()
+            .find(|s| s.id == "about")
+            .unwrap();
+        let titles: Vec<&str> = about.groups.iter().map(|group| group.title.as_str()).collect();
+        assert_eq!(titles, ["版本与作者", "仓库与许可", "更新"]);
+        let product = about.groups[0]
+            .rows
+            .iter()
+            .find(|row| row.control.key == "about.product")
+            .unwrap();
+        assert_eq!(product.control.icon.as_deref(), Some("battery"), "关于页必须有产品图标");
+        let version = about.groups[0]
+            .rows
+            .iter()
+            .find(|row| row.control.key == "about.version")
+            .unwrap();
+        assert_eq!(version.control.kind, "value");
+        assert!(version.control.value.as_str().unwrap().contains("（便携版）"));
+        assert_eq!(version.control.mono, Some(true));
+
+        let installed = super::model(
+            &registry(),
+            &Preferences::default(),
+            "data",
+            false,
+            "2.0.0",
+            true,
+        );
+        let installed_version = installed.sections.last().unwrap().groups[0]
+            .rows
+            .iter()
+            .find(|row| row.control.key == "about.version")
+            .unwrap();
+        assert_eq!(
+            installed_version.control.value.as_str(),
+            Some("v2.0.0（安装版）")
+        );
+
+        let update = about.groups[2].rows[0].control.kind.as_str();
+        assert_eq!(update, "update", "更新组必须用更新控件");
+        assert_eq!(about.groups[2].rows[0].label, "更新状态");
+        assert_ne!(
+            about.groups[2].rows[0].label, about.groups[2].title,
+            "行标签不得与组标题重复"
+        );
     }
 
     #[test]
@@ -735,7 +855,7 @@ mod tests {
             theme: THEME_CUSTOM.to_string(),
             ..Preferences::default()
         };
-        let custom_model = model(&registry(), &custom, "data", false, "2.0.0");
+        let custom_model = model(&registry(), &custom, "data", false, "2.0.0", false);
         let custom_accent = custom_model.sections[1].groups[1]
             .rows
             .iter()
@@ -775,7 +895,7 @@ mod tests {
             device_order: vec!["edifier-g3max".into()],
             ..Preferences::default()
         };
-        let model = model(&registry(), &prefs, "data", true, "2.0.0");
+        let model = model(&registry(), &prefs, "data", true, "2.0.0", false);
         for id in ["monitor", "display", "startup", "devices"] {
             assert!(
                 !model.sections.iter().find(|s| s.id == id).unwrap().at_defaults,
@@ -790,7 +910,7 @@ mod tests {
             auto_hide_offline: false,
             ..Preferences::default()
         };
-        let model = model(&registry(), &prefs, "data", false, "2.0.0");
+        let model = model(&registry(), &prefs, "data", false, "2.0.0", false);
         let monitor = model.sections.iter().find(|s| s.id == "monitor").unwrap();
         let row = monitor.groups[1]
             .rows
@@ -810,7 +930,7 @@ mod tests {
             refresh_seconds: 30,
             ..Preferences::default()
         };
-        let before = model(&registry(), &prefs, "data", false, "2.0.0");
+        let before = model(&registry(), &prefs, "data", false, "2.0.0", false);
         assert!(!before
             .sections
             .iter()
@@ -822,7 +942,7 @@ mod tests {
             low_battery_threshold: 20,
             ..Preferences::default()
         };
-        let after = model(&registry(), &restored, "data", false, "2.0.0");
+        let after = model(&registry(), &restored, "data", false, "2.0.0", false);
         assert!(after
             .sections
             .iter()

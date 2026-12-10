@@ -164,6 +164,7 @@ impl Shared {
                 &data_dir,
                 autostart,
                 env!("CARGO_PKG_VERSION"),
+                self.update.info().installed,
             ),
             "prefs": prefs_view(&prefs),
             "update": self.update.info(),

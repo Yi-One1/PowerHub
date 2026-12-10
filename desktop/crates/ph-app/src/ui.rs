@@ -121,12 +121,16 @@ pub fn open(
                                 let _ = window.set_focus();
                             }
                             let shared_for_focus = update_shared.clone();
+                            let handle_for_focus = app.handle().clone();
                             window.on_window_event(move |event| {
                                 if matches!(event, WindowEvent::Focused(true)) {
-                                    check_update_quietly(shared_for_focus.clone());
+                                    check_update_quietly(
+                                        handle_for_focus.clone(),
+                                        shared_for_focus.clone(),
+                                    );
                                 }
                             });
-                            check_update_quietly(update_shared.clone());
+                            check_update_quietly(app.handle().clone(), update_shared.clone());
                             apply_trays(app.handle(), &ids_in_setup, &initial, hwnd);
                             let _ = tx_in_setup.send(Ok(app.handle().clone()));
                             Ok(())
@@ -169,9 +173,11 @@ pub fn open(
 }
 
 /// 后台检查更新。窗口打开/获得焦点时调用，失败不会弹任何东西。
-fn check_update_quietly(shared: Arc<Shared>) {
+fn check_update_quietly(app: AppHandle, shared: Arc<Shared>) {
     std::thread::spawn(move || {
         let _ = shared.update.check(false);
+        // 后台检查完成后把新状态送给前端；失败时 manager 保留旧状态。
+        let _ = app.emit("powerhub:state", shared.state());
     });
 }
 

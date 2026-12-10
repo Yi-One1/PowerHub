@@ -1,8 +1,8 @@
 # 项目进展（progress）
 
 > 更新：2026-12-10　版本：**v2.0.0**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：Rust + Tauri 2 重写完成；Python 1.x 源码已移除；安装包与文档已收尾。
-> **进行中**：Win11 UI 规范化（10 组，见 [`docs/UI_STANDARDS_PLAN.md`](docs/UI_STANDARDS_PLAN.md)）。
+> 状态：Rust + Tauri 2 重写完成；Python 1.x 源码已移除；Win11 UI 规范化 G1–G10 已完成。
+> **收尾待办**：全部组已完成，版本仍保持 2.0.0；收尾时统一升 **2.1.0**，本轮不 push / 打包 / 发布。
 > 数据位置：**跟着程序走**——打包后 `<exe 目录>\data`，源码运行 `<仓库根>\data`。
 > 本文件是给「下一次会话」的交接单：先读第一节、第二节与第五节。
 
@@ -34,7 +34,7 @@
 - 真机读数（2026-12-09）：罗技 GPW2 62%、迈从 G98 PRO 100%、漫步者 G3 MAX 79%、
   飞智冰原狼 4 未连接（手柄未开）。
 
-### 2.1 · Win11 UI 规范化（进行中，2026-12-10 起）
+### 2.1 · Win11 UI 规范化（已完成，2026-12-10）
 
 > 计划与决策见 [`docs/UI_STANDARDS_PLAN.md`](docs/UI_STANDARDS_PLAN.md)。一组一提交。
 
@@ -74,7 +74,14 @@
 - [x] **G9 数据与缓存**：数据页改为「位置与缓存」一组，数据目录两行式、可打开/复制路径、
   可更改（写外部覆盖文件并复制配置，重启生效）与恢复默认；缓存显示日志与归档占用，
   可清空。新增 `button` 控件、目录选择原生对话框与缓存统计。测试 228 项通过，clippy 无警告。
-- [ ] G10 自绘托盘菜单
+- [x] **G10 自绘托盘菜单**：新增 `ph-shell/src/menu.rs`，用分层窗口 + GDI+ 绘制
+  224–320px 圆角卡片；五项为开机自启勾选 / 分隔线 / 主界面 / 设置 / 版本 / 退出；
+  首帧不透明 + `DwmFlush`，入场 180ms、收起 110ms，失焦或 Esc 收起，卡片外
+  `HTTRANSPARENT` 点击穿透，四角按工作区避开任务栏。托盘右键只向宿主投递
+  `CMD_OPEN_TRAY_MENU`，菜单在独立线程创建，不再使用原生 `TrackPopupMenuEx`；
+  同一时间只保留一份菜单，快速再次右键会替换旧菜单。测试 235 项通过，clippy 无警告；
+  截图见 `.screenshots/g10-menu-final.png` / `g10-menu-dark-screen.png`（不入库）。
+  每设备托盘图标与自绘菜单的偏离说明见 ADR-0002 / ADR-0003。
 
 ## 二、关键决策
 
@@ -91,6 +98,9 @@
 - **界面**：880×620、自绘标题栏、左侧导航；三档电量样式（环/条/数字）；
   主题四档 + 五套主题色，全部由 CSS 令牌驱动；关闭窗口 = 隐藏到托盘。
 - **托盘与提醒**：每设备一枚托盘图标；提醒 30 分钟冷却；全屏时静默且不消耗冷却。
+- **托盘菜单**：按 Win11 §10 自绘分层菜单，不用原生 `TrackPopupMenuEx`；右键只投递
+  `CMD_OPEN_TRAY_MENU`，菜单独立线程；五项固定，与窗口共用中性灰明暗配色。见 ADR-0003。
+- **每设备托盘图标**：保留，偏离 §9「托盘与 exe 共用同一个 .ico」；图标仍按电量渲染。见 ADR-0002。
 - **安装包**：Tauri NSIS，当前用户安装（免 UAC），简体中文；未做代码签名。
 - **发布资产**：`_Setup.exe` + `_Portable.exe`，GitHub 会自动剥掉中文名。
 
@@ -99,7 +109,8 @@
 1. **设备管理 UI**：新增设备 / 自动发现 / 墓碑恢复仍只能手改 `devices.json`
    （1.x 有 `discovery.py` 与新增对话框，可参考 tag `v1.10.1`）。
 2. **演示数据模式**：2.0 未实现；做界面预览时可用 `prefs` 临时改数据，或后续补 DemoSource。
-3. **自绘托盘菜单**：当前用 Windows 原生菜单，未按 Win11 规范重画分层菜单。
+3. **2.1.0 收尾**：10 组 UI 已完成；收尾时统一升版本、重打包、更新发布说明
+   （本轮不 push / 不打包 / 不发布，等用户安排收尾）。
 4. **安装包实测**：本次只验证了 NSIS 构建与 VERSIONINFO，未在干净机器上跑安装/卸载。
 5. **代码签名**：未签名，SmartScreen 会提示未知发布者。
 6. **界面截图**：2.0 截图只放本地 `.screenshots/`，不入库；发布页暂无截图。
@@ -119,7 +130,7 @@
 
 ## 五、接续要点
 
-- **跑测试**：`cd desktop` → `cargo test --workspace`（195 项）；
+- **跑测试**：`cd desktop` → `cargo test --workspace`（235 项）；
   静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口。
 - **启动**：仓库根 `1. 一键启动预览.bat`，或 `cargo run -p ph-app --bin powerhub`。
@@ -130,6 +141,7 @@
   - `desktop/crates/ph-core/src/config.rs`：三层合并与协议刷新；
   - `desktop/crates/ph-hid/src/protocol.rs`：协议分发与端口判链路；
   - `desktop/crates/ph-monitor/src/monitor.rs`：在线/断连/休眠与历史；
+  - `desktop/crates/ph-shell/src/menu.rs`：自绘托盘菜单（分层窗口、GDI+、定位与键盘）；
   - `desktop/crates/ph-app/src/shared.rs`：界面状态与设置写入；
   - `desktop/crates/ph-app/ui/dist/`：主界面与设置页。
 - **本地私有**：`AGENTS.md`、`.workbuddy/`、`.venv` 不入库；旧数据目录

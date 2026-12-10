@@ -5,7 +5,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 > **当前版本 v2.0.0**（2026-12-09）｜Rust + Tauri 2（WebView2 由 Win11 自带）
 > 安装包：`dist/电量中枢PowerHub_v2.0.0_Setup.exe`；便携版：`dist/电量中枢PowerHub_v2.0.0_Portable.exe`
-> 测试：`cargo test --workspace` 共 **228 项**通过；`clippy -D warnings` 无警告。
+> 测试：`cargo test --workspace` 共 **235 项**通过；`clippy -D warnings` 无警告。
 
 ## 一、支持的内置设备
 
@@ -21,6 +21,8 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ## 二、功能
 
 - **托盘**：每台可见设备一枚图标，支持电池外壳 / 电量数字两种画法；断连超时自动收起。
+  右键弹出 Win11 风格自绘菜单（开机自启勾选 / 主界面 / 设置 / 版本 / 退出），
+  圆角卡片、入场滑入、失焦或 Esc 收起，不压任务栏。
 - **主界面**：880×620 自绘标题栏 + 左栏；设备卡片支持环形 / 条形 / 数字三种样式、
   历史曲线、充电占位符（硬件报 50% 时只显示「充电中」）。
 - **设置页**：搜索；刷新间隔、低电量阈值、提醒开关、全屏静默、断连收起；
@@ -46,7 +48,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 # 双击仓库根的「1. 一键启动预览.bat」也可以（会先关旧实例）
 cd desktop
 
-cargo test --workspace        # 219 项
+cargo test --workspace        # 235 项
 cargo clippy --workspace --all-targets -- -D warnings
 
 cargo run -p ph-app --bin powerhub        # 启动主程序
@@ -75,7 +77,7 @@ PowerHub/
 │     ├─ ph-core/                产品常量、数据目录、设备清单/偏好解析
 │     ├─ ph-hid/                 HID 枚举、HID++ / 厂商查询 / XInput、ph-probe
 │     ├─ ph-monitor/             在线/断连/休眠、历史、提醒冷却、断连收起
-│     ├─ ph-shell/               日志、单实例、宿主窗口、全屏检测、自启、图标渲染
+│     ├─ ph-shell/               日志、单实例、宿主窗口、全屏检测、自启、图标渲染、自绘托盘菜单
 │     └─ ph-app/                 主 exe：Tauri 窗口、托盘、扫描线程、设置命令
 │        ├─ ui/dist/             HTML / CSS / JS 前端产物（随二进制内嵌）
 │        ├─ icons/icon.ico       应用与安装包图标
@@ -142,7 +144,8 @@ PowerHub/
 
 - 没有「新增设备 / 自动发现 / 墓碑管理」图形界面，新设备需手改 `devices.json`。
 - 没有演示数据模式；主题磁贴的预览由 CSS 绘制，不加载截图或采样壁纸。
-- 托盘使用 Windows 原生右键菜单；安装包未做代码签名，首次运行会有 SmartScreen 提示。
+- 每台设备一枚托盘图标（产品核心能力）；托盘右键菜单为自绘 Win11 风格，不跟随壁纸。
+- 安装包未做代码签名，首次运行会有 SmartScreen 提示。
 - 飞智冰原狼 4 的电量由硬件决定，软件只能显示链路与「有线·充电中」。
 
 ## 八、许可证

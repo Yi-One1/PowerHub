@@ -16,6 +16,7 @@ pub mod fullscreen;
 pub mod host;
 pub mod icon;
 pub mod logging;
+pub mod menu;
 pub mod net;
 pub mod sha256;
 pub mod single_instance;

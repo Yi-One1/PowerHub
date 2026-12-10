@@ -1,0 +1,5 @@
+# 自绘托盘右键菜单
+
+原生 `TrackPopupMenuEx` 只能给出方角、无图标、无勾选列的菜单，做不出规范 §10 要求的圆角卡片、左侧图标列、勾选态与滑入动画。PowerHub 2.1 的托盘菜单改为 `ph-shell/src/menu.rs` 自绘。
+
+决定：托盘右键处理只向宿主投递 `CMD_OPEN_TRAY_MENU` 后立即返回；菜单在独立线程用分层窗口 + GDI+ 绘制，`UpdateLayeredWindow` 呈现，卡片外 `HTTRANSPARENT`，`WM_ACTIVATE` 失焦收起，不使用 `SetCapture`；入场 180ms、收起 110ms，首帧不透明并 `DwmFlush`。菜单固定五项（开机自启勾选 / 分隔线 / 主界面 / 设置 / 版本 / 退出），颜色只跟随应用明暗，不跟随壁纸。后续主界面若要右键菜单，复用同一套模型与绘制，不再写第二套。

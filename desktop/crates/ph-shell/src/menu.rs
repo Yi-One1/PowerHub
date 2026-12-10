@@ -1,0 +1,1925 @@
+//! Win11 风格的自绘托盘菜单。
+//!
+//! 这是一个**分层窗口**：系统原生 `TrackPopupMenuEx` 只能给出方角、无图标的
+//! 旧式菜单，无法做出任务栏 jump list 的「圆角卡片 + 图标列 + 勾选态 + 滑入」。
+//! 本模块只负责菜单的外观与交互；菜单项、命令号与勾选状态由调用方提供。
+//!
+//! # 非模态
+//!
+//! 右键回调只向宿主投递一条命令，**先返回**；菜单在宿主线程之后收到的消息里
+//! 创建，动画在自己的消息处理里同步跑完。不会在右键处理里跑 `PeekMessage` /
+//! `GetMessage` 自建模态循环。
+//!
+//! # 关闭
+//!
+//! 不使用 `SetCapture`。点菜单外由 `WM_ACTIVATE(WA_INACTIVE)` 触发收起，那一次
+//! 点击照常落到下层窗口；卡片外的阴影区域 `WM_NCHITTEST` 返回 `HTTRANSPARENT`。
+//! 动画没跑完前收到的关闭消息一律忽略（`ready` 标志），避免 use-after-free。
+
+use std::ffi::c_void;
+use std::sync::atomic::{AtomicIsize, Ordering};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use windows::core::{w, PCWSTR};
+use windows::Win32::Foundation::{
+    BOOL, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
+};
+use windows::Win32::Graphics::Dwm::DwmFlush;
+use windows::Win32::Graphics::Gdi::{
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, GetMonitorInfoW,
+    MonitorFromPoint, ReleaseDC, SelectObject, ValidateRect, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO,
+    BITMAPINFOHEADER, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, MONITORINFO,
+    MONITOR_DEFAULTTONEAREST,
+};
+use windows::Win32::Graphics::GdiPlus::{
+    BitmapData, CompositingModeSourceOver, FillModeAlternate, FlushIntentionSync, GdipAddPathArc,
+    GdipAddPathLine, GdipBitmapLockBits, GdipBitmapUnlockBits, GdipClosePathFigure,
+    GdipCreateBitmapFromScan0, GdipCreateFont, GdipCreateFontFamilyFromName, GdipCreatePath,
+    GdipCreatePen1, GdipCreateSolidFill, GdipCreateStringFormat, GdipDeleteBrush, GdipDeleteFont,
+    GdipDeleteFontFamily, GdipDeleteGraphics, GdipDeletePath, GdipDeletePen,
+    GdipDeleteStringFormat, GdipDisposeImage, GdipDrawPath, GdipDrawString, GdipFillPath,
+    GdipFlush, GdipGetImageGraphicsContext, GdipGraphicsClear, GdipMeasureString,
+    GdipSetCompositingMode, GdipSetSmoothingMode, GdipSetStringFormatAlign,
+    GdipSetStringFormatFlags, GdipSetStringFormatLineAlign, GdipSetTextRenderingHint,
+    GdiplusStartup, GdiplusStartupInput, GdiplusStartupOutput, GpBitmap, GpBrush, GpFont,
+    GpFontFamily, GpGraphics, GpImage, GpPath, GpStringFormat, ImageLockModeRead, Ok as GdiplusOk,
+    Rect as GRect, RectF, SmoothingModeAntiAlias, StringAlignmentCenter, StringAlignmentNear,
+    StringFormatFlagsNoWrap, TextRenderingHintAntiAliasGridFit, UnitPixel,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Registry::{
+    RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_READ, REG_DWORD,
+    REG_VALUE_TYPE,
+};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_DOWN, VK_END, VK_ESCAPE, VK_HOME,
+    VK_RETURN, VK_SPACE, VK_UP,
+};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
+    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, PostMessageW, PostQuitMessage,
+    RegisterClassW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    TranslateMessage, UpdateLayeredWindow, CREATESTRUCTW, GWLP_USERDATA, HTCLIENT, HTTRANSPARENT,
+    HWND_TOPMOST, MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOW,
+    ULW_ALPHA, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_ERASEBKGND,
+    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY,
+    WM_NCHITTEST, WM_PAINT, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+};
+
+/// `WM_MOUSELEAVE`（windows crate 未导出该常量）。
+const WM_MOUSELEAVE: u32 = 0x02A3;
+
+use crate::logging;
+
+/// 菜单窗口类名；测试与截图脚本按它查找窗口。
+pub const MENU_CLASS: &str = "PowerHub.TrayMenu";
+
+/// 阴影厚度（物理像素，按 DPI 缩放）。
+const SHADOW: f32 = 10.0;
+
+/// 卡片圆角。
+const RADIUS: f32 = 8.0;
+
+/// 行高。
+const ROW_HEIGHT: f32 = 36.0;
+
+/// 左右内边距。
+const SIDE_PADDING: f32 = 16.0;
+
+/// 图标槽宽。
+const ICON_SLOT: f32 = 20.0;
+
+/// 图标与文字的间隔。
+const ICON_GAP: f32 = 14.0;
+
+/// 卡片上下内边距。
+const CARD_PADDING: f32 = 4.0;
+
+/// 分隔线高度。
+const SEPARATOR_HEIGHT: f32 = 8.0;
+
+/// 托盘菜单与可用区边缘的间距。
+const EDGE_GAP: f32 = 4.0;
+
+/// 入场 / 收起的时长与硬上限倍数。
+const ENTER_MS: u64 = 180;
+const LEAVE_MS: u64 = 110;
+const ANIMATION_LIMIT: u32 = 3;
+
+/// GDI+ 的 32bpp ARGB 像素格式（`PixelFormat32bppARGB`）。
+const PIXEL_FORMAT_ARGB: i32 = 0x0026_200A;
+
+/// 颜色按 Windows 菜单的中性灰，不跟随壁纸。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuTheme {
+    /// 浅色。
+    Light,
+    /// 深色。
+    Dark,
+    /// 跟随系统应用主题。
+    System,
+}
+
+/// 一行菜单项。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MenuItem {
+    /// 行文字。
+    pub label: String,
+    /// 左侧图标码位（`Segoe Fluent Icons`），例如 `E80F`。
+    pub icon: Option<String>,
+    /// 点击后回投给宿主的命令号；0 表示只读。
+    pub command: u32,
+    /// 是否可点击；版本行固定为 false。
+    pub enabled: bool,
+    /// 是否画勾选态（开关项）。
+    pub checked: bool,
+    /// 本行之前是否插一条分隔线。
+    pub separator_before: bool,
+}
+
+impl MenuItem {
+    /// 构造一个普通可点击行。
+    #[must_use]
+    pub fn action(label: &str, icon: &str, command: u32) -> Self {
+        Self {
+            label: label.to_string(),
+            icon: Some(icon.to_string()),
+            command,
+            enabled: true,
+            checked: false,
+            separator_before: false,
+        }
+    }
+
+    /// 构造只读行（版本号）。
+    #[must_use]
+    pub fn readonly(label: &str, icon: &str) -> Self {
+        Self {
+            label: label.to_string(),
+            icon: Some(icon.to_string()),
+            command: 0,
+            enabled: false,
+            checked: false,
+            separator_before: false,
+        }
+    }
+}
+
+/// 一次弹出的完整菜单描述。
+#[derive(Debug, Clone)]
+pub struct MenuSpec {
+    /// 明暗主题；`System` 在创建时读取系统应用主题。
+    pub theme: MenuTheme,
+    /// 勾选态的强调色；`None` 使用 Windows 蓝色。
+    pub accent: Option<u32>,
+    /// 从上到下的行。
+    pub items: Vec<MenuItem>,
+}
+
+/// 屏幕可用区（物理像素）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct ScreenRect {
+    left: i32,
+    top: i32,
+    right: i32,
+    bottom: i32,
+}
+
+impl ScreenRect {
+    fn width(self) -> i32 {
+        self.right - self.left
+    }
+
+    fn height(self) -> i32 {
+        self.bottom - self.top
+    }
+}
+
+/// 一行在卡片内的纵向位置。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct RowRect {
+    index: usize,
+    top: i32,
+    height: i32,
+}
+
+/// 菜单卡片的纯布局结果。
+#[derive(Debug, Clone, PartialEq)]
+struct MenuMetrics {
+    card_w: i32,
+    card_h: i32,
+    rows: Vec<RowRect>,
+    separator_y: Option<i32>,
+    scale: f32,
+}
+
+impl MenuMetrics {
+    fn row_at(&self, y: i32) -> Option<usize> {
+        self.rows
+            .iter()
+            .find(|row| y >= row.top && y < row.top + row.height)
+            .map(|row| row.index)
+    }
+}
+
+/// 当前菜单窗口句柄；再次右键时用它立即销毁旧菜单。
+static CURRENT: AtomicIsize = AtomicIsize::new(0);
+
+/// GDI+ 进程级令牌。菜单线程反复创建，启动一次即可。
+static GDI_TOKEN: OnceLock<Option<usize>> = OnceLock::new();
+
+/// 菜单窗口类是否已注册。
+static CLASS_REGISTERED: OnceLock<bool> = OnceLock::new();
+
+/// 启动 GDI+；返回进程级令牌。
+fn gdiplus_token() -> Option<usize> {
+    let slot = GDI_TOKEN.get_or_init(|| {
+        let input = GdiplusStartupInput {
+            GdiplusVersion: 1,
+            DebugEventCallback: 0,
+            SuppressBackgroundThread: BOOL(0),
+            SuppressExternalCodecs: BOOL(0),
+        };
+        let mut token = 0usize;
+        let mut output = GdiplusStartupOutput::default();
+        // SAFETY: input / output 都是本函数持有的完整结构；token 由 GDI+ 写出。
+        let status = unsafe { GdiplusStartup(&mut token, &input, &mut output) };
+        if status == GdiplusOk {
+            Some(token)
+        } else {
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "菜单",
+                &format!("GDI+ 初始化失败：{status:?}"),
+            );
+            None
+        }
+    });
+    *slot
+}
+
+/// 当前系统是否使用深色应用主题。
+fn system_is_dark() -> bool {
+    let subkey = to_utf16("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
+    let value = to_utf16("AppsUseLightTheme");
+    let mut key = HKEY::default();
+    // SAFETY: subkey / value 是 NUL 结尾的本地缓冲；key 由系统写出。
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            PCWSTR(subkey.as_ptr()),
+            0,
+            KEY_READ,
+            &mut key,
+        )
+    };
+    if status != windows::Win32::Foundation::ERROR_SUCCESS {
+        return false;
+    }
+    let mut data = 1u32;
+    let mut size = 4u32;
+    let mut kind = REG_VALUE_TYPE::default();
+    // SAFETY: key 有效；data 是 u32，size 是它的字节长度；kind 由系统写出。
+    let read = unsafe {
+        RegQueryValueExW(
+            key,
+            PCWSTR(value.as_ptr()),
+            None,
+            Some(&mut kind),
+            Some(&mut data as *mut u32 as *mut u8),
+            Some(&mut size),
+        )
+    };
+    // SAFETY: key 来自 RegOpenKeyExW，只关闭一次。
+    unsafe {
+        let _ = RegCloseKey(key);
+    }
+    read == windows::Win32::Foundation::ERROR_SUCCESS && kind == REG_DWORD && data == 0
+}
+
+/// 注册分层菜单窗口类。
+fn ensure_class() -> bool {
+    *CLASS_REGISTERED.get_or_init(|| {
+        // SAFETY: 无参数；返回本进程模块句柄。
+        let Ok(instance) = (unsafe { GetModuleHandleW(None) }) else {
+            return false;
+        };
+        let wc = WNDCLASSW {
+            lpfnWndProc: Some(menu_wndproc),
+            hInstance: instance.into(),
+            lpszClassName: w!("PowerHub.TrayMenu"),
+            ..Default::default()
+        };
+        // SAFETY: wc 已完整初始化；类名是静态宽字符串。
+        let atom = unsafe { RegisterClassW(&wc) };
+        if atom == 0 {
+            let error = crate::win::last_error_code();
+            // 1410 = 类已存在（例如上次菜单线程刚注册），不算失败。
+            return error == 1410;
+        }
+        true
+    })
+}
+
+/// UTF-16 NUL 结尾缓冲。
+fn to_utf16(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// 计算卡片宽度（纯函数，宽度以物理像素计）。
+fn card_width_for(longest_text: f32, scale: f32) -> i32 {
+    let chrome = (SIDE_PADDING + ICON_SLOT + ICON_GAP + SIDE_PADDING) * scale;
+    let wanted = (chrome + longest_text).ceil();
+    let min = (224.0 * scale).round() as i32;
+    let max = (320.0 * scale).round() as i32;
+    wanted.clamp(min as f32, max as f32) as i32
+}
+
+/// 计算行布局（纯函数）。
+fn layout_rows(items: &[MenuItem], scale: f32) -> MenuMetrics {
+    let row_h = (ROW_HEIGHT * scale).round() as i32;
+    let pad = (CARD_PADDING * scale).round() as i32;
+    let sep_h = (SEPARATOR_HEIGHT * scale).round() as i32;
+    let mut y = pad;
+    let mut rows = Vec::with_capacity(items.len());
+    let mut separator_y = None;
+    for (index, item) in items.iter().enumerate() {
+        if item.separator_before {
+            y += sep_h;
+            separator_y = Some(y - sep_h / 2);
+        }
+        rows.push(RowRect {
+            index,
+            top: y,
+            height: row_h,
+        });
+        y += row_h;
+    }
+    MenuMetrics {
+        card_w: 0,
+        card_h: y + pad,
+        rows,
+        separator_y,
+        scale,
+    }
+}
+
+/// 把 `value` 夹到闭区间；区间非法时取低端，绝不 panic。
+fn fit(value: i32, min: i32, max: i32) -> i32 {
+    if max < min {
+        min
+    } else {
+        value.max(min).min(max)
+    }
+}
+
+/// 在可用区内选一个完整放得下的角（纯函数）。
+///
+/// 优先贴在托盘那一侧：托盘在底部就优先右下 / 左下，在顶部就优先右上 / 左上；
+/// 其次再向外侧翻转。四角都放不下时夹进可用区。
+fn place_card(work: ScreenRect, card_w: i32, card_h: i32, cursor: POINT) -> (i32, i32) {
+    let gap = EDGE_GAP.round() as i32;
+    let right = work.right - gap - card_w;
+    let left = work.left + gap;
+    let bottom = work.bottom - gap - card_h;
+    let top = work.top + gap;
+    let prefer_bottom = cursor.y >= work.bottom || cursor.y >= work.top + work.height() / 2;
+    let prefer_right = cursor.x >= work.left + work.width() / 2;
+    let vertical = if prefer_bottom {
+        [bottom, top]
+    } else {
+        [top, bottom]
+    };
+    let horizontal = if prefer_right {
+        [right, left]
+    } else {
+        [left, right]
+    };
+    let mut ordered = [(0, 0); 4];
+    let mut i = 0;
+    for y in vertical {
+        for x in horizontal {
+            ordered[i] = (x, y);
+            i += 1;
+        }
+    }
+    for (x, y) in ordered {
+        if x >= work.left + gap
+            && x + card_w <= work.right - gap
+            && y >= work.top + gap
+            && y + card_h <= work.bottom - gap
+        {
+            return (x, y);
+        }
+    }
+    // 角上都放不下时夹进可用区：贴屏幕边 + 贴任务栏上沿。
+    (
+        fit(right, work.left + gap, work.right - gap),
+        fit(bottom, work.top + gap, work.bottom - gap),
+    )
+}
+
+/// 取鼠标所在显示器的可用区。
+fn work_area_for(cursor: POINT) -> ScreenRect {
+    // SAFETY: cursor 是值类型；MonitorFromPoint 不失败返回空句柄，随后 GetMonitorInfoW 校验。
+    let monitor = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: monitor 由系统返回；info 已给出 cbSize，函数写回工作区。
+    if !monitor.is_invalid() && unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+        return ScreenRect {
+            left: info.rcWork.left,
+            top: info.rcWork.top,
+            right: info.rcWork.right,
+            bottom: info.rcWork.bottom,
+        };
+    }
+    // SAFETY: 无参数，返回主屏尺寸（像素）。
+    let width = unsafe { GetSystemMetrics(SM_CXSCREEN) };
+    // SAFETY: 同上。
+    let height = unsafe { GetSystemMetrics(SM_CYSCREEN) };
+    ScreenRect {
+        left: 0,
+        top: 0,
+        right: width.max(1),
+        bottom: height.max(1),
+    }
+}
+
+/// 取显示器 DPI 缩放；失败按 100%。
+fn scale_for(cursor: POINT) -> f32 {
+    // SAFETY: cursor 是值类型；失败返回空句柄。
+    let monitor = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) };
+    let mut x = 96u32;
+    let mut y = 96u32;
+    // SAFETY: monitor 由系统返回；x / y 由函数写出；失败时保留 96。
+    if !monitor.is_invalid()
+        && unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) }.is_ok()
+    {
+        return (x as f32 / 96.0).clamp(1.0, 2.0);
+    }
+    1.0
+}
+
+/// 菜单文字字体（GDI+ 对象）。
+struct Fonts {
+    ui_family: *mut GpFontFamily,
+    ui_font: *mut GpFont,
+    icon_family: *mut GpFontFamily,
+    icon_font: *mut GpFont,
+    format: *mut GpStringFormat,
+}
+
+impl Fonts {
+    fn new(scale: f32) -> Option<Self> {
+        let ui_family =
+            create_family(&["Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI"])?;
+        let icon_family =
+            create_family(&["Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe UI Symbol"])
+                .unwrap_or(ui_family);
+        let mut ui_font = std::ptr::null_mut();
+        // SAFETY: ui_family 有效；ui_font 由 GDI+ 写出。
+        let ui_status = unsafe {
+            GdipCreateFont(
+                ui_family,
+                (13.0 * scale).max(11.0),
+                0,
+                UnitPixel,
+                &mut ui_font,
+            )
+        };
+        if ui_status != GdiplusOk || ui_font.is_null() {
+            // SAFETY: ui_family 由 create_family 创建，只删除一次。
+            unsafe {
+                let _ = GdipDeleteFontFamily(ui_family);
+                if icon_family != ui_family {
+                    let _ = GdipDeleteFontFamily(icon_family);
+                }
+            }
+            return None;
+        }
+        let mut icon_font = std::ptr::null_mut();
+        // SAFETY: icon_family 有效；icon_font 由 GDI+ 写出。
+        let icon_status = unsafe {
+            GdipCreateFont(
+                icon_family,
+                (15.0 * scale).max(12.0),
+                0,
+                UnitPixel,
+                &mut icon_font,
+            )
+        };
+        if icon_status != GdiplusOk || icon_font.is_null() {
+            // SAFETY: 上面创建的对象均只删除一次。
+            unsafe {
+                let _ = GdipDeleteFont(ui_font);
+                let _ = GdipDeleteFontFamily(ui_family);
+                if icon_family != ui_family {
+                    let _ = GdipDeleteFontFamily(icon_family);
+                }
+            }
+            return None;
+        }
+        let mut format = std::ptr::null_mut();
+        // SAFETY: format 由 GDI+ 写出；格式属性随后设置。
+        if unsafe { GdipCreateStringFormat(0, 0x0409, &mut format) } != GdiplusOk {
+            // SAFETY: 已创建对象各删除一次。
+            unsafe {
+                let _ = GdipDeleteFont(icon_font);
+                let _ = GdipDeleteFont(ui_font);
+                let _ = GdipDeleteFontFamily(icon_family);
+                if icon_family != ui_family {
+                    let _ = GdipDeleteFontFamily(ui_family);
+                }
+            }
+            return None;
+        }
+        // SAFETY: format 有效；以下设置只影响排版。
+        unsafe {
+            let _ = GdipSetStringFormatAlign(format, StringAlignmentNear);
+            let _ = GdipSetStringFormatLineAlign(format, StringAlignmentCenter);
+            let _ = GdipSetStringFormatFlags(format, StringFormatFlagsNoWrap.0);
+        }
+        Some(Self {
+            ui_family,
+            ui_font,
+            icon_family,
+            icon_font,
+            format,
+        })
+    }
+
+    fn text_width(&self, text: &str) -> f32 {
+        let wide = text.encode_utf16().collect::<Vec<_>>();
+        let mut bmp = std::ptr::null_mut();
+        // SAFETY: 1×1 测量位图由 GDI+ 分配；空 scan0 表示内部缓冲。
+        if unsafe { GdipCreateBitmapFromScan0(1, 1, 4, PIXEL_FORMAT_ARGB, None, &mut bmp) }
+            != GdiplusOk
+        {
+            return 0.0;
+        }
+        let mut graphics = std::ptr::null_mut();
+        // SAFETY: bmp 有效；graphics 由 GDI+ 写出。
+        if unsafe { GdipGetImageGraphicsContext(bmp as *mut GpImage, &mut graphics) } != GdiplusOk {
+            // SAFETY: bmp 由本函数创建，只释放一次。
+            unsafe {
+                let _ = GdipDisposeImage(bmp as *mut GpImage);
+            }
+            return 0.0;
+        }
+        let layout = RectF {
+            X: 0.0,
+            Y: 0.0,
+            Width: 1000.0,
+            Height: 100.0,
+        };
+        let mut bounds = RectF::default();
+        // SAFETY: graphics / font / format 有效；wide 在调用期间存活。
+        let status = unsafe {
+            GdipMeasureString(
+                graphics,
+                PCWSTR(wide.as_ptr()),
+                wide.len() as i32,
+                self.ui_font,
+                &layout,
+                self.format,
+                &mut bounds,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        // SAFETY: 本函数创建的 graphics / bmp，各释放一次。
+        unsafe {
+            let _ = GdipDeleteGraphics(graphics);
+            let _ = GdipDisposeImage(bmp as *mut GpImage);
+        }
+        if status == GdiplusOk {
+            bounds.Width.max(0.0)
+        } else {
+            0.0
+        }
+    }
+}
+
+impl Drop for Fonts {
+    fn drop(&mut self) {
+        // SAFETY: 所有指针都由本结构创建；按依赖顺序各删除一次。
+        unsafe {
+            let _ = GdipDeleteStringFormat(self.format);
+            let _ = GdipDeleteFont(self.icon_font);
+            let _ = GdipDeleteFont(self.ui_font);
+            if self.icon_family != self.ui_family {
+                let _ = GdipDeleteFontFamily(self.icon_family);
+            }
+            let _ = GdipDeleteFontFamily(self.ui_family);
+        }
+    }
+}
+
+/// 创建字体族，按候选名逐级回退。
+fn create_family(candidates: &[&str]) -> Option<*mut GpFontFamily> {
+    for name in candidates {
+        let wide = to_utf16(name);
+        let mut family = std::ptr::null_mut();
+        // SAFETY: wide 是 NUL 结尾缓冲；family 由 GDI+ 写出。
+        let status = unsafe {
+            GdipCreateFontFamilyFromName(PCWSTR(wide.as_ptr()), std::ptr::null_mut(), &mut family)
+        };
+        if status == GdiplusOk && !family.is_null() {
+            return Some(family);
+        }
+    }
+    None
+}
+
+/// GDI+ 位图 + 与它共享像素的 DIB，用于 `UpdateLayeredWindow`。
+struct Surface {
+    dc: HDC,
+    bmp: HBITMAP,
+    old: HGDIOBJ,
+    bits: *mut c_void,
+    width: i32,
+    height: i32,
+    bitmap: *mut GpBitmap,
+    graphics: *mut GpGraphics,
+}
+
+impl Surface {
+    fn new(width: i32, height: i32) -> Option<Self> {
+        let mut bmi = BITMAPINFO::default();
+        bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+        bmi.bmiHeader.biWidth = width;
+        bmi.bmiHeader.biHeight = -height;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = 0; // BI_RGB
+        let mut bits = std::ptr::null_mut();
+        // SAFETY: bmi 完整；bits 由 CreateDIBSection 写出，绑定到位图生命周期。
+        let dc = unsafe { CreateCompatibleDC(None) };
+        if dc.is_invalid() {
+            return None;
+        }
+        // SAFETY: dc 有效；bmi / bits 由本函数持有。
+        let bmp = match unsafe { CreateDIBSection(dc, &bmi, DIB_RGB_COLORS, &mut bits, None, 0) } {
+            Ok(bmp) => bmp,
+            Err(_) => {
+                // SAFETY: dc 由本函数创建，只删除一次。
+                unsafe {
+                    let _ = DeleteDC(dc);
+                }
+                return None;
+            }
+        };
+        // SAFETY: dc 与 bmp 有效；old 由 GDI 返回。
+        let old = unsafe { SelectObject(dc, HGDIOBJ(bmp.0)) };
+        let mut bitmap = std::ptr::null_mut();
+        // SAFETY: GDI+ 分配位图；scan0 为空表示内部缓冲。
+        if unsafe {
+            GdipCreateBitmapFromScan0(
+                width,
+                height,
+                width * 4,
+                PIXEL_FORMAT_ARGB,
+                None,
+                &mut bitmap,
+            )
+        } != GdiplusOk
+        {
+            // SAFETY: 已创建资源各释放一次。
+            unsafe {
+                let _ = SelectObject(dc, old);
+                let _ = DeleteObject(HGDIOBJ(bmp.0));
+                let _ = DeleteDC(dc);
+            }
+            return None;
+        }
+        let mut graphics = std::ptr::null_mut();
+        // SAFETY: bitmap 有效；graphics 由 GDI+ 写出。
+        if unsafe { GdipGetImageGraphicsContext(bitmap as *mut GpImage, &mut graphics) }
+            != GdiplusOk
+        {
+            // SAFETY: 已创建资源各释放一次。
+            unsafe {
+                let _ = GdipDisposeImage(bitmap as *mut GpImage);
+                let _ = SelectObject(dc, old);
+                let _ = DeleteObject(HGDIOBJ(bmp.0));
+                let _ = DeleteDC(dc);
+            }
+            return None;
+        }
+        // SAFETY: graphics 有效；以下只设渲染质量与混合模式。
+        unsafe {
+            let _ = GdipSetSmoothingMode(graphics, SmoothingModeAntiAlias);
+            let _ = GdipSetTextRenderingHint(graphics, TextRenderingHintAntiAliasGridFit);
+            let _ = GdipSetCompositingMode(graphics, CompositingModeSourceOver);
+            let _ = GdipGraphicsClear(graphics, 0);
+        }
+        Some(Self {
+            dc,
+            bmp,
+            old,
+            bits,
+            width,
+            height,
+            bitmap,
+            graphics,
+        })
+    }
+
+    /// 把 GDI+ 位图锁定的 BGRA 像素复制到 DIB，再整体提交给分层窗口。
+    fn present(&self, hwnd: HWND, x: i32, y: i32, alpha: u8) -> bool {
+        // SAFETY: graphics 有效；Sync 让绘制立即完成。
+        unsafe {
+            let _ = GdipFlush(self.graphics, FlushIntentionSync);
+        }
+        let rect = GRect {
+            X: 0,
+            Y: 0,
+            Width: self.width,
+            Height: self.height,
+        };
+        let mut data = BitmapData::default();
+        // SAFETY: bitmap / rect 有效；data 由 GDI+ 写出。
+        if unsafe {
+            GdipBitmapLockBits(
+                self.bitmap,
+                &rect,
+                ImageLockModeRead.0 as u32,
+                PIXEL_FORMAT_ARGB,
+                &mut data,
+            )
+        } != GdiplusOk
+        {
+            return false;
+        }
+        let copied = if data.Scan0.is_null() || self.bits.is_null() || data.Stride <= 0 {
+            false
+        } else {
+            let src_stride = data.Stride as usize;
+            let dst_stride = (self.width * 4) as usize;
+            // SAFETY: 源缓冲由 GDI+ 锁定，长度为 height * src_stride；
+            // 目标缓冲由 DIB 分配，长度为 height * dst_stride。
+            unsafe {
+                for row in 0..self.height as usize {
+                    std::ptr::copy_nonoverlapping(
+                        (data.Scan0 as *const u8).add(row * src_stride),
+                        (self.bits as *mut u8).add(row * dst_stride),
+                        dst_stride,
+                    );
+                }
+            }
+            true
+        };
+        // SAFETY: data 来自上面的锁定；只解锁一次。
+        unsafe {
+            let _ = GdipBitmapUnlockBits(self.bitmap, &mut data);
+        }
+        if !copied {
+            return false;
+        }
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: alpha,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
+        let dst = POINT { x, y };
+        let size = SIZE {
+            cx: self.width,
+            cy: self.height,
+        };
+        let src = POINT { x: 0, y: 0 };
+        // SAFETY: self.dc 是有效内存 DC；dst / src / size / blend 都在本函数栈上。
+        let screen = unsafe { GetDC(None) };
+        // SAFETY: hwnd 有效；所有结构在本函数内有效。
+        let result = unsafe {
+            UpdateLayeredWindow(
+                hwnd,
+                screen,
+                Some(&dst),
+                Some(&size),
+                self.dc,
+                Some(&src),
+                COLORREF(0),
+                Some(&blend),
+                ULW_ALPHA,
+            )
+        };
+        // SAFETY: screen 来自 GetDC，只释放一次。
+        unsafe {
+            let _ = ReleaseDC(None, screen);
+        }
+        result.is_ok()
+    }
+}
+
+impl Drop for Surface {
+    fn drop(&mut self) {
+        // SAFETY: 所有句柄都由本结构创建；先恢复旧对象再删除位图，最后删 DC。
+        unsafe {
+            let _ = GdipDeleteGraphics(self.graphics);
+            let _ = GdipDisposeImage(self.bitmap as *mut GpImage);
+            let _ = SelectObject(self.dc, self.old);
+            let _ = DeleteObject(HGDIOBJ(self.bmp.0));
+            let _ = DeleteDC(self.dc);
+        }
+    }
+}
+
+/// 菜单配色。
+#[derive(Debug, Clone, Copy)]
+struct Palette {
+    card: u32,
+    border: u32,
+    text: u32,
+    icon: u32,
+    disabled: u32,
+    hover: u32,
+    separator: u32,
+    accent: u32,
+}
+
+impl Palette {
+    fn new(dark: bool, accent: Option<u32>) -> Self {
+        if dark {
+            Self {
+                card: argb(240, 32, 32, 32),
+                border: argb(23, 255, 255, 255),
+                text: argb(255, 255, 255, 255),
+                icon: argb(255, 255, 255, 255),
+                disabled: argb(112, 255, 255, 255),
+                hover: argb(23, 255, 255, 255),
+                separator: argb(18, 255, 255, 255),
+                accent: accent.unwrap_or(argb(255, 0x4c, 0xc2, 0xff)),
+            }
+        } else {
+            Self {
+                card: argb(247, 245, 245, 245),
+                border: argb(20, 0, 0, 0),
+                text: argb(255, 26, 26, 26),
+                icon: argb(183, 0, 0, 0),
+                disabled: argb(105, 0, 0, 0),
+                hover: argb(13, 0, 0, 0),
+                separator: argb(15, 0, 0, 0),
+                accent: accent.unwrap_or(argb(255, 0x00, 0x67, 0xc0)),
+            }
+        }
+    }
+}
+
+/// ARGB 颜色。
+const fn argb(a: u8, r: u8, g: u8, b: u8) -> u32 {
+    ((a as u32) << 24) | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
+}
+
+/// 生成圆角矩形路径；调用方负责删除。
+fn rounded_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<*mut GpPath> {
+    let mut path = std::ptr::null_mut();
+    // SAFETY: path 由 GDI+ 写出；以下调用都在 path 有效时进行。
+    if unsafe { GdipCreatePath(FillModeAlternate, &mut path) } != GdiplusOk {
+        return None;
+    }
+    let radius = radius.min(w / 2.0).min(h / 2.0);
+    let d = radius * 2.0;
+    // SAFETY: path 有效；各段坐标在卡片范围内。
+    let status = unsafe {
+        let _ = GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
+        let _ = GdipAddPathArc(path, x + w - d, y, d, d, 270.0, 90.0);
+        let _ = GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0.0, 90.0);
+        let _ = GdipAddPathArc(path, x, y + h - d, d, d, 90.0, 90.0);
+        GdipClosePathFigure(path)
+    };
+    if status == GdiplusOk {
+        Some(path)
+    } else {
+        // SAFETY: path 由上面创建，只删除一次。
+        unsafe {
+            let _ = GdipDeletePath(path);
+        }
+        None
+    }
+}
+
+/// 用纯色填充圆角矩形。
+fn fill_rounded(
+    graphics: *mut GpGraphics,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+    color: u32,
+) {
+    let Some(path) = rounded_path(x, y, w, h, radius) else {
+        return;
+    };
+    let mut brush = std::ptr::null_mut();
+    // SAFETY: brush 由 GDI+ 写出；path / graphics 有效。
+    if unsafe { GdipCreateSolidFill(color, &mut brush) } == GdiplusOk {
+        // SAFETY: graphics / path / brush 有效。
+        unsafe {
+            let _ = GdipFillPath(graphics, brush as *mut GpBrush, path);
+            let _ = GdipDeleteBrush(brush as *mut GpBrush);
+        }
+    }
+    // SAFETY: path 由 fill_rounded 创建，只删除一次。
+    unsafe {
+        let _ = GdipDeletePath(path);
+    }
+}
+
+/// 用纯色描边圆角矩形。
+///
+/// 绘制几何参数按 x / y / w / h 平铺，调用处一目了然；不为两三个像素值另建结构。
+#[allow(clippy::too_many_arguments)]
+fn stroke_rounded(
+    graphics: *mut GpGraphics,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+    color: u32,
+    width: f32,
+) {
+    let Some(path) = rounded_path(x, y, w, h, radius) else {
+        return;
+    };
+    let mut pen = std::ptr::null_mut();
+    // SAFETY: pen 由 GDI+ 写出；path / graphics 有效。
+    if unsafe { GdipCreatePen1(color, width, UnitPixel, &mut pen) } == GdiplusOk {
+        // SAFETY: graphics / path / pen 有效。
+        unsafe {
+            let _ = GdipDrawPath(graphics, pen, path);
+            let _ = GdipDeletePen(pen);
+        }
+    }
+    // SAFETY: path 由 stroke_rounded 创建，只删除一次。
+    unsafe {
+        let _ = GdipDeletePath(path);
+    }
+}
+
+/// 画一行文字；字体由调用方选择。
+///
+/// 几何参数平铺，避免每个绘制调用都临时拼一个矩形结构。
+#[allow(clippy::too_many_arguments)]
+fn draw_text(
+    graphics: *mut GpGraphics,
+    fonts: &Fonts,
+    icon: bool,
+    text: &str,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    color: u32,
+) {
+    let wide = text.encode_utf16().collect::<Vec<_>>();
+    let mut brush = std::ptr::null_mut();
+    // SAFETY: brush 由 GDI+ 写出。
+    if unsafe { GdipCreateSolidFill(color, &mut brush) } != GdiplusOk {
+        return;
+    }
+    let font = if icon { fonts.icon_font } else { fonts.ui_font };
+    let layout = RectF {
+        X: x,
+        Y: y,
+        Width: w,
+        Height: h,
+    };
+    // SAFETY: graphics / font / format / brush 有效；wide 在调用期间存活。
+    unsafe {
+        let _ = GdipDrawString(
+            graphics,
+            PCWSTR(wide.as_ptr()),
+            wide.len() as i32,
+            font,
+            &layout,
+            fonts.format,
+            brush as *mut GpBrush,
+        );
+        let _ = GdipDeleteBrush(brush as *mut GpBrush);
+    }
+}
+
+/// 绘制一帧菜单。
+fn draw_menu(
+    surface: &Surface,
+    fonts: &Fonts,
+    spec: &MenuSpec,
+    metrics: &MenuMetrics,
+    palette: Palette,
+    hover: Option<usize>,
+    keyboard_selected: Option<usize>,
+) {
+    let scale = metrics.scale;
+    let w = metrics.card_w as f32;
+    let h = metrics.card_h as f32;
+    let shadow = SHADOW * scale;
+    let radius = RADIUS * scale;
+    // SAFETY: graphics 有效；清成透明后绘制。
+    unsafe {
+        let _ = GdipGraphicsClear(surface.graphics, 0);
+    }
+    // 阴影：几层极淡的圆角矩形，卡片会盖住内部，只留贴边一圈。
+    for layer in 0..4 {
+        let grow = (layer as f32 + 1.0) * 2.0 * scale;
+        let alpha = if palette.card >> 24 > 200 { 6 } else { 10 };
+        let shadow_color = argb(alpha, 0, 0, 0);
+        fill_rounded(
+            surface.graphics,
+            shadow - grow,
+            shadow - grow + 2.0 * scale,
+            w + grow * 2.0,
+            h + grow * 2.0,
+            radius + grow,
+            shadow_color,
+        );
+    }
+    // 卡片与 1px 边框。
+    fill_rounded(surface.graphics, shadow, shadow, w, h, radius, palette.card);
+    stroke_rounded(
+        surface.graphics,
+        shadow,
+        shadow,
+        w,
+        h,
+        radius,
+        palette.border,
+        scale.max(1.0),
+    );
+    // 分隔线。
+    if let Some(sep_y) = metrics.separator_y {
+        let y = shadow + sep_y as f32;
+        draw_separator(surface.graphics, shadow, y, w, scale, palette.separator);
+    }
+    for row in &metrics.rows {
+        let Some(item) = spec.items.get(row.index) else {
+            continue;
+        };
+        let top = shadow + row.top as f32;
+        let row_h = row.height as f32;
+        let active = item.enabled
+            && (hover == Some(row.index)
+                || (keyboard_selected == Some(row.index) && hover.is_none()));
+        if active {
+            fill_rounded(
+                surface.graphics,
+                shadow + 4.0 * scale,
+                top + 2.0 * scale,
+                w - 8.0 * scale,
+                row_h - 4.0 * scale,
+                4.0 * scale,
+                palette.hover,
+            );
+        }
+        let icon_color = if item.enabled {
+            palette.icon
+        } else {
+            palette.disabled
+        };
+        let text_color = if item.enabled {
+            palette.text
+        } else {
+            palette.disabled
+        };
+        let icon_x = shadow + SIDE_PADDING * scale;
+        let icon_w = ICON_SLOT * scale;
+        if item.checked {
+            draw_text(
+                surface.graphics,
+                fonts,
+                true,
+                "\u{E73E}",
+                icon_x,
+                top,
+                icon_w,
+                row_h,
+                palette.accent,
+            );
+        } else if let Some(icon) = &item.icon {
+            draw_text(
+                surface.graphics,
+                fonts,
+                true,
+                icon,
+                icon_x,
+                top,
+                icon_w,
+                row_h,
+                icon_color,
+            );
+        }
+        let text_x = shadow + (SIDE_PADDING + ICON_SLOT + ICON_GAP) * scale;
+        let text_w = w - (SIDE_PADDING + ICON_SLOT + ICON_GAP + SIDE_PADDING) * scale;
+        draw_text(
+            surface.graphics,
+            fonts,
+            false,
+            &item.label,
+            text_x,
+            top,
+            text_w,
+            row_h,
+            text_color,
+        );
+    }
+}
+
+/// 画一条 1px 分隔线。
+fn draw_separator(
+    graphics: *mut GpGraphics,
+    shadow: f32,
+    y: f32,
+    card_w: f32,
+    scale: f32,
+    color: u32,
+) {
+    let mut path = std::ptr::null_mut();
+    // SAFETY: path 由 GDI+ 写出。
+    if unsafe { GdipCreatePath(FillModeAlternate, &mut path) } != GdiplusOk {
+        return;
+    }
+    let x1 = shadow + SIDE_PADDING * scale;
+    let x2 = shadow + card_w - SIDE_PADDING * scale;
+    // SAFETY: path 有效；坐标在卡片内。
+    unsafe {
+        let _ = GdipAddPathLine(path, x1, y, x2, y);
+    }
+    let mut pen = std::ptr::null_mut();
+    // SAFETY: pen 由 GDI+ 写出。
+    if unsafe { GdipCreatePen1(color, scale.max(1.0), UnitPixel, &mut pen) } == GdiplusOk {
+        // SAFETY: graphics / path / pen 有效。
+        unsafe {
+            let _ = GdipDrawPath(graphics, pen, path);
+            let _ = GdipDeletePen(pen);
+        }
+    }
+    // SAFETY: path 由本函数创建，只删除一次。
+    unsafe {
+        let _ = GdipDeletePath(path);
+    }
+}
+
+/// 菜单窗口的运行状态。
+struct MenuState {
+    hwnd: HWND,
+    owner: HWND,
+    spec: MenuSpec,
+    metrics: MenuMetrics,
+    fonts: Fonts,
+    surface: Surface,
+    palette: Palette,
+    /// 最终位置（窗口左上角，含阴影）。
+    final_x: i32,
+    final_y: i32,
+    /// 入场起点纵坐标。
+    start_y: i32,
+    /// 菜单从下方升起还是从上方降下。
+    from_below: bool,
+    hover: Option<usize>,
+    pressed: Option<usize>,
+    selected: Option<usize>,
+    keyboard: bool,
+    ready: bool,
+    closing: bool,
+    /// 入场动画期间收到的关闭请求；动画结束后再销毁，避免 UAF。
+    pending_close: bool,
+    tracking: bool,
+}
+
+impl MenuState {
+    /// 画一帧并提交；`alpha` 是整体不透明度（收起动画用）。
+    fn render(&self, alpha: u8) {
+        draw_menu(
+            &self.surface,
+            &self.fonts,
+            &self.spec,
+            &self.metrics,
+            self.palette,
+            self.hover,
+            if self.keyboard { self.selected } else { None },
+        );
+        // SAFETY: 窗口与表面都有效；位置取最终坐标，but 动画期间 SetWindowPos 已移动窗口。
+        unsafe {
+            let mut rect = RECT::default();
+            let _ = GetWindowRect(self.hwnd, &mut rect);
+            let _ = self.surface.present(self.hwnd, rect.left, rect.top, alpha);
+        }
+    }
+
+    /// 创建后显示并跑入场动画。
+    fn begin(&mut self) -> bool {
+        if CURRENT.load(Ordering::Acquire) != self.hwnd.0 as isize {
+            return false;
+        }
+        self.render(255);
+        // SAFETY: hwnd / surface 有效；先显示再抢前台。
+        unsafe {
+            let _ = ShowWindow(self.hwnd, SW_SHOW);
+            if !SetForegroundWindow(self.hwnd).as_bool() {
+                logging::note(
+                    ph_core::LOG_FILE_NAME,
+                    "菜单",
+                    "未取得前台：Esc / 点别处关闭可能失效",
+                );
+            }
+            let _ = SetFocus(self.hwnd);
+        }
+        // SAFETY: 无参数；把首帧交给 DWM 合成一次。
+        unsafe {
+            let _ = DwmFlush();
+        }
+        let start = Instant::now();
+        let duration = Duration::from_millis(ENTER_MS);
+        let limit = duration * ANIMATION_LIMIT;
+        let mut last = self.start_y;
+        loop {
+            let elapsed = start.elapsed();
+            if elapsed >= duration {
+                break;
+            }
+            let t = (elapsed.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0);
+            let eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+            let y = self.start_y as f32 + (self.final_y - self.start_y) as f32 * eased;
+            let y = y.round() as i32;
+            if y != last {
+                // SAFETY: hwnd 有效；保持尺寸不变，只移动。
+                unsafe {
+                    let _ = SetWindowPos(
+                        self.hwnd,
+                        HWND_TOPMOST,
+                        self.final_x,
+                        y,
+                        self.surface.width,
+                        self.surface.height,
+                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    );
+                }
+                last = y;
+                self.render(255);
+            }
+            if elapsed >= limit {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        // SAFETY: hwnd 有效；落到最终位置。
+        unsafe {
+            let _ = SetWindowPos(
+                self.hwnd,
+                HWND_TOPMOST,
+                self.final_x,
+                self.final_y,
+                self.surface.width,
+                self.surface.height,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            );
+        }
+        self.render(255);
+        self.ready = true;
+        !self.pending_close
+    }
+
+    /// 点选某行：先回投命令，再收起。
+    fn choose(&mut self, index: usize) {
+        let Some(item) = self.spec.items.get(index) else {
+            return;
+        };
+        if !item.enabled || item.command == 0 {
+            return;
+        }
+        logging::note(
+            ph_core::LOG_FILE_NAME,
+            "菜单",
+            &format!("选择 {}", item.label),
+        );
+        // SAFETY: 只投递消息，不阻塞当前线程。
+        unsafe {
+            let _ = PostMessageW(
+                self.owner,
+                WM_COMMAND,
+                WPARAM(item.command as usize),
+                LPARAM(self.hwnd.0 as isize),
+            );
+        }
+        self.close(true);
+    }
+
+    /// 收起。`animate=false` 时立即销毁（再次右键换位置）。
+    fn close(&mut self, animate: bool) {
+        if self.closing {
+            return;
+        }
+        self.closing = true;
+        if !animate || !self.ready {
+            // SAFETY: hwnd 有效；销毁会触发 WM_NCDESTROY 释放状态。
+            unsafe {
+                let _ = DestroyWindow(self.hwnd);
+            }
+            return;
+        }
+        let start = Instant::now();
+        let duration = Duration::from_millis(LEAVE_MS);
+        let limit = duration * ANIMATION_LIMIT;
+        let direction = if self.from_below { 1 } else { -1 };
+        loop {
+            let elapsed = start.elapsed();
+            if elapsed >= duration {
+                break;
+            }
+            let t = (elapsed.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0);
+            let eased = t * t;
+            let y = self.final_y as f32 + direction as f32 * 8.0 * self.metrics.scale * eased;
+            let alpha = ((1.0 - t).clamp(0.0, 1.0) * 255.0).round() as u8;
+            // SAFETY: hwnd 有效；只移动并重绘。
+            unsafe {
+                let _ = SetWindowPos(
+                    self.hwnd,
+                    HWND_TOPMOST,
+                    self.final_x,
+                    y.round() as i32,
+                    self.surface.width,
+                    self.surface.height,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                );
+            }
+            self.render(alpha);
+            if elapsed >= limit {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        // SAFETY: hwnd 有效；动画结束后销毁，触发 WM_NCDESTROY 释放状态。
+        unsafe {
+            let _ = DestroyWindow(self.hwnd);
+        }
+    }
+
+    /// 键盘：把选中项挪到下一个可点击行。
+    fn move_selection(&mut self, delta: i32) {
+        let count = self.spec.items.len() as i32;
+        if count == 0 {
+            return;
+        }
+        if self.selected.is_none() {
+            let start = if delta >= 0 { 0 } else { count - 1 };
+            let step = if delta >= 0 { 1 } else { -1 };
+            for index in (0..count)
+                .map(|offset| start + offset * step)
+                .take(count as usize)
+            {
+                if self
+                    .spec
+                    .items
+                    .get(index as usize)
+                    .is_some_and(|item| item.enabled && item.command != 0)
+                {
+                    self.selected = Some(index as usize);
+                    self.keyboard = true;
+                    self.hover = None;
+                    self.render(255);
+                    return;
+                }
+            }
+            return;
+        }
+        let mut current = self.selected.unwrap_or(0) as i32;
+        if current < 0 || current >= count {
+            current = 0;
+        }
+        for _ in 0..count {
+            current += delta;
+            if current < 0 {
+                current = count - 1;
+            } else if current >= count {
+                current = 0;
+            }
+            if self
+                .spec
+                .items
+                .get(current as usize)
+                .is_some_and(|item| item.enabled && item.command != 0)
+            {
+                self.selected = Some(current as usize);
+                self.keyboard = true;
+                self.hover = None;
+                self.render(255);
+                return;
+            }
+        }
+    }
+
+    /// 键盘 Home / End。
+    fn jump_selection(&mut self, end: bool) {
+        let count = self.spec.items.len();
+        for step in 0..count {
+            let index = if end { count - 1 - step } else { step };
+            if self
+                .spec
+                .items
+                .get(index)
+                .is_some_and(|item| item.enabled && item.command != 0)
+            {
+                self.selected = Some(index);
+                self.keyboard = true;
+                self.hover = None;
+                self.render(255);
+                return;
+            }
+        }
+    }
+
+    fn on_mouse_move(&mut self, x: i32, y: i32) {
+        let local_y = y - (SHADOW * self.metrics.scale) as i32;
+        let local_x = x - (SHADOW * self.metrics.scale) as i32;
+        let inside = local_x >= 0
+            && local_x < self.metrics.card_w
+            && local_y >= 0
+            && local_y < self.metrics.card_h;
+        let next = if inside {
+            self.metrics
+                .row_at(local_y)
+                .filter(|index| self.spec.items.get(*index).is_some_and(|item| item.enabled))
+        } else {
+            None
+        };
+        if next != self.hover {
+            self.hover = next;
+            self.keyboard = false;
+            self.render(255);
+        }
+        if !self.tracking {
+            let mut track = TRACKMOUSEEVENT {
+                cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
+                dwFlags: TME_LEAVE,
+                hwndTrack: self.hwnd,
+                dwHoverTime: 0,
+            };
+            // SAFETY: track 完整；hwnd 有效。
+            if unsafe { TrackMouseEvent(&mut track) }.is_ok() {
+                self.tracking = true;
+            }
+        }
+    }
+}
+
+impl Drop for MenuState {
+    fn drop(&mut self) {
+        if CURRENT.load(Ordering::Acquire) == self.hwnd.0 as isize {
+            CURRENT.store(0, Ordering::Release);
+        }
+    }
+}
+
+/// 菜单窗口过程。
+unsafe extern "system" fn menu_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if msg == WM_NCCREATE {
+        // SAFETY: WM_NCCREATE 的 lp 指向系统提供的 CREATESTRUCTW；参数是本模块的 Box。
+        let params = unsafe { &*(lp.0 as *const CREATESTRUCTW) };
+        let raw = params.lpCreateParams as *mut MenuState;
+        // SAFETY: 同一线程；把状态指针挂到窗口句柄上。
+        unsafe {
+            let _ = SetWindowLongPtrW(hwnd, GWLP_USERDATA, raw as isize);
+        }
+        return LRESULT(1);
+    }
+    if msg == WM_NCDESTROY {
+        // SAFETY: 取回本模块 Box；只释放一次。
+        let raw = unsafe { SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0) } as *mut MenuState;
+        if !raw.is_null() {
+            // SAFETY: 指针来自 open 的 Box::into_raw，且只在这里释放。
+            unsafe {
+                drop(Box::from_raw(raw));
+            }
+        }
+        // SAFETY: 未处理消息交回默认过程。
+        return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
+    }
+    // SAFETY: 状态指针由 WM_NCCREATE 写入，窗口销毁前一直有效。
+    let raw = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut MenuState;
+    if raw.is_null() {
+        // SAFETY: 未处理消息交回默认过程。
+        return unsafe { DefWindowProcW(hwnd, msg, wp, lp) };
+    }
+    // SAFETY: raw 指向存活到 WM_NCDESTROY 的 Box。
+    let state = unsafe { &mut *raw };
+    match msg {
+        WM_ACTIVATE => {
+            if (wp.0 as u32) & 0xFFFF == WA_INACTIVE && state.ready && !state.closing {
+                state.close(true);
+            }
+            LRESULT(0)
+        }
+        WM_MOUSEMOVE => {
+            let x = (lp.0 as i32) & 0xFFFF;
+            let y = ((lp.0 as i32) >> 16) & 0xFFFF;
+            state.on_mouse_move(sign_extend_16(x), sign_extend_16(y));
+            LRESULT(0)
+        }
+        WM_MOUSELEAVE => {
+            state.tracking = false;
+            if state.hover.is_some() {
+                state.hover = None;
+                state.render(255);
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONDOWN => {
+            let x = sign_extend_16((lp.0 as i32) & 0xFFFF);
+            let y = sign_extend_16(((lp.0 as i32) >> 16) & 0xFFFF);
+            let local_y = y - (SHADOW * state.metrics.scale) as i32;
+            let local_x = x - (SHADOW * state.metrics.scale) as i32;
+            state.pressed = if local_x >= 0
+                && local_x < state.metrics.card_w
+                && local_y >= 0
+                && local_y < state.metrics.card_h
+            {
+                state.metrics.row_at(local_y)
+            } else {
+                None
+            };
+            state.keyboard = false;
+            // SAFETY: hwnd 有效；鼠标按下时把焦点收进菜单。
+            unsafe {
+                let _ = SetFocus(hwnd);
+            }
+            LRESULT(0)
+        }
+        WM_LBUTTONUP => {
+            let x = sign_extend_16((lp.0 as i32) & 0xFFFF);
+            let y = sign_extend_16(((lp.0 as i32) >> 16) & 0xFFFF);
+            let local_y = y - (SHADOW * state.metrics.scale) as i32;
+            let local_x = x - (SHADOW * state.metrics.scale) as i32;
+            let up = if local_x >= 0
+                && local_x < state.metrics.card_w
+                && local_y >= 0
+                && local_y < state.metrics.card_h
+            {
+                state.metrics.row_at(local_y)
+            } else {
+                None
+            };
+            let chosen = if up == state.pressed { up } else { None };
+            state.pressed = None;
+            if let Some(index) = chosen {
+                // choose 内部会跑收起动画并销毁窗口，之后不能再碰 state。
+                state.choose(index);
+            }
+            LRESULT(0)
+        }
+        WM_KEYDOWN => {
+            match wp.0 as u16 {
+                code if code == VK_ESCAPE.0 => state.close(true),
+                code if code == VK_UP.0 => state.move_selection(-1),
+                code if code == VK_DOWN.0 => state.move_selection(1),
+                code if code == VK_HOME.0 => state.jump_selection(false),
+                code if code == VK_END.0 => state.jump_selection(true),
+                code if code == VK_RETURN.0 || code == VK_SPACE.0 => {
+                    if let Some(index) = state.selected {
+                        state.choose(index);
+                    }
+                }
+                _ => {}
+            }
+            LRESULT(0)
+        }
+        WM_NCHITTEST => {
+            let sx = sign_extend_16((lp.0 as i32) & 0xFFFF);
+            let sy = sign_extend_16(((lp.0 as i32) >> 16) & 0xFFFF);
+            let mut rect = RECT::default();
+            // SAFETY: hwnd 有效；rect 由系统写出。
+            let _ = unsafe { GetWindowRect(hwnd, &mut rect) };
+            let x = sx - rect.left;
+            let y = sy - rect.top;
+            let shadow = (SHADOW * state.metrics.scale) as i32;
+            if x >= shadow
+                && x < shadow + state.metrics.card_w
+                && y >= shadow
+                && y < shadow + state.metrics.card_h
+            {
+                return LRESULT(HTCLIENT as isize);
+            }
+            LRESULT(HTTRANSPARENT as isize)
+        }
+        WM_PAINT => {
+            // 分层窗口靠 UpdateLayeredWindow 呈现；这里只验证，不画。
+            // SAFETY: hwnd 有效。
+            let _ = unsafe { ValidateRect(hwnd, None) };
+            LRESULT(0)
+        }
+        WM_ERASEBKGND => LRESULT(1),
+        WM_CLOSE => {
+            if !state.ready {
+                state.pending_close = true;
+                return LRESULT(0);
+            }
+            state.close(false);
+            LRESULT(0)
+        }
+        WM_DESTROY => {
+            // SAFETY: 无参数；通知菜单线程结束。
+            unsafe {
+                PostQuitMessage(0);
+            }
+            LRESULT(0)
+        }
+        _ => {
+            // SAFETY: 未处理消息交回默认过程。
+            unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
+        }
+    }
+}
+
+/// 16 位有符号扩展（鼠标坐标在 lParam 的低/高 16 位）。
+fn sign_extend_16(value: i32) -> i32 {
+    (value as i16) as i32
+}
+
+/// 从任意线程弹出菜单；立即返回，菜单在独立线程里创建与销毁。
+///
+/// `owner` 是接收 `WM_COMMAND` 的宿主窗口句柄（以 `isize` 传递，避免跨线程
+/// 传递裸 `HWND`）。同一时间只保留一份菜单；再次调用会立即销毁旧的。
+pub fn open_at_cursor(owner: isize, spec: MenuSpec) {
+    if spec.items.is_empty() {
+        return;
+    }
+    let previous = CURRENT.swap(0, Ordering::AcqRel);
+    if previous != 0 {
+        // SAFETY: 这是旧菜单窗口句柄；投递 WM_CLOSE 让它立即销毁（不跑收起动画）。
+        unsafe {
+            let _ = PostMessageW(
+                HWND(previous as *mut c_void),
+                windows::Win32::UI::WindowsAndMessaging::WM_CLOSE,
+                WPARAM(0),
+                LPARAM(0),
+            );
+        }
+    }
+    let spawned = std::thread::Builder::new()
+        .name(String::from("ph-tray-menu"))
+        .spawn(move || run_menu(owner, spec));
+    if let Err(error) = spawned {
+        logging::note(
+            ph_core::LOG_FILE_NAME,
+            "菜单",
+            &format!("菜单线程创建失败：{error}"),
+        );
+    }
+}
+
+/// 菜单线程主体。
+fn run_menu(owner: isize, spec: MenuSpec) {
+    if gdiplus_token().is_none() || !ensure_class() {
+        return;
+    }
+    let Some(cursor) = cursor_pos() else {
+        logging::note(ph_core::LOG_FILE_NAME, "菜单", "取鼠标位置失败");
+        return;
+    };
+    let scale = scale_for(cursor);
+    let Some(fonts) = Fonts::new(scale) else {
+        logging::note(ph_core::LOG_FILE_NAME, "菜单", "菜单字体创建失败");
+        return;
+    };
+    let mut metrics = layout_rows(&spec.items, scale);
+    let longest = spec
+        .items
+        .iter()
+        .map(|item| fonts.text_width(&item.label))
+        .fold(0.0_f32, f32::max);
+    metrics.card_w = card_width_for(longest, scale);
+    let work = work_area_for(cursor);
+    let (card_x, card_y) = place_card(work, metrics.card_w, metrics.card_h, cursor);
+    let from_below = cursor.y >= card_y + metrics.card_h / 2;
+    let shadow = (SHADOW * scale) as i32;
+    let final_x = card_x - shadow;
+    let final_y = card_y - shadow;
+    let start_y = final_y
+        + if from_below {
+            8 * scale as i32
+        } else {
+            -8 * scale as i32
+        };
+    let window_w = metrics.card_w + shadow * 2;
+    let window_h = metrics.card_h + shadow * 2;
+    let Some(surface) = Surface::new(window_w, window_h) else {
+        logging::note(ph_core::LOG_FILE_NAME, "菜单", "菜单位图创建失败");
+        return;
+    };
+    let dark = match spec.theme {
+        MenuTheme::Light => false,
+        MenuTheme::Dark => true,
+        MenuTheme::System => system_is_dark(),
+    };
+    let palette = Palette::new(dark, spec.accent);
+    let card_w = metrics.card_w;
+    let card_h = metrics.card_h;
+    let state = Box::new(MenuState {
+        hwnd: HWND::default(),
+        owner: HWND(owner as *mut c_void),
+        spec,
+        metrics,
+        fonts,
+        surface,
+        palette,
+        final_x,
+        final_y,
+        start_y,
+        from_below,
+        hover: None,
+        pressed: None,
+        selected: None,
+        keyboard: false,
+        ready: false,
+        closing: false,
+        pending_close: false,
+        tracking: false,
+    });
+    let raw = Box::into_raw(state);
+    // SAFETY: 无父窗口、无菜单；lpParam 是本模块 Box，WM_NCCREATE 接收。
+    let instance = match unsafe { GetModuleHandleW(None) } {
+        Ok(instance) => instance,
+        Err(error) => {
+            // SAFETY: 创建失败，Box 未被窗口接管，必须由这里释放。
+            unsafe {
+                drop(Box::from_raw(raw));
+            }
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "菜单",
+                &format!("取模块句柄失败：{error}"),
+            );
+            return;
+        }
+    };
+    let hwnd = match unsafe {
+        CreateWindowExW(
+            WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            w!("PowerHub.TrayMenu"),
+            PCWSTR::null(),
+            WS_POPUP,
+            final_x,
+            start_y,
+            window_w,
+            window_h,
+            None,
+            None,
+            instance,
+            Some(raw as *const c_void),
+        )
+    } {
+        Ok(hwnd) => hwnd,
+        Err(error) => {
+            // SAFETY: 创建失败，Box 未被窗口接管，必须由这里释放。
+            unsafe {
+                drop(Box::from_raw(raw));
+            }
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "菜单",
+                &format!("菜单窗口创建失败：{error}"),
+            );
+            return;
+        }
+    };
+    // SAFETY: 窗口已创建，WM_NCCREATE 已写入状态指针。
+    let state = unsafe { &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut MenuState) };
+    state.hwnd = hwnd;
+    CURRENT.store(hwnd.0 as isize, Ordering::Release);
+    logging::note(
+        ph_core::LOG_FILE_NAME,
+        "菜单",
+        &format!("菜单弹出：{}×{} @ ({}, {})", card_w, card_h, card_x, card_y),
+    );
+    if !state.begin() {
+        // SAFETY: 窗口已创建；销毁会触发 WM_NCDESTROY 释放状态。
+        unsafe {
+            let _ = DestroyWindow(hwnd);
+        }
+        return;
+    }
+    let mut msg = MSG::default();
+    loop {
+        // SAFETY: msg 由系统填写；只取本线程消息。
+        let result = unsafe { GetMessageW(&mut msg, HWND::default(), 0, 0) };
+        if result.0 == -1 || result.0 == 0 {
+            break;
+        }
+        // SAFETY: msg 有效。
+        unsafe {
+            let _ = TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+}
+
+/// 取当前鼠标屏幕坐标。
+fn cursor_pos() -> Option<POINT> {
+    let mut point = POINT::default();
+    // SAFETY: point 由 GetCursorPos 写出。
+    unsafe { GetCursorPos(&mut point) }.ok()?;
+    Some(point)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(label: &str, separator: bool) -> MenuItem {
+        MenuItem {
+            label: label.to_string(),
+            icon: None,
+            command: 1,
+            enabled: true,
+            checked: false,
+            separator_before: separator,
+        }
+    }
+
+    #[test]
+    fn layout_places_separator_between_groups() {
+        let items = [
+            item("开机自启动", false),
+            item("主界面", true),
+            item("设置", false),
+        ];
+        let metrics = layout_rows(&items, 1.0);
+        assert_eq!(metrics.rows.len(), 3);
+        assert_eq!(metrics.rows[0].top, 4);
+        assert_eq!(metrics.rows[1].top, 48);
+        assert_eq!(metrics.rows[2].top, 84);
+        assert_eq!(metrics.separator_y, Some(44));
+        assert_eq!(metrics.card_h, 124);
+        assert_eq!(metrics.row_at(50), Some(1));
+        assert_eq!(metrics.row_at(43), None, "分隔线不是行");
+    }
+
+    #[test]
+    fn card_width_is_adaptive_and_clamped() {
+        assert_eq!(card_width_for(0.0, 1.0), 224);
+        assert_eq!(card_width_for(100.0, 1.0), 224);
+        assert_eq!(card_width_for(200.0, 1.0), 266);
+        assert_eq!(card_width_for(500.0, 1.0), 320);
+        assert_eq!(card_width_for(500.0, 1.5), 480);
+    }
+
+    #[test]
+    fn placement_prefers_near_tray_corner() {
+        let work = ScreenRect {
+            left: 0,
+            top: 0,
+            right: 1920,
+            bottom: 1040,
+        };
+        let bottom_right = POINT { x: 1900, y: 1060 };
+        assert_eq!(
+            place_card(work, 240, 196, bottom_right),
+            (1920 - 4 - 240, 1040 - 4 - 196)
+        );
+        let top_right = POINT { x: 1900, y: -20 };
+        assert_eq!(place_card(work, 240, 196, top_right), (1920 - 4 - 240, 4));
+        let top_left = POINT { x: -20, y: -20 };
+        assert_eq!(place_card(work, 240, 196, top_left), (4, 4));
+    }
+
+    #[test]
+    fn placement_clamps_when_no_corner_fits() {
+        let work = ScreenRect {
+            left: 0,
+            top: 0,
+            right: 200,
+            bottom: 120,
+        };
+        let cursor = POINT { x: 190, y: 130 };
+        let (x, y) = place_card(work, 240, 196, cursor);
+        assert_eq!(x, 4);
+        assert_eq!(y, 4);
+    }
+
+    #[test]
+    fn menu_palette_uses_neutral_layers() {
+        let light = Palette::new(false, None);
+        assert_eq!(light.card >> 24, 247);
+        assert_eq!(light.border >> 24, 20);
+        let dark = Palette::new(true, Some(0xFFE8730C));
+        assert_eq!(dark.card >> 24, 240);
+        assert_eq!(dark.accent, 0xFFE8730Cu32);
+        assert_eq!(dark.disabled >> 24, 112);
+    }
+
+    #[test]
+    fn command_zero_is_read_only() {
+        let version = MenuItem::readonly("版本 v2.0.0", "\u{E946}");
+        assert_eq!(version.command, 0);
+        assert!(!version.enabled);
+        let action = MenuItem::action("设置", "\u{E713}", 6);
+        assert!(action.enabled);
+        assert_eq!(action.command, 6);
+    }
+}

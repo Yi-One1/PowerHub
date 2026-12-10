@@ -9,13 +9,12 @@
 //! # 托盘
 //!
 //! 每台可见设备一枚图标（与主界面同序），全部隐藏时留一枚灰色占位图标；
-//! 左键单击切换主界面，右键菜单提供 显示 / 立即刷新 / 设置 / 退出。
+//! 左键单击打开主界面，右键请求宿主弹出自绘 Win11 菜单（`ph_shell::menu`）。
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tauri::image::Image;
-use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
@@ -24,10 +23,7 @@ use ph_shell::host;
 use ph_shell::logging;
 
 use crate::shared::Shared;
-use crate::{
-    CMD_QUIT, CMD_REFRESH, CMD_SETTINGS, CMD_SHOW_WINDOW, TRAY_MENU_QUIT, TRAY_MENU_REFRESH,
-    TRAY_MENU_SETTINGS, TRAY_MENU_SHOW,
-};
+use crate::{CMD_OPEN_TRAY_MENU, CMD_SHOW_WINDOW};
 
 /// 窗口标签。只有一个窗口，标签写成常量避免前后端各写一份字符串。
 const LABEL: &str = "main";
@@ -285,40 +281,26 @@ fn apply_trays(app: &AppHandle, ids: &Arc<Mutex<Vec<String>>>, items: &[TrayItem
                 let _ = tray.set_tooltip(Some(item.tooltip.as_str()));
             }
             None => {
-                let menu = match build_menu(app) {
-                    Ok(menu) => menu,
-                    Err(error) => {
-                        logging::note(
-                            ph_core::LOG_FILE_NAME,
-                            "托盘",
-                            &format!("菜单创建失败：{error}"),
-                        );
-                        continue;
-                    }
-                };
                 let built = TrayIconBuilder::with_id(item.id.clone())
                     .icon(image)
                     .tooltip(item.tooltip.as_str())
-                    .menu(&menu)
                     .show_menu_on_left_click(false)
-                    .on_menu_event(move |_app, event| {
-                        let command = match event.id().as_ref() {
-                            TRAY_MENU_SHOW => CMD_SHOW_WINDOW,
-                            TRAY_MENU_REFRESH => CMD_REFRESH,
-                            TRAY_MENU_SETTINGS => CMD_SETTINGS,
-                            TRAY_MENU_QUIT => CMD_QUIT,
-                            _ => return,
-                        };
-                        host::post_command_raw(hwnd, command);
-                    })
                     .on_tray_icon_event(move |_tray, event| {
                         if let TrayIconEvent::Click {
-                            button: MouseButton::Left,
+                            button,
                             button_state: MouseButtonState::Up,
                             ..
                         } = event
                         {
-                            host::post_command_raw(hwnd, CMD_SHOW_WINDOW);
+                            match button {
+                                MouseButton::Left => {
+                                    host::post_command_raw(hwnd, CMD_SHOW_WINDOW);
+                                }
+                                MouseButton::Right => {
+                                    host::post_command_raw(hwnd, CMD_OPEN_TRAY_MENU);
+                                }
+                                _ => {}
+                            }
                         }
                     })
                     .build(app);
@@ -340,14 +322,4 @@ fn apply_trays(app: &AppHandle, ids: &Arc<Mutex<Vec<String>>>, items: &[TrayItem
         "托盘",
         &format!("托盘已更新：{} 枚", guard.len()),
     );
-}
-
-/// 构建右键菜单。
-fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let show = MenuItem::with_id(app, TRAY_MENU_SHOW, "显示主界面", true, None::<&str>)?;
-    let refresh = MenuItem::with_id(app, TRAY_MENU_REFRESH, "立即刷新", true, None::<&str>)?;
-    let settings = MenuItem::with_id(app, TRAY_MENU_SETTINGS, "设置…", true, None::<&str>)?;
-    let separator = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, TRAY_MENU_QUIT, "退出", true, None::<&str>)?;
-    Menu::with_items(app, &[&show, &refresh, &settings, &separator, &quit])
 }

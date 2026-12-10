@@ -31,6 +31,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 use ph_shell::host::{self, Host, HostAction, HostHwnd, HostMessage};
+use ph_shell::menu::{MenuItem, MenuSpec, MenuTheme};
 use ph_shell::{logging, single_instance};
 
 use crate::shared::Shared;
@@ -49,15 +50,10 @@ pub(crate) const CMD_SHOW_WINDOW: u32 = 4;
 pub(crate) const CMD_REFRESH: u32 = 5;
 /// 菜单命令：打开设置页。
 pub(crate) const CMD_SETTINGS: u32 = 6;
-
-/// 托盘菜单项 id：显示主界面。
-pub(crate) const TRAY_MENU_SHOW: &str = "show";
-/// 托盘菜单项 id：立即刷新。
-pub(crate) const TRAY_MENU_REFRESH: &str = "refresh";
-/// 托盘菜单项 id：设置。
-pub(crate) const TRAY_MENU_SETTINGS: &str = "settings";
-/// 托盘菜单项 id：退出。
-pub(crate) const TRAY_MENU_QUIT: &str = "quit";
+/// 托盘右键：打开自绘菜单。
+pub(crate) const CMD_OPEN_TRAY_MENU: u32 = 7;
+/// 托盘菜单：切换开机自启动。
+pub(crate) const CMD_TOGGLE_AUTOSTART: u32 = 8;
 
 /// 启动后要显示的页面。第二实例也用它表达“跳设置页”。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -248,6 +244,14 @@ impl App {
                 note("刷新", "收到手动刷新命令");
                 HostAction::Continue
             }
+            HostMessage::Command(CMD_OPEN_TRAY_MENU) => {
+                self.open_tray_menu();
+                HostAction::Continue
+            }
+            HostMessage::Command(CMD_TOGGLE_AUTOSTART) => {
+                self.toggle_autostart();
+                HostAction::Continue
+            }
             HostMessage::Command(other) => {
                 note("菜单", &format!("未知命令 {other}，已忽略"));
                 HostAction::Continue
@@ -268,12 +272,43 @@ impl App {
         }
     }
 
+    /// 右键托盘：弹出 Win11 风格自绘菜单。
+    fn open_tray_menu(&self) {
+        let Some(hwnd) = self.hwnd else {
+            return;
+        };
+        let prefs = self.shared.prefs_snapshot();
+        ph_shell::menu::open_at_cursor(hwnd.0 as isize, tray_menu_spec(&prefs));
+    }
+
+    /// 托盘菜单里切换开机自启动；失败只写日志，不改偏好。
+    fn toggle_autostart(&mut self) {
+        let enabled = !self.shared.prefs_snapshot().autostart;
+        match self.shared.set_autostart(enabled) {
+            Ok(()) => {
+                note(
+                    "托盘",
+                    if enabled {
+                        "开机自启动已开启"
+                    } else {
+                        "开机自启动已关闭"
+                    },
+                );
+                if let Some(window) = &self.window {
+                    window.emit_state(self.shared.state());
+                }
+            }
+            Err(error) => note("托盘", &format!("切换开机自启动失败：{error}")),
+        }
+    }
+
     /// 打开窗口并启动扫描线程；已经开着就只叫到前面。
     fn open_window(&mut self) {
         if let Some(window) = &self.window {
             window.show();
             return;
-        }        let Some(hwnd) = self.hwnd else {
+        }
+        let Some(hwnd) = self.hwnd else {
             return;
         };
         let initial = worker::tray_items(
@@ -302,6 +337,57 @@ impl App {
             }
             Err(e) => note("窗口", &format!("窗口打不开：{e}")),
         }
+    }
+}
+
+/// 构造托盘菜单：开关 / 分隔线 / 主界面 / 设置 / 版本 / 退出。
+///
+/// 纯函数，便于测试锁住顺序、文案与命令号；`open_tray_menu` 只做宿主查找。
+fn tray_menu_spec(prefs: &ph_core::prefs::Preferences) -> MenuSpec {
+    let theme = match prefs.theme.as_str() {
+        ph_core::prefs::THEME_LIGHT | ph_core::prefs::THEME_CUSTOM => MenuTheme::Light,
+        ph_core::prefs::THEME_DARK => MenuTheme::Dark,
+        _ => MenuTheme::System,
+    };
+    let accent = if prefs.theme == ph_core::prefs::THEME_CUSTOM {
+        Some(accent_argb(&prefs.accent))
+    } else {
+        None
+    };
+    let items = vec![
+        MenuItem {
+            label: String::from("开机自启动"),
+            icon: None,
+            command: CMD_TOGGLE_AUTOSTART,
+            enabled: true,
+            checked: prefs.autostart,
+            separator_before: false,
+        },
+        MenuItem {
+            separator_before: true,
+            ..MenuItem::action("主界面", "\u{E80F}", CMD_SHOW_WINDOW)
+        },
+        MenuItem::action("设置", "\u{E713}", CMD_SETTINGS),
+        MenuItem::readonly(&format!("版本 v{VERSION}"), "\u{E946}"),
+        MenuItem::action("退出", "\u{E7E8}", CMD_QUIT),
+    ];
+    MenuSpec {
+        theme,
+        accent,
+        items,
+    }
+}
+
+/// 主题色名 → 菜单勾选态强调色（ARGB）。
+///
+/// 非自定义主题不把强调色传给菜单，菜单按明暗使用 Windows 蓝。
+fn accent_argb(accent: &str) -> u32 {
+    match accent {
+        "pink" => 0xFFD6_336C,
+        "green" => 0xFF15_803D,
+        "blue" => 0xFF25_63EB,
+        "purple" => 0xFF7C_5CD6,
+        _ => 0xFFE8_730C,
     }
 }
 
@@ -370,6 +456,65 @@ mod tests {
     #[test]
     fn version_line_uses_full_name_and_own_crate_version() {
         assert_eq!(version_line(), format!("电量中枢 PowerHub v{VERSION}"));
+    }
+
+    /// 托盘菜单固定五项，文案、命令号与只读行不能漂移。
+    #[test]
+    fn tray_menu_shape_and_commands_are_stable() {
+        use ph_core::prefs::Preferences;
+
+        let mut prefs = Preferences {
+            autostart: true,
+            ..Preferences::default()
+        };
+        let spec = tray_menu_spec(&prefs);
+        assert_eq!(spec.items.len(), 5, "开关 + 分隔线后的四行");
+        let labels: Vec<String> = spec.items.iter().map(|item| item.label.clone()).collect();
+        assert_eq!(
+            labels,
+            vec![
+                String::from("开机自启动"),
+                String::from("主界面"),
+                String::from("设置"),
+                format!("版本 v{VERSION}"),
+                String::from("退出"),
+            ]
+        );
+        let commands: Vec<u32> = spec.items.iter().map(|item| item.command).collect();
+        assert_eq!(
+            commands,
+            [CMD_TOGGLE_AUTOSTART, CMD_SHOW_WINDOW, CMD_SETTINGS, 0, CMD_QUIT]
+        );
+        assert!(spec.items[0].checked, "开机自启动开启时要画勾");
+        assert!(spec.items[1].separator_before, "开关与命令组之间要有分隔线");
+        assert!(!spec.items[3].enabled, "版本行只读");
+        assert_eq!(spec.theme, MenuTheme::System);
+        assert_eq!(spec.accent, None);
+
+        prefs.theme = String::from(ph_core::prefs::THEME_CUSTOM);
+        prefs.accent = String::from("pink");
+        let custom = tray_menu_spec(&prefs);
+        assert_eq!(custom.theme, MenuTheme::Light);
+        assert_eq!(custom.accent, Some(0xFFD6_336C));
+
+        prefs.theme = String::from(ph_core::prefs::THEME_DARK);
+        prefs.accent = String::from("blue");
+        prefs.autostart = false;
+        let dark = tray_menu_spec(&prefs);
+        assert_eq!(dark.theme, MenuTheme::Dark);
+        assert_eq!(dark.accent, None, "非自定义主题不传主题色");
+        assert!(!dark.items[0].checked, "关闭自启时不画勾");
+
+        for (name, argb) in [
+            ("orange", 0xFFE8_730C),
+            ("pink", 0xFFD6_336C),
+            ("green", 0xFF15_803D),
+            ("blue", 0xFF25_63EB),
+            ("purple", 0xFF7C_5CD6),
+            ("system", 0xFFE8_730C),
+        ] {
+            assert_eq!(accent_argb(name), argb, "主题色映射：{name}");
+        }
     }
 
     /// 窗口类名是第二实例的检索键，改了就等于单实例失效。

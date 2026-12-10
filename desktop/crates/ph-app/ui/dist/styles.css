@@ -689,6 +689,8 @@ input[type="range"] {
 .btn.ghost[disabled], .btn[disabled] { opacity: 0.45; pointer-events: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { filter: brightness(1.06); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn.danger:hover { filter: brightness(1.06); }
 .btn.subtle { background: transparent; border-color: transparent; color: var(--ink-2); justify-content: flex-start; padding: 0 8px; }
 .btn.subtle:hover { background: var(--hover); color: var(--ink); }
 .btn svg { width: 15px; height: 15px; }

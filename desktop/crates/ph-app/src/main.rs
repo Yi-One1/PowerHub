@@ -59,6 +59,30 @@ pub(crate) const TRAY_MENU_SETTINGS: &str = "settings";
 /// 托盘菜单项 id：退出。
 pub(crate) const TRAY_MENU_QUIT: &str = "quit";
 
+/// 启动后要显示的页面。第二实例也用它表达“跳设置页”。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum StartPage {
+    Devices,
+    Settings,
+}
+
+impl StartPage {
+    /// 传给第二实例激活消息的 `WPARAM`，必须稳定。
+    fn code(self) -> u32 {
+        match self {
+            Self::Devices => 0,
+            Self::Settings => 1,
+        }
+    }
+
+    fn from_code(code: u32) -> Self {
+        match code {
+            1 => Self::Settings,
+            _ => Self::Devices,
+        }
+    }
+}
+
 /// 未知参数。
 const EXIT_USAGE: u8 = 2;
 /// 运行时失败（宿主窗口创建不出来）。
@@ -73,8 +97,10 @@ fn main() -> ExitCode {
     let mut args = args.into_iter();
     match args.next().as_deref() {
         // 无参数 = 用户手动启动；`--autostart` 才允许按偏好只留托盘。
-        None => run_app(false),
-        Some("--autostart") => run_app(true),
+        None => run_app(false, StartPage::Devices),
+        Some("--autostart") => run_app(true, StartPage::Devices),
+        Some("--main") => run_app(false, StartPage::Devices),
+        Some("--settings") => run_app(false, StartPage::Settings),
         Some("--version" | "-V") => {
             println!("{}", version_line());
             ExitCode::SUCCESS
@@ -100,11 +126,15 @@ fn main() -> ExitCode {
 }
 
 /// 常驻形态：单实例守卫 → 隐藏宿主窗口 → 打开窗口 → 消息循环。
-fn run_app(autostart: bool) -> ExitCode {
+fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
     // 守卫必须活到消息循环结束；提前 drop 等于放弃单实例。
     let Some(_guard) = single_instance::acquire(ph_core::MUTEX_NAME) else {
         // 第二实例：唤醒既有窗口后立即退出。窗口可能尚未建好，投递失败也照常退出。
-        let _ = single_instance::activate_existing(WINDOW_CLASS, host::ACTIVATE_MSG);
+        let _ = single_instance::activate_existing(
+            WINDOW_CLASS,
+            host::ACTIVATE_MSG,
+            start_page.code(),
+        );
         return ExitCode::SUCCESS;
     };
 
@@ -114,7 +144,7 @@ fn run_app(autostart: bool) -> ExitCode {
     logging::rotate_on_start(ph_core::LOG_FILE_NAME);
     // 崩溃留证据：release 是 panic=abort，钩子是崩溃前唯一能写日志的地方。
     logging::install_panic_hook(ph_core::LOG_FILE_NAME);
-    let mut app = App::new(&prepared, autostart);
+    let mut app = App::new(&prepared, autostart, start_page);
 
     let Some(host) = Host::create(WINDOW_CLASS) else {
         logging::note(ph_core::LOG_FILE_NAME, "启动", "宿主窗口创建失败，退出");
@@ -139,11 +169,13 @@ struct App {
     shared: Arc<Shared>,
     /// 首次打开时是否隐藏（只在开机自启 + 偏好开启时成立）。
     start_hidden: bool,
+    /// 首次打开后要跳到的页面；打开一次后回到设备页。
+    start_page: StartPage,
 }
 
 impl App {
     /// 写启动日志。此时还没有窗口。
-    fn new(prepared: &storage::Prepared, autostart: bool) -> Self {
+    fn new(prepared: &storage::Prepared, autostart: bool, start_page: StartPage) -> Self {
         note(
             "启动",
             &format!(
@@ -185,6 +217,7 @@ impl App {
             hwnd: None,
             window: None,
             start_hidden: autostart && prefs.start_minimized,
+            start_page,
             shared: Arc::new(Shared::new(registry, prefs, prepared.dir.clone())),
         }
     }
@@ -219,8 +252,15 @@ impl App {
                 note("菜单", &format!("未知命令 {other}，已忽略"));
                 HostAction::Continue
             }
-            HostMessage::Activate => {
+            HostMessage::Activate(page) => {
                 self.open_window();
+                if let Some(window) = &self.window {
+                    window.show_page(if StartPage::from_code(page) == StartPage::Settings {
+                        "settings"
+                    } else {
+                        "devices"
+                    });
+                }
                 HostAction::Continue
             }
             // 托盘由 Tauri 自己管理；explorer 重启后 Tauri 会重建图标。
@@ -246,9 +286,14 @@ impl App {
             &ph_core::full_name(),
             initial,
             !self.start_hidden,
+            match self.start_page {
+                StartPage::Settings => "settings",
+                StartPage::Devices => "devices",
+            },
             self.shared.clone(),
         ) {
             Ok(window) => {
+                self.start_page = StartPage::Devices;
                 let scan = worker::spawn(self.shared.clone(), window.clone());
                 self.shared.set_worker(scan);
                 self.window = Some(window);
@@ -280,7 +325,7 @@ fn status_lines(dir: &Path) -> Vec<String> {
     vec![
         format!("产品        : {}", ph_core::full_name()),
         format!("版本        : v{VERSION}"),
-        String::from("启动形态    : 单实例 + 隐藏宿主窗口 + 每设备一枚托盘图标（关窗=隐藏）"),
+        String::from("启动形态    : 单实例 + 隐藏宿主窗口 + 每设备一枚托盘图标（关窗行为见设置）"),
         format!("数据目录    : {}", with_trailing_separator(dir)),
         format!("单实例互斥体: {}", ph_core::MUTEX_NAME),
         format!("窗口类      : {WINDOW_CLASS}"),
@@ -303,11 +348,13 @@ fn help_text() -> String {
     format!(
         "{name} v{version}\n\
          \n\
-         2.4G 无线外设电量监测工具（常驻托盘；当前为 Rust + Tauri 2 骨架阶段）。\n\
+         2.4G 无线外设电量监测工具（常驻托盘）。\n\
          \n\
          用法:\n\
-         \x20 powerhub              启动并打开窗口\n\
-         \x20 powerhub --autostart  由开机自启调用（目前与手动启动相同）\n\
+         \x20 powerhub              启动并打开主界面\n\
+         \x20 powerhub --main       同上，显式指定主界面\n\
+         \x20 powerhub --settings   启动并打开设置页\n\
+         \x20 powerhub --autostart  由开机自启调用（按设置只留托盘）\n\
          \x20 powerhub --version    打印产品名与版本\n\
          \x20 powerhub --status     打印数据目录 / 互斥体 / 窗口类\n\
          \x20 powerhub --help       打印本说明",
@@ -352,10 +399,19 @@ mod tests {
     #[test]
     fn help_text_lists_every_supported_flag() {
         let help = help_text();
-        for flag in ["--autostart", "--version", "--status", "--help"] {
+        for flag in ["--main", "--settings", "--autostart", "--version", "--status", "--help"] {
             assert!(help.contains(flag), "用法里缺少 {flag}：{help}");
         }
         assert!(help.contains("电量中枢 PowerHub"), "{help}");
+    }
+
+    #[test]
+    fn start_page_codes_are_stable() {
+        assert_eq!(StartPage::Devices.code(), 0);
+        assert_eq!(StartPage::Settings.code(), 1);
+        assert_eq!(StartPage::from_code(0), StartPage::Devices);
+        assert_eq!(StartPage::from_code(1), StartPage::Settings);
+        assert_eq!(StartPage::from_code(99), StartPage::Devices);
     }
 
     /// 数据目录展示形态：已带分隔符时不再重复补。
@@ -412,6 +468,27 @@ mod tests {
         for needle in ["--seg-track", "grid-template-columns: 186px", "prefers-reduced-motion"] {
             assert!(css.contains(needle), "样式缺少契约规则：{needle}");
         }
+    }
+
+    /// 控件与键盘：自绘开关、分段控件语义、路径两行式与焦点环都在产物里。
+    #[test]
+    fn close_behavior_and_dialog_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        for needle in ["id=\"modal\"", "id=\"modal-ok\"", "id=\"btn-close\""] {
+            assert!(html.contains(needle), "关闭确认对话框缺少：{needle}");
+        }
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "close_behavior",
+            "requestClose",
+            "openQuitConfirm",
+            "quit_app",
+            "powerhub:close-exit",
+        ] {
+            assert!(js.contains(needle), "关闭行为脚本缺少：{needle}");
+        }
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(css.contains(".btn.danger"), "退出按钮必须用危险色");
     }
 
     /// 控件与键盘：自绘开关、分段控件语义、路径两行式与焦点环都在产物里。

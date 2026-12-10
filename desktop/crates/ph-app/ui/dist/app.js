@@ -11,7 +11,7 @@ const appWindow = tauri.window ? tauri.window.getCurrentWindow() : null;
 const SECTION_NAMES = {
   monitor: "监测与提醒",
   display: "显示与主题",
-  startup: "启动",
+  startup: "启动与关闭",
   devices: "设备",
   data: "数据与缓存",
   about: "关于",
@@ -22,6 +22,7 @@ let currentPage = "devices";
 let currentSection = "monitor";
 let searchQuery = "";
 let pendingSection = null;
+let modalMode = "reset";
 let settingsSignature = "";
 let settingsRowElements = new Map();
 let colorTimers = new Map();
@@ -31,6 +32,7 @@ const COLOR_DEBOUNCE_MS = 350;
 init();
 
 async function init() {
+  const startupPage = window.__POWERHUB_START_PAGE__;
   applyTheme();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   bindWindowControls();
@@ -47,8 +49,10 @@ async function init() {
   await listen("powerhub:page", (event) => {
     if (event && event.payload) switchPage(event.payload);
   });
+  await listen("powerhub:close-exit", () => openQuitConfirm());
   try {
     render(await invoke("get_state"));
+    if (startupPage === "settings") switchPage("settings");
   } catch (error) {
     flashError(`读取状态失败：${error}`);
   }
@@ -60,7 +64,20 @@ async function init() {
 function bindWindowControls() {
   $("#btn-min").addEventListener("click", () => appWindow && appWindow.minimize());
   $("#btn-max").addEventListener("click", () => appWindow && appWindow.toggleMaximize());
-  $("#btn-close").addEventListener("click", () => appWindow && appWindow.close());
+  $("#btn-close").addEventListener("click", requestClose);
+}
+
+function closeBehavior() {
+  return state?.prefs?.close_behavior === "exit" ? "exit" : "hide";
+}
+
+/* 关闭按钮、Esc 与 Alt+F4 都走这里：隐藏还是退出由设置决定。 */
+function requestClose() {
+  if (closeBehavior() === "exit") {
+    openQuitConfirm();
+    return;
+  }
+  if (appWindow) appWindow.close();
 }
 
 function bindTitlebarUpdate() {
@@ -765,8 +782,13 @@ function applySearch() {
 function bindModal() {
   $("#modal-cancel").addEventListener("click", closeConfirm);
   $("#modal-ok").addEventListener("click", () => {
+    const mode = modalMode;
     const section = pendingSection;
     closeConfirm();
+    if (mode === "quit") {
+      act(() => invoke("quit_app").then(() => null));
+      return;
+    }
     if (section) {
       act(() => invoke("reset_section", { section }));
     }
@@ -777,15 +799,31 @@ function bindModal() {
 }
 
 function openConfirm(section) {
+  modalMode = "reset";
   pendingSection = section;
   $("#modal-title").textContent = `恢复「${SECTION_NAMES[section] || section}」的默认设置`;
   $("#modal-text").textContent = "只会重置这一节，设备清单与其它设置不受影响。";
+  $("#modal-ok").className = "btn primary";
+  $("#modal-ok").textContent = "恢复默认";
   $("#modal").classList.remove("hidden");
   $("#modal-ok").focus();
 }
 
+function openQuitConfirm() {
+  if (!$("#modal").classList.contains("hidden")) return;
+  modalMode = "quit";
+  pendingSection = null;
+  $("#modal-title").textContent = "退出 PowerHub？";
+  $("#modal-text").textContent = "窗口将关闭并结束电量监测，下次启动后才会恢复。";
+  $("#modal-ok").className = "btn danger";
+  $("#modal-ok").textContent = "退出";
+  $("#modal").classList.remove("hidden");
+  $("#modal-cancel").focus();
+}
+
 function closeConfirm() {
   pendingSection = null;
+  modalMode = "reset";
   $("#modal").classList.add("hidden");
 }
 
@@ -807,7 +845,7 @@ function bindGlobalKeys() {
       clearSearch();
       return;
     }
-    if (appWindow) appWindow.hide();
+    requestClose();
   });
 }
 
@@ -836,8 +874,17 @@ function render(next) {
   renderDevices();
   renderSettings();
   syncUpdateUI();
+  syncCloseBehavior();
   renderCounts();
   updateSyncLine();
+}
+
+function syncCloseBehavior() {
+  const button = $("#btn-close");
+  if (!button) return;
+  const label = closeBehavior() === "exit" ? "关闭程序" : "关闭到托盘";
+  button.setAttribute("aria-label", label);
+  button.title = label;
 }
 
 function renderDevices() {

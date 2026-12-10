@@ -54,6 +54,13 @@ pub const ACCENTS: [&str; 6] = [
     "purple",
 ];
 
+/// 关闭窗口：隐藏到托盘。
+pub const CLOSE_HIDE: &str = "hide";
+/// 关闭窗口：退出程序。
+pub const CLOSE_EXIT: &str = "exit";
+/// 关闭行为白名单。
+pub const CLOSE_BEHAVIORS: [&str; 2] = [CLOSE_HIDE, CLOSE_EXIT];
+
 /// 用户偏好。字段与 `preferences.json` 的键一一对应。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Preferences {
@@ -73,6 +80,8 @@ pub struct Preferences {
     pub autostart: bool,
     /// 开机自启时只留托盘。
     pub start_minimized: bool,
+    /// 关闭窗口时的行为（[`CLOSE_BEHAVIORS`] 之一）。
+    pub close_behavior: String,
     /// 低电量提醒阈值（%），0~90。
     pub low_battery_threshold: i64,
     /// 是否提醒。
@@ -110,6 +119,7 @@ impl Default for Preferences {
             tray_show_percent: false,
             autostart: false,
             start_minimized: true,
+            close_behavior: String::from(CLOSE_HIDE),
             low_battery_threshold: 20,
             notifications: true,
             mute_in_fullscreen: true,
@@ -169,6 +179,9 @@ impl Preferences {
         }
         if let Some(value) = obj.get("start_minimized").and_then(Value::as_bool) {
             prefs.start_minimized = value;
+        }
+        if let Some(value) = obj.get("close_behavior").and_then(Value::as_str) {
+            prefs.close_behavior = value.to_string();
         }
         if let Some(value) = obj.get("low_battery_threshold").and_then(int_value) {
             prefs.low_battery_threshold = value;
@@ -242,6 +255,9 @@ impl Preferences {
         }
         if !THEMES.contains(&self.theme.as_str()) {
             self.theme = String::from(THEME_SYSTEM);
+        }
+        if !CLOSE_BEHAVIORS.contains(&self.close_behavior.as_str()) {
+            self.close_behavior = String::from(CLOSE_HIDE);
         }
         if !ACCENTS.contains(&self.accent.as_str()) {
             self.accent = String::from(ACCENT_SYSTEM);
@@ -350,6 +366,10 @@ impl Preferences {
         obj.insert(
             "start_minimized".into(),
             Value::Bool(self.start_minimized),
+        );
+        obj.insert(
+            "close_behavior".into(),
+            Value::String(self.close_behavior.clone()),
         );
         obj.insert(
             "low_battery_threshold".into(),
@@ -488,6 +508,7 @@ mod tests {
         assert_eq!(prefs.low_battery_threshold, 20);
         assert_eq!(prefs.offline_hide_seconds, 600);
         assert!(prefs.start_minimized);
+        assert_eq!(prefs.close_behavior, CLOSE_HIDE);
         assert!(prefs.notifications);
         assert!(prefs.mute_in_fullscreen);
         assert!(prefs.auto_add);
@@ -588,11 +609,12 @@ mod tests {
     fn invalid_theme_and_accent_fall_back() {
         let reg = registry();
         let prefs = Preferences::from_json(
-            &serde_json::json!({"theme": "neon", "accent": "teal"}),
+            &serde_json::json!({"theme": "neon", "accent": "teal", "close_behavior": "minimize"}),
             &reg,
         );
         assert_eq!(prefs.theme, THEME_SYSTEM);
         assert_eq!(prefs.accent, ACCENT_SYSTEM);
+        assert_eq!(prefs.close_behavior, CLOSE_HIDE);
     }
 
     #[test]
@@ -685,6 +707,7 @@ mod tests {
         let mut prefs = Preferences {
             refresh_seconds: 30,
             tray_show_percent: true,
+            close_behavior: CLOSE_EXIT.to_string(),
             background_mode: BACKGROUND_WHITE.to_string(),
             device_order: vec!["b".into(), "a".into()],
             ..Preferences::default()
@@ -695,6 +718,7 @@ mod tests {
         let loaded = Preferences::load(&path, &reg);
         assert_eq!(loaded.refresh_seconds, 30);
         assert!(loaded.tray_show_percent);
+        assert_eq!(loaded.close_behavior, CLOSE_EXIT);
         assert_eq!(loaded.background_mode, BACKGROUND_WHITE);
         assert_eq!(loaded.device_order, ["b", "a"]);
         assert_eq!(loaded.last_seen.get("a"), Some(&123.5));

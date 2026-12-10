@@ -57,17 +57,18 @@ pub fn acquire(mutex_name: &str) -> Option<SingleInstanceGuard> {
 
 /// 第二实例：找到既有主窗口并投递激活消息。返回是否成功投递。
 ///
+/// `page` 放在 `WPARAM` 里：0 表示主界面，1 表示设置页；既有实例按它跳页。
 /// 找不到窗口（例如首实例正在启动、窗口尚未创建）返回 `false`；调用方仍然
 /// 立即退出，进程数恒为 1 的判据不受影响。
 #[must_use]
-pub fn activate_existing(window_class: &str, message: u32) -> bool {
+pub fn activate_existing(window_class: &str, message: u32, page: u32) -> bool {
     let class = HSTRING::from(window_class);
     // SAFETY: class 在调用期间存活；第二个参数为 NULL PCWSTR。
     let found = unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR::null()) };
     match found {
         Ok(hwnd) if !hwnd.is_invalid() => {
             // SAFETY: hwnd 由调用方自己的窗口类创建；消息号在 WM_APP 私有区间。
-            unsafe { PostMessageW(hwnd, message, WPARAM(0), LPARAM(0)) }.is_ok()
+            unsafe { PostMessageW(hwnd, message, WPARAM(page as usize), LPARAM(0)) }.is_ok()
         }
         _ => false,
     }

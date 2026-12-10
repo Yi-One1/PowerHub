@@ -202,6 +202,15 @@ impl Shared {
             "auto_hide_offline" => prefs.auto_hide_offline = bool_value(value, key)?,
             "tray_show_percent" => prefs.tray_show_percent = bool_value(value, key)?,
             "start_minimized" => prefs.start_minimized = bool_value(value, key)?,
+            "close_behavior" => {
+                let behavior = value
+                    .as_str()
+                    .ok_or_else(|| format!("{key} 需要字符串"))?;
+                if !ph_core::prefs::CLOSE_BEHAVIORS.contains(&behavior) {
+                    return Err(format!("不认识的关闭行为：{behavior}"));
+                }
+                prefs.close_behavior = behavior.to_string();
+            }
             "background_mode" => {
                 let mode = value
                     .as_str()
@@ -405,6 +414,7 @@ impl Shared {
                 "startup" => {
                     prefs.start_minimized = true;
                     prefs.autostart = false;
+                    prefs.close_behavior = ph_core::prefs::CLOSE_HIDE.to_string();
                 }
                 "devices" => {
                     prefs.device_colors.clear();
@@ -453,6 +463,7 @@ fn prefs_view(prefs: &Preferences) -> Value {
         "theme": prefs.theme,
         "accent": prefs.accent,
         "start_minimized": prefs.start_minimized,
+        "close_behavior": prefs.close_behavior,
         "autostart": prefs.autostart,
         "device_order": prefs.device_order,
         "tray_hidden_devices": prefs.tray_hidden_devices,
@@ -528,6 +539,7 @@ mod tests {
             .is_err());
         assert!(shared.apply_pref("theme", &json!("neon")).is_err());
         assert!(shared.apply_pref("accent", &json!("teal")).is_err());
+        assert!(shared.apply_pref("close_behavior", &json!("minimize")).is_err());
         assert_eq!(shared.prefs_snapshot().theme, THEME_SYSTEM);
         assert_eq!(shared.prefs_snapshot().accent, ACCENT_SYSTEM);
         assert!(shared.apply_pref("unknown", &json!(1)).is_err());
@@ -574,6 +586,25 @@ mod tests {
         let prefs = shared.prefs_snapshot();
         assert_eq!(prefs.refresh_seconds, 60);
         assert_eq!(prefs.low_battery_threshold, 20);
+    }
+
+    #[test]
+    fn close_behavior_is_validated() {
+        let shared = shared();
+        assert_eq!(
+            shared.prefs_snapshot().close_behavior,
+            ph_core::prefs::CLOSE_HIDE
+        );
+        shared
+            .apply_pref("close_behavior", &json!(ph_core::prefs::CLOSE_EXIT))
+            .unwrap();
+        assert_eq!(
+            shared.prefs_snapshot().close_behavior,
+            ph_core::prefs::CLOSE_EXIT
+        );
+        assert!(shared
+            .apply_pref("close_behavior", &json!("minimize"))
+            .is_err());
     }
 
     #[test]

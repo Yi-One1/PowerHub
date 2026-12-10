@@ -163,6 +163,13 @@ pub fn open_update_page(url: Option<String>) -> Result<(), String> {
     crate::update::open_release_page(&page)
 }
 
+/// 用户确认后退出程序（关闭窗口设置为「退出程序」时使用）。
+#[tauri::command]
+pub fn quit_app(app: tauri::AppHandle) {
+    ph_shell::logging::note(ph_core::LOG_FILE_NAME, "退出", "用户确认退出程序");
+    app.exit(0);
+}
+
 /// 在资源管理器里打开数据目录。
 #[tauri::command]
 pub fn open_data_dir(shared: State<'_, Arc<Shared>>) -> Result<(), String> {

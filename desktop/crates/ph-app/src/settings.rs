@@ -5,7 +5,8 @@
 
 use ph_core::config::{DeviceRegistry, STYLES};
 use ph_core::prefs::{
-    Preferences, ACCENT_SYSTEM, ACCENTS, THEME_CUSTOM, THEME_DARK, THEME_LIGHT, THEME_SYSTEM, THEMES,
+    Preferences, ACCENT_SYSTEM, ACCENTS, CLOSE_EXIT, CLOSE_HIDE, THEME_CUSTOM, THEME_DARK,
+    THEME_LIGHT, THEME_SYSTEM, THEMES,
 };
 use ph_monitor::presence;
 use serde::Serialize;
@@ -456,19 +457,44 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
     )
     .at_defaults(prefs.start_minimized == defaults.start_minimized)
     .enabled_when(when("autostart", json!(true)));
+    let row_close = Row::new(
+        "close_behavior",
+        "关闭窗口时",
+        "隐藏到托盘可继续监测；退出程序会结束监测，下次启动再恢复",
+        segment(
+            "close_behavior",
+            json!(close_behavior_of(prefs)),
+            &[
+                (json!(CLOSE_HIDE), "隐藏到托盘"),
+                (json!(CLOSE_EXIT), "退出程序"),
+            ],
+        ),
+    )
+    .at_defaults(prefs.close_behavior == defaults.close_behavior);
     let groups = vec![Group::new(
         "startup",
-        "启动",
-        vec![row_autostart, row_minimized],
+        "启动与退出",
+        vec![row_autostart, row_minimized, row_close],
     )];
-    let at_defaults = !autostart && prefs.start_minimized == defaults.start_minimized;
+    let at_defaults = !autostart
+        && prefs.start_minimized == defaults.start_minimized
+        && prefs.close_behavior == defaults.close_behavior;
     Section {
         id: "startup".to_string(),
-        title: "启动".to_string(),
-        subtitle: "开机自启与启动时的窗口行为。".to_string(),
+        title: "启动与关闭".to_string(),
+        subtitle: "开机自启、启动时最小化与关闭行为。".to_string(),
         resettable: true,
         at_defaults,
         groups,
+    }
+}
+
+/// 旧配置没有 `close_behavior` 时默认隐藏；模型里再兜底一次。
+fn close_behavior_of(prefs: &Preferences) -> &str {
+    if ph_core::prefs::CLOSE_BEHAVIORS.contains(&prefs.close_behavior.as_str()) {
+        prefs.close_behavior.as_str()
+    } else {
+        CLOSE_HIDE
     }
 }
 
@@ -884,6 +910,48 @@ mod tests {
         assert!(!data.resettable);
         let about = model.sections.iter().find(|s| s.id == "about").unwrap();
         assert!(!about.resettable);
+    }
+
+    #[test]
+    fn startup_section_has_close_behavior_choices() {
+        let model = model_default();
+        let startup = model
+            .sections
+            .iter()
+            .find(|section| section.id == "startup")
+            .unwrap();
+        assert_eq!(startup.title, "启动与关闭");
+        assert_eq!(startup.groups.len(), 1);
+        assert_eq!(startup.groups[0].title, "启动与退出");
+        let labels: Vec<&str> = startup.groups[0]
+            .rows
+            .iter()
+            .map(|row| row.label.as_str())
+            .collect();
+        assert_eq!(labels, ["开机自启动", "启动时最小化", "关闭窗口时"]);
+        let close = startup.groups[0]
+            .rows
+            .iter()
+            .find(|row| row.id == "close_behavior")
+            .unwrap();
+        assert_eq!(close.control.kind, "segment");
+        assert_eq!(close.control.value, json!(CLOSE_HIDE));
+        let choices: Vec<&str> = close
+            .control
+            .choices
+            .iter()
+            .map(|choice| choice.label.as_str())
+            .collect();
+        assert_eq!(choices, ["隐藏到托盘", "退出程序"]);
+        assert_eq!(
+            close
+                .control
+                .choices
+                .iter()
+                .map(|choice| choice.value.clone())
+                .collect::<Vec<_>>(),
+            [json!(CLOSE_HIDE), json!(CLOSE_EXIT)]
+        );
     }
 
     #[test]

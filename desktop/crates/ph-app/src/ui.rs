@@ -68,19 +68,26 @@ pub fn open(
     title: &str,
     initial: Vec<TrayItem>,
     visible: bool,
+    start_page: &str,
     shared: Arc<Shared>,
 ) -> Result<Window, String> {
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<AppHandle, String>>();
     let tx_in_setup = ready_tx.clone();
     let title = title.to_string();
+    let initial_script = format!(
+        "window.__POWERHUB_START_PAGE__ = {};",
+        serde_json::to_string(start_page).unwrap_or_else(|_| "\"devices\"".into())
+    );
     let ids = Arc::new(Mutex::new(Vec::new()));
     let ids_in_setup = ids.clone();
     let update_shared = shared.clone();
+    let close_shared = update_shared.clone();
 
     let spawned = std::thread::Builder::new()
         .name(String::from("ph-ui-window"))
         .spawn(move || {
             let setup_title = title;
+            let startup_script = initial_script;
             let result = tauri::Builder::default()
                 .plugin(tauri_plugin_notification::init())
                 .manage(shared)
@@ -99,6 +106,7 @@ pub fn open(
                     crate::commands::check_update,
                     crate::commands::apply_update,
                     crate::commands::open_update_page,
+                    crate::commands::quit_app,
                 ])
                 // **必须调**：tao 默认拒绝在主线程之外创建事件循环。
                 .any_thread()
@@ -109,6 +117,7 @@ pub fn open(
                         WebviewUrl::App(String::from("index.html").into()),
                     )
                     .title(&setup_title)
+                    .initialization_script(startup_script)
                     .inner_size(880.0, 620.0)
                     .min_inner_size(720.0, 520.0)
                     .center()
@@ -142,16 +151,27 @@ pub fn open(
                         }
                     }
                 })
-                // 关闭 = 隐藏到托盘；退出只走托盘菜单或进程结束。
-                .on_window_event(|window, event| {
+                // 关闭 = 隐藏到托盘或退出程序，由设置决定；退出先让前端确认。
+                .on_window_event(move |window, event| {
                     if let WindowEvent::CloseRequested { api, .. } = event {
                         api.prevent_close();
-                        let _ = window.hide();
-                        logging::note(
-                            ph_core::LOG_FILE_NAME,
-                            "窗口",
-                            "窗口已关闭，隐藏到托盘（退出请用托盘菜单）",
-                        );
+                        if close_shared.prefs_snapshot().close_behavior
+                            == ph_core::prefs::CLOSE_EXIT
+                        {
+                            logging::note(
+                                ph_core::LOG_FILE_NAME,
+                                "窗口",
+                                "关闭请求：退出程序，等待界面确认",
+                            );
+                            let _ = window.app_handle().emit("powerhub:close-exit", ());
+                        } else {
+                            let _ = window.hide();
+                            logging::note(
+                                ph_core::LOG_FILE_NAME,
+                                "窗口",
+                                "窗口已关闭，隐藏到托盘（退出请用托盘菜单）",
+                            );
+                        }
                     }
                 })
                 .run(tauri::generate_context!());

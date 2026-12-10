@@ -45,8 +45,8 @@ pub enum HostMessage {
     Command(u32),
     /// 托盘回调：`u32` 是鼠标事件（如 `WM_LBUTTONUP`）。
     Tray(u32),
-    /// 第二实例请求激活。
-    Activate,
+    /// 第二实例请求激活；`u32` 是目标页（0 主界面，1 设置页）。
+    Activate(u32),
     /// explorer 重启（`TaskbarCreated` 广播）：托盘图标需要重新挂载。
     TaskbarCreated,
 }
@@ -218,7 +218,7 @@ fn classify(msg: u32, wp: WPARAM, lp: LPARAM, taskbar_created: u32) -> Option<Ho
         return Some(HostMessage::Tray(low_word(lp.0 as usize)));
     }
     if msg == ACTIVATE_MSG {
-        return Some(HostMessage::Activate);
+        return Some(HostMessage::Activate(wp.0 as u32));
     }
     if taskbar_created != 0 && msg == taskbar_created {
         return Some(HostMessage::TaskbarCreated);
@@ -255,8 +255,8 @@ mod tests {
     #[test]
     fn activate_and_taskbar_created_are_decoded() {
         assert_eq!(
-            classify(ACTIVATE_MSG, WPARAM(0), LPARAM(0), 0),
-            Some(HostMessage::Activate)
+            classify(ACTIVATE_MSG, WPARAM(1), LPARAM(0), 0),
+            Some(HostMessage::Activate(1))
         );
         let taskbar = 0xC000 + 17;
         assert_eq!(

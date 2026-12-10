@@ -75,6 +75,7 @@ pub fn open(
     let title = title.to_string();
     let ids = Arc::new(Mutex::new(Vec::new()));
     let ids_in_setup = ids.clone();
+    let update_shared = shared.clone();
 
     let spawned = std::thread::Builder::new()
         .name(String::from("ph-ui-window"))
@@ -95,6 +96,9 @@ pub fn open(
                     crate::commands::set_autostart,
                     crate::commands::reset_section,
                     crate::commands::open_data_dir,
+                    crate::commands::check_update,
+                    crate::commands::apply_update,
+                    crate::commands::open_update_page,
                 ])
                 // **必须调**：tao 默认拒绝在主线程之外创建事件循环。
                 .any_thread()
@@ -116,6 +120,13 @@ pub fn open(
                             if visible {
                                 let _ = window.set_focus();
                             }
+                            let shared_for_focus = update_shared.clone();
+                            window.on_window_event(move |event| {
+                                if matches!(event, WindowEvent::Focused(true)) {
+                                    check_update_quietly(shared_for_focus.clone());
+                                }
+                            });
+                            check_update_quietly(update_shared.clone());
                             apply_trays(app.handle(), &ids_in_setup, &initial, hwnd);
                             let _ = tx_in_setup.send(Ok(app.handle().clone()));
                             Ok(())
@@ -155,6 +166,13 @@ pub fn open(
         Ok(Err(message)) => Err(message),
         Err(_) => Err(String::from("窗口 30 秒内没有就绪")),
     }
+}
+
+/// 后台检查更新。窗口打开/获得焦点时调用，失败不会弹任何东西。
+fn check_update_quietly(shared: Arc<Shared>) {
+    std::thread::spawn(move || {
+        let _ = shared.update.check(false);
+    });
 }
 
 impl Window {

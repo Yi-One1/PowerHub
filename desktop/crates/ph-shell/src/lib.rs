@@ -15,5 +15,7 @@ pub mod fullscreen;
 pub mod host;
 pub mod icon;
 pub mod logging;
+pub mod net;
+pub mod sha256;
 pub mod single_instance;
 pub(crate) mod win;

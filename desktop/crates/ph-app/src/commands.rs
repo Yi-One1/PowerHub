@@ -114,6 +114,55 @@ pub fn reset_section(section: String, shared: State<'_, Arc<Shared>>) -> Result<
     Ok(shared.state())
 }
 
+/// 检查更新。`force=true` 绕过 10 分钟节流（用户主动点「检查」）。
+#[tauri::command]
+pub async fn check_update(
+    force: bool,
+    shared: State<'_, Arc<Shared>>,
+) -> Result<Value, String> {
+    let shared = shared.inner().clone();
+    let info = tauri::async_runtime::spawn_blocking(move || shared.update.check(force))
+        .await
+        .map_err(|error| format!("检查更新线程失败：{error}"))?;
+    serde_json::to_value(info)
+        .map_err(|error| format!("更新状态序列化失败：{error}"))
+}
+
+/// 执行更新：安装版下载并拉起更新助手，便携版打开对应发布页。
+#[tauri::command]
+pub async fn apply_update(
+    app: tauri::AppHandle,
+    shared: State<'_, Arc<Shared>>,
+) -> Result<String, String> {
+    let shared = shared.inner().clone();
+    let outcome = tauri::async_runtime::spawn_blocking(move || shared.update.apply())
+        .await
+        .map_err(|error| format!("更新线程失败：{error}"))??;
+    match outcome {
+        crate::update::ApplyOutcome::Started => {
+            // 先让命令把结果送回前端，再退出主进程；助手会等它退出后安装。
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(600));
+                app.exit(0);
+            });
+            Ok(String::from("started"))
+        }
+        crate::update::ApplyOutcome::PageOpened => Ok(String::from("page-opened")),
+    }
+}
+
+/// 打开更新发布页。只允许本产品的 GitHub 地址，避免把任意 URL 交给 `cmd start`。
+#[tauri::command]
+pub fn open_update_page(url: Option<String>) -> Result<(), String> {
+    let page = url.unwrap_or_else(|| crate::update::RELEASE_PAGE.to_string());
+    if page != crate::update::RELEASE_PAGE
+        && !page.starts_with("https://github.com/Yi-One1/PowerHub/releases/")
+    {
+        return Err(String::from("不是本产品的发布页"));
+    }
+    crate::update::open_release_page(&page)
+}
+
 /// 在资源管理器里打开数据目录。
 #[tauri::command]
 pub fn open_data_dir(shared: State<'_, Arc<Shared>>) -> Result<(), String> {

@@ -22,6 +22,7 @@ mod settings;
 mod shared;
 mod storage;
 mod ui;
+mod update;
 mod worker;
 
 use std::collections::HashMap;
@@ -64,7 +65,12 @@ const EXIT_USAGE: u8 = 2;
 const EXIT_RUNTIME: u8 = 3;
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // 更新助手先于单实例处理：它带着 --apply-update，必须等主进程退出后干活。
+    if let Some(code) = update::run_helper_if_requested(&update::POLICY, &args) {
+        return code;
+    }
+    let mut args = args.into_iter();
     match args.next().as_deref() {
         // 无参数 = 用户手动启动；`--autostart` 才允许按偏好只留托盘。
         None => run_app(false),

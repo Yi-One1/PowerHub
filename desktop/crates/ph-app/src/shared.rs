@@ -16,6 +16,7 @@ use ph_core::prefs::{
 use ph_monitor::{presence, Snapshot};
 use serde_json::{json, Value};
 
+use crate::update::UpdateManager;
 use crate::worker::{unix_seconds, ScanWorker};
 
 /// 共享状态。
@@ -30,18 +31,22 @@ pub struct Shared {
     pub data_dir: PathBuf,
     /// 扫描线程句柄（窗口建好后才有）。
     pub worker: Mutex<Option<ScanWorker>>,
+    /// 更新检查状态（节流与下载都在这里）。
+    pub update: UpdateManager,
 }
 
 impl Shared {
     /// 构造。
     #[must_use]
     pub fn new(registry: DeviceRegistry, prefs: Preferences, data_dir: PathBuf) -> Self {
+        let installed = crate::update::is_installed(&crate::update::POLICY);
         Self {
             registry: Mutex::new(registry),
             prefs: Mutex::new(prefs),
             snapshots: Mutex::new(HashMap::new()),
             data_dir,
             worker: Mutex::new(None),
+            update: UpdateManager::new(env!("CARGO_PKG_VERSION"), installed),
         }
     }
 
@@ -161,6 +166,7 @@ impl Shared {
                 env!("CARGO_PKG_VERSION"),
             ),
             "prefs": prefs_view(&prefs),
+            "update": self.update.info(),
             "devices": views,
             "counts": {
                 "total": devices.len(),

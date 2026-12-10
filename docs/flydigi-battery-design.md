@@ -7,7 +7,7 @@
 > 日期：2026-10-20　基线：`9ebbd5f`
 >
 > 说明：本文是 1.x 时期的协议逆向记录；文中提到的 Python 工具脚本已随 1.x 源码移除，
-> 协议结论仍适用于 2.0 的 `config/devices.json` 与 `desktop/crates/ph-hid/`。
+> 协议结论仍适用于 2.x 的 `config/devices.json` 与 `desktop/crates/ph-hid/`。
 
 ---
 

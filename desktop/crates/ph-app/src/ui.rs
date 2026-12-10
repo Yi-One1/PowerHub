@@ -107,6 +107,9 @@ pub fn open(
                     crate::commands::apply_update,
                     crate::commands::open_update_page,
                     crate::commands::quit_app,
+                    crate::commands::choose_data_dir,
+                    crate::commands::reset_data_dir,
+                    crate::commands::clear_cache,
                 ])
                 // **必须调**：tao 默认拒绝在主线程之外创建事件循环。
                 .any_thread()

@@ -89,6 +89,12 @@ pub struct Control {
     /// 只读值前的单色图标名（sprite 里的 `ico-*`）；多数行没有。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// 控件自身是否可用（例如没有缓存时禁用「清空」）；多数控件由行条件决定。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub enabled: Option<bool>,
+    /// 按钮文字；只有 `button` 控件用。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
 }
 
 /// 分段 / 磁贴的一个选项。
@@ -113,6 +119,8 @@ impl Control {
             choices: Vec::new(),
             mono: None,
             icon: None,
+            enabled: None,
+            text: None,
         }
     }
 
@@ -143,6 +151,20 @@ impl Control {
     fn icon(mut self, name: &str) -> Self {
         self.icon = Some(name.to_string());
         self
+    }
+
+    fn enabled(mut self, enabled: bool) -> Self {
+        self.enabled = Some(enabled);
+        self
+    }
+
+    fn text(mut self, text: &str) -> Self {
+        self.text = Some(text.to_string());
+        self
+    }
+
+    fn button(key: &str, text: &str, action: Value) -> Self {
+        Self::new("button", key, Value::Null, action).text(text)
     }
 }
 
@@ -591,6 +613,8 @@ fn devices_section(registry: &DeviceRegistry, prefs: &Preferences) -> Section {
                         choices: Vec::new(),
                         mono: None,
                         icon: None,
+                        enabled: None,
+                        text: None,
                     },
                 )
                 .at_defaults(prefs.device_order.is_empty())
@@ -614,25 +638,107 @@ fn devices_section(registry: &DeviceRegistry, prefs: &Preferences) -> Section {
 }
 
 fn data_section(data_dir: &str) -> Section {
+    let has_override = ph_core::paths::has_override();
+    let cache = ph_shell::logging::cache_bytes(
+        std::path::Path::new(data_dir),
+        ph_core::LOG_FILE_NAME,
+    );
     let group = Group::new(
         "data",
-        "数据与缓存",
-        vec![Row::new(
-            "data_dir",
-            "数据目录",
-            "默认在程序同级 data 文件夹；配置与日志都在这里",
-            Control::new("path", "data_dir", json!(data_dir), open_data_action()),
-        )
-        .at_defaults(true)],
+        "位置与缓存",
+        vec![
+            Row::new(
+                "data_dir",
+                "数据目录",
+                if has_override {
+                    "当前使用外部覆盖目录；更改后重启生效"
+                } else {
+                    "默认在程序同级 data 文件夹；配置与日志都在这里"
+                },
+                Control::new("path", "data_dir", json!(data_dir), open_data_action()),
+            )
+            .at_defaults(!has_override),
+            Row::new(
+                "data_copy",
+                "复制数据目录",
+                "把当前路径复制到剪贴板",
+                Control::button("data.copy", "复制路径", copy_data_action()),
+            )
+            .at_defaults(true),
+            Row::new(
+                "data_change",
+                "更改数据目录",
+                "选择文件夹后写入外部覆盖文件，重启生效",
+                Control::button("data.change", "更改…", choose_data_action()),
+            )
+            .at_defaults(true),
+            Row::new(
+                "data_reset",
+                "恢复默认目录",
+                "删除覆盖文件，重启后回到程序同级 data",
+                Control::button("data.reset", "恢复默认", reset_data_action())
+                    .enabled(has_override),
+            )
+            .at_defaults(true),
+            Row::new(
+                "data_cache",
+                "缓存占用",
+                "日志与归档占用",
+                Control::new(
+                    "value",
+                    "data.cache",
+                    json!(format_bytes(cache)),
+                    Value::Null,
+                ),
+            )
+            .at_defaults(true),
+            Row::new(
+                "data_clear",
+                "清空缓存",
+                "删除归档日志并清空当前日志",
+                Control::button("data.clear", "清空", clear_cache_action()).enabled(cache > 0),
+            )
+            .at_defaults(true),
+        ],
     );
     Section {
         id: "data".to_string(),
         title: "数据与缓存".to_string(),
-        subtitle: "数据目录与本地日志。".to_string(),
+        subtitle: "数据目录、外部覆盖与日志缓存。".to_string(),
         resettable: false,
         at_defaults: true,
         groups: vec![group],
     }
+}
+
+fn choose_data_action() -> Value {
+    json!({ "command": "choose_data_dir" })
+}
+
+fn reset_data_action() -> Value {
+    json!({ "command": "reset_data_dir" })
+}
+
+fn copy_data_action() -> Value {
+    json!({ "command": "copy_data_dir" })
+}
+
+fn clear_cache_action() -> Value {
+    json!({ "command": "clear_cache" })
+}
+
+/// 缓存显示用；保持一位小数，0 直接显示 `0 B`。
+fn format_bytes(bytes: u64) -> String {
+    if bytes == 0 {
+        return String::from("0 B");
+    }
+    if bytes < 1024 {
+        return format!("{bytes} B");
+    }
+    if bytes < 1024 * 1024 {
+        return format!("{:.1} KB", bytes as f64 / 1024.0);
+    }
+    format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
 }
 
 fn about_section(version: &str, installed: bool) -> Section {
@@ -771,7 +877,7 @@ mod tests {
             .collect();
         for kind in [
             "toggle", "range", "segment", "tiles", "swatches", "color", "order", "path", "value",
-            "update",
+            "update", "button",
         ] {
             assert!(kinds.iter().any(|item| item == kind), "缺少控件：{kind}");
         }
@@ -952,6 +1058,58 @@ mod tests {
                 .collect::<Vec<_>>(),
             [json!(CLOSE_HIDE), json!(CLOSE_EXIT)]
         );
+    }
+
+    #[test]
+    fn data_section_lists_path_actions_and_cache() {
+        let model = model_default();
+        let data = model
+            .sections
+            .iter()
+            .find(|section| section.id == "data")
+            .unwrap();
+        assert_eq!(data.title, "数据与缓存");
+        assert!(!data.resettable);
+        assert_eq!(data.groups[0].title, "位置与缓存");
+        let labels: Vec<&str> = data.groups[0]
+            .rows
+            .iter()
+            .map(|row| row.label.as_str())
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "数据目录",
+                "复制数据目录",
+                "更改数据目录",
+                "恢复默认目录",
+                "缓存占用",
+                "清空缓存"
+            ]
+        );
+        let copy = &data.groups[0].rows[1].control;
+        assert_eq!(copy.action["command"], "copy_data_dir");
+        let change = &data.groups[0].rows[2].control;
+        assert_eq!(change.kind, "button");
+        assert_eq!(change.text.as_deref(), Some("更改…"));
+        assert_eq!(change.action["command"], "choose_data_dir");
+        let reset = &data.groups[0].rows[3].control;
+        assert_eq!(reset.action["command"], "reset_data_dir");
+        assert_eq!(reset.enabled, Some(false), "默认目录时不能点恢复");
+        let cache = &data.groups[0].rows[4].control;
+        assert_eq!(cache.kind, "value");
+        assert!(cache.value.as_str().unwrap().ends_with("B"));
+        let clear = &data.groups[0].rows[5].control;
+        assert_eq!(clear.action["command"], "clear_cache");
+    }
+
+    #[test]
+    fn cache_size_format_is_readable() {
+        assert_eq!(format_bytes(0), "0 B");
+        assert_eq!(format_bytes(1023), "1023 B");
+        assert_eq!(format_bytes(1024), "1.0 KB");
+        assert_eq!(format_bytes(1536), "1.5 KB");
+        assert_eq!(format_bytes(1024 * 1024), "1.0 MB");
     }
 
     #[test]

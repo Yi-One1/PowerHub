@@ -313,6 +313,15 @@ function bindSettings() {
       return;
     }
 
+    const dataAction = event.target.closest("button.btn[data-action]");
+    if (dataAction && !dataAction.disabled) {
+      const action = readAction(dataAction);
+      if (["choose_data_dir", "reset_data_dir", "clear_cache", "copy_data_dir"].includes(action.command)) {
+        runDataAction(action.command);
+        return;
+      }
+    }
+
     const path = event.target.closest(".path");
     if (path && !path.disabled) {
       act(() => invokeAction(readAction(path), null));
@@ -440,6 +449,62 @@ async function invokeAction(action, value) {
   }
 }
 
+/* 数据页的动作需要单独提示“重启生效/已复制”，不走普通设置动作。 */
+async function runDataAction(command) {
+  try {
+    if (command === "copy_data_dir") {
+      const path = state && state.data_dir;
+      if (!path) return;
+      await copyText(path);
+      flashInfo("数据目录路径已复制。");
+      return;
+    }
+    if (command === "choose_data_dir") {
+      const path = await invoke("choose_data_dir");
+      if (!path) return;
+      render(await invoke("get_state"));
+      flashInfo("已选择新的数据目录，重启后生效。");
+      return;
+    }
+    if (command === "reset_data_dir") {
+      const next = await invoke("reset_data_dir");
+      if (next) render(next);
+      flashInfo("已恢复默认数据目录，重启后生效。");
+      return;
+    }
+    if (command === "clear_cache") {
+      const next = await invoke("clear_cache");
+      if (next) render(next);
+      flashInfo("缓存已清空。");
+    }
+  } catch (error) {
+    flashError(String(error));
+    try {
+      render(await invoke("get_state"));
+    } catch (ignored) {
+      /* 保持错误提示 */
+    }
+  }
+}
+
+async function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  if (!document.execCommand("copy")) {
+    area.remove();
+    throw new Error("剪贴板不可用");
+  }
+  area.remove();
+}
+
 function renderSettings() {
   if (!state || !state.settings || !Array.isArray(state.settings.sections)) return;
   const sections = state.settings.sections;
@@ -520,7 +585,7 @@ function renderRow(row) {
   const classes = ["row"];
   if (row.control.kind === "path") classes.push("path-row");
   if (row.control.kind === "tiles") classes.push("tiles-row");
-  if (row.control.kind === "value") classes.push("info-row");
+  if (row.control.kind === "value" && !row.control.key.startsWith("data.")) classes.push("info-row");
   if (row.control.kind === "update") classes.push("update-row");
   if (!enabled) classes.push("disabled");
   if (!visible) classes.push("hidden");
@@ -537,7 +602,7 @@ function renderRow(row) {
 function renderControl(control, enabled, label) {
   const action = control.action ? escapeHtml(JSON.stringify(control.action)) : "";
   const key = escapeHtml(control.key);
-  const disabled = enabled ? "" : " disabled";
+  const disabled = enabled && control.enabled !== false ? "" : " disabled";
   switch (control.kind) {
     case "toggle":
       return `<button class="toggle" role="switch" aria-checked="${!!control.value}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}></button>`;
@@ -587,6 +652,8 @@ function renderControl(control, enabled, label) {
       </div>`;
     case "path":
       return `<button class="path" data-control-key="${key}" data-action="${action}" title="${escapeHtml(control.value)}"${disabled}>${escapeHtml(control.value)}</button>`;
+    case "button":
+      return `<button type="button" class="btn compact" data-control-key="${key}" data-action="${action}"${disabled}>${escapeHtml(control.text || "执行")}</button>`;
     case "value":
       return renderInfoValue(control);
     case "update":
@@ -701,6 +768,11 @@ function syncSettings(sections) {
       path.textContent = control.value;
       path.title = control.value;
     }
+    $$("button.btn[data-action]", element).forEach((button) => {
+      button.disabled = !enabled || control.enabled === false;
+    });
+    const info = element.querySelector(".info-value");
+    if (info && control.kind === "value") info.outerHTML = renderInfoValue(control);
     const value = element.querySelector("b.mono");
     if (value && control.kind === "value") value.textContent = control.value;
   });

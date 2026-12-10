@@ -132,6 +132,22 @@ pub fn write_pointer(path: &Path, target: &Path) -> bool {
     std::fs::write(path, target.display().to_string()).is_ok()
 }
 
+/// 删除指针文件，回到默认数据目录；不存在也算成功。
+#[must_use]
+pub fn clear_pointer(path: &Path) -> bool {
+    match std::fs::remove_file(path) {
+        Ok(()) => true,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => true,
+        Err(_) => false,
+    }
+}
+
+/// 当前是否使用外部覆盖目录。
+#[must_use]
+pub fn has_override() -> bool {
+    read_pointer(&pointer_file()).is_some()
+}
+
 /// 按顺序挑第一个可写的候选目录。
 ///
 /// # Errors
@@ -306,7 +322,10 @@ mod tests {
 
         let target = dir.path().join("chosen");
         assert!(write_pointer(&file, &target));
-        assert_eq!(read_pointer(&file), Some(target));
+        assert_eq!(read_pointer(&file), Some(target.clone()));
+        assert!(clear_pointer(&file));
+        assert_eq!(read_pointer(&file), None);
+        assert!(clear_pointer(&file), "重复删除也必须成功");
     }
 
     /// 候选按顺序取第一个可写的。

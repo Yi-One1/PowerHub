@@ -1,9 +1,10 @@
 //! 前端可调用的 Tauri 命令：读写设置、设备开关与刷新。
 
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Once};
 
 use serde_json::Value;
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::shared::Shared;
 
@@ -168,6 +169,75 @@ pub fn open_update_page(url: Option<String>) -> Result<(), String> {
 pub fn quit_app(app: tauri::AppHandle) {
     ph_shell::logging::note(ph_core::LOG_FILE_NAME, "退出", "用户确认退出程序");
     app.exit(0);
+}
+
+/// 选择新的数据目录：写入外部覆盖文件，并把现有配置复制过去。
+///
+/// 返回选中的路径；用户取消返回 `None`。目录必须可写，配置只补缺不覆盖。
+#[tauri::command]
+pub fn choose_data_dir(
+    app: tauri::AppHandle,
+    shared: State<'_, Arc<Shared>>,
+) -> Result<Option<String>, String> {
+    let owner = app
+        .get_webview_window("main")
+        .and_then(|window| window.hwnd().ok())
+        .map_or(0, |hwnd| hwnd.0 as isize);
+    let Some(path) = ph_shell::folder_picker::pick_folder(owner) else {
+        return Ok(None);
+    };
+    let target = PathBuf::from(path);
+    if !ph_core::paths::is_writable(&target) {
+        return Err(format!("这个目录不可写：{}", target.display()));
+    }
+    let copied = ph_core::paths::migrate_legacy_files(
+        Path::new(&shared.data_dir),
+        &target,
+        &ph_core::LEGACY_FILES,
+    );
+    if !ph_core::paths::write_pointer(&ph_core::paths::pointer_file(), &target) {
+        return Err(String::from("写入数据目录覆盖文件失败"));
+    }
+    ph_shell::logging::note(
+        ph_core::LOG_FILE_NAME,
+        "数据",
+        &format!(
+            "数据目录更改为 {}（复制 {} 个配置文件），重启后生效",
+            target.display(),
+            copied.len()
+        ),
+    );
+    Ok(Some(target.display().to_string()))
+}
+
+/// 删除外部覆盖文件，下次启动回到默认位置。
+#[tauri::command]
+pub fn reset_data_dir(shared: State<'_, Arc<Shared>>) -> Result<Value, String> {
+    if !ph_core::paths::clear_pointer(&ph_core::paths::pointer_file()) {
+        return Err(String::from("删除数据目录覆盖文件失败"));
+    }
+    ph_shell::logging::note(
+        ph_core::LOG_FILE_NAME,
+        "数据",
+        "数据目录覆盖已删除，重启后回到默认位置",
+    );
+    Ok(shared.state())
+}
+
+/// 清空当前日志与归档，只动缓存文件。
+#[tauri::command]
+pub fn clear_cache(shared: State<'_, Arc<Shared>>) -> Result<Value, String> {
+    let freed = ph_shell::logging::clear_cache(
+        Path::new(&shared.data_dir),
+        ph_core::LOG_FILE_NAME,
+    )
+    .map_err(|error| format!("清空缓存失败：{error}"))?;
+    ph_shell::logging::note(
+        ph_core::LOG_FILE_NAME,
+        "缓存",
+        &format!("已清空 {freed} 字节日志缓存"),
+    );
+    Ok(shared.state())
 }
 
 /// 在资源管理器里打开数据目录。

@@ -67,6 +67,48 @@ fn rotate_log(dir: &Path, file_name: &str, max_bytes: u64, keep: u32) -> std::io
     Ok(true)
 }
 
+/// 当前日志与归档占用的总字节数；只算约定的文件名，不扫整个目录。
+#[must_use]
+pub fn cache_bytes(dir: &Path, file_name: &str) -> u64 {
+    let mut total = 0;
+    if let Ok(meta) = std::fs::metadata(dir.join(file_name)) {
+        total += meta.len();
+    }
+    for index in 1..=KEEP_ARCHIVES {
+        if let Ok(meta) = std::fs::metadata(dir.join(format!("{file_name}.{index}"))) {
+            total += meta.len();
+        }
+    }
+    total
+}
+
+/// 清空当前日志并删除归档，返回释放的字节数。
+///
+/// 只动日志文件；`preferences.json` 等配置不受影响。日志文件被别的程序
+/// 以独占方式打开时可能失败，调用方负责把错误翻译给用户。
+pub fn clear_cache(dir: &Path, file_name: &str) -> std::io::Result<u64> {
+    let freed = cache_bytes(dir, file_name);
+    for index in 1..=KEEP_ARCHIVES {
+        let path = dir.join(format!("{file_name}.{index}"));
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let current = dir.join(file_name);
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(&current)
+    {
+        Ok(_) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    Ok(freed)
+}
+
 /// 装上 panic 钩子：崩溃原因先落一行日志，再交给运行时去 abort（release）或 unwind。
 ///
 /// release 构建是 `panic = "abort"`，钩子是崩溃前**唯一**能留下证据的地方。
@@ -270,6 +312,23 @@ mod tests {
     fn limits_are_the_documented_values() {
         assert_eq!(MAX_LOG_BYTES, 2 * 1024 * 1024);
         assert_eq!(KEEP_ARCHIVES, 3);
+    }
+
+    /// 清缓存只动日志和归档，不能碰配置。
+    #[test]
+    fn cache_size_and_clear_only_touch_logs() {
+        let dir = TempDir::new("cache");
+        dir.write("app.log", 100);
+        dir.write("app.log.1", 20);
+        dir.write("preferences.json", 7);
+        assert_eq!(cache_bytes(dir.path(), "app.log"), 120);
+        assert_eq!(
+            clear_cache(dir.path(), "app.log").expect("清缓存"),
+            120
+        );
+        assert_eq!(cache_bytes(dir.path(), "app.log"), 0);
+        assert!(dir.path().join("preferences.json").exists());
+        assert!(!dir.path().join("app.log.1").exists());
     }
 
     /// panic 的两种常见 payload 都要能读成人话。

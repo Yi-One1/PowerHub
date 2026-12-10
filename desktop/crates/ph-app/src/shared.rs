@@ -106,8 +106,12 @@ impl Shared {
         let now = unix_seconds();
         let devices = registry.devices();
         let hide_seconds = presence::effective_hide_seconds(&prefs);
+        let data_dir = self.data_dir.display().to_string();
+        let autostart = ph_shell::autostart::is_enabled();
+        let device_refs: Vec<&ph_core::config::DeviceConfig> = devices.iter().collect();
+        let ordered_devices = presence::ordered_devices(&device_refs, &prefs);
 
-        let views: Vec<Value> = devices
+        let views: Vec<Value> = ordered_devices
             .iter()
             .map(|device| {
                 let type_config = registry.type_of(device);
@@ -147,8 +151,15 @@ impl Shared {
         json!({
             "version": env!("CARGO_PKG_VERSION"),
             "product": ph_core::full_name(),
-            "data_dir": self.data_dir.display().to_string(),
-            "autostart": ph_shell::autostart::is_enabled(),
+            "data_dir": data_dir.clone(),
+            "autostart": autostart,
+            "settings": crate::settings::model(
+                &registry,
+                &prefs,
+                &data_dir,
+                autostart,
+                env!("CARGO_PKG_VERSION"),
+            ),
             "prefs": prefs_view(&prefs),
             "devices": views,
             "counts": {
@@ -358,6 +369,12 @@ impl Shared {
 
     /// 恢复某一节的默认值。
     pub fn reset_section(&self, section: &str) -> Result<(), String> {
+        if section == "startup"
+            && ph_shell::autostart::is_enabled()
+            && !ph_shell::autostart::apply(false)
+        {
+            return Err(String::from("写开机自启注册表失败"));
+        }
         {
             let mut prefs = self
                 .prefs
@@ -380,6 +397,7 @@ impl Shared {
                 }
                 "startup" => {
                     prefs.start_minimized = true;
+                    prefs.autostart = false;
                 }
                 "devices" => {
                     prefs.device_colors.clear();
@@ -549,6 +567,24 @@ mod tests {
         let prefs = shared.prefs_snapshot();
         assert_eq!(prefs.refresh_seconds, 60);
         assert_eq!(prefs.low_battery_threshold, 20);
+    }
+
+    #[test]
+    fn settings_model_is_in_state_and_tracks_at_defaults() {
+        let shared = shared();
+        let state = shared.state();
+        let sections = state["settings"]["sections"].as_array().unwrap();
+        assert_eq!(sections.len(), 6);
+        assert_eq!(sections[0]["id"], "monitor");
+        assert_eq!(sections[0]["atDefaults"], true);
+
+        shared.apply_pref("refresh_seconds", &json!(30)).unwrap();
+        let changed = shared.state();
+        assert_eq!(changed["settings"]["sections"][0]["atDefaults"], false);
+
+        shared.reset_section("monitor").unwrap();
+        let restored = shared.state();
+        assert_eq!(restored["settings"]["sections"][0]["atDefaults"], true);
     }
 
     #[test]

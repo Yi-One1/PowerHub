@@ -8,7 +8,6 @@ const invoke = tauri.core ? tauri.core.invoke : async () => { throw new Error("T
 const listen = tauri.event ? tauri.event.listen : async () => () => {};
 const appWindow = tauri.window ? tauri.window.getCurrentWindow() : null;
 
-const STYLE_LABELS = [["ring", "环"], ["bar", "条"], ["number", "数字"]];
 const SECTION_NAMES = {
   monitor: "监测与提醒",
   display: "显示",
@@ -23,7 +22,8 @@ let currentPage = "devices";
 let currentSection = "monitor";
 let searchQuery = "";
 let pendingSection = null;
-let devicesSignature = "";
+let settingsSignature = "";
+let settingsRowElements = new Map();
 let errorTimer = 0;
 
 init();
@@ -33,8 +33,7 @@ async function init() {
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   bindWindowControls();
   bindNavigation();
-  bindStaticSettings();
-  bindDeviceList();
+  bindSettings();
   bindModal();
   bindGlobalKeys();
   bindSearch();
@@ -65,8 +64,9 @@ function bindNavigation() {
   $$(".nav-item[data-page]").forEach((button) => {
     button.addEventListener("click", () => switchPage(button.dataset.page));
   });
-  $$("#section-nav .nav-item").forEach((button) => {
-    button.addEventListener("click", () => selectSection(button.dataset.section));
+  $("#section-nav").addEventListener("click", (event) => {
+    const button = event.target.closest("[data-section]");
+    if (button) selectSection(button.dataset.section);
   });
   $("#btn-open-settings").addEventListener("click", () => switchPage("settings"));
   $("#btn-back").addEventListener("click", () => switchPage("devices"));
@@ -85,7 +85,10 @@ function switchPage(page) {
   $("#side-settings").classList.toggle("hidden", page !== "settings");
   clearSearch();
   if (page === "settings") {
+    if (!currentSection) currentSection = state?.settings?.sections?.[0]?.id || "monitor";
     selectSection(currentSection);
+  } else {
+    currentSection = "";
   }
 }
 
@@ -102,102 +105,311 @@ function selectSection(section) {
   if (content) content.scrollTop = 0;
 }
 
-/* ---------- 静态设置 ---------- */
+/* ---------- 动态设置 ---------- */
 
-function bindStaticSettings() {
-  $$("[data-pref]").forEach((element) => {
-    const key = element.dataset.pref;
-    if (element.classList.contains("toggle")) {
-      element.addEventListener("click", () => {
-        const next = element.getAttribute("aria-checked") !== "true";
-        element.setAttribute("aria-checked", String(next));
-        act(() => invoke("update_pref", { key, value: next }));
-      });
+function bindSettings() {
+  const body = $("#settings-body");
+
+  body.addEventListener("click", (event) => {
+    const reset = event.target.closest("[data-reset-section]");
+    if (reset) {
+      openConfirm(reset.dataset.resetSection);
       return;
     }
-    if (element.matches('input[type="range"]')) {
-      element.addEventListener("input", () => updateRangeLabel(key, Number(element.value)));
-      element.addEventListener("change", () => {
-        act(() => invoke("update_pref", { key, value: Number(element.value) }));
-      });
+
+    const toggle = event.target.closest(".toggle");
+    if (toggle && !toggle.disabled) {
+      const action = readAction(toggle);
+      const next = toggle.getAttribute("aria-checked") !== "true";
+      toggle.setAttribute("aria-checked", String(next));
+      act(() => invokeAction(action, next));
       return;
     }
-    if (element.classList.contains("seg")) {
-      element.addEventListener("click", (event) => {
-        const button = event.target.closest("button[data-value]");
-        if (!button) return;
-        $$("button", element).forEach((item) => item.setAttribute("aria-checked", String(item === button)));
-        const raw = button.dataset.value;
-        const value = element.dataset.kind === "int" ? Number(raw) : raw;
-        act(() => invoke("update_pref", { key, value }));
-      });
+
+    const choice = event.target.closest(".seg button[data-value]");
+    if (choice && !choice.disabled) {
+      const seg = choice.closest(".seg");
+      $$("button", seg).forEach((item) => item.setAttribute("aria-checked", String(item === choice)));
+      const numeric = seg.dataset.numeric === "true";
+      const value = numeric ? Number(choice.dataset.value) : choice.dataset.value;
+      act(() => invokeAction(readAction(seg), value));
+      return;
+    }
+
+    const order = event.target.closest("[data-order]");
+    if (order && !order.disabled) {
+      const row = order.closest("[data-row-key]");
+      act(() => invokeAction(readAction(order), Number(order.dataset.order)));
+      return;
+    }
+
+    const path = event.target.closest(".path");
+    if (path && !path.disabled) {
+      act(() => invokeAction(readAction(path), null));
     }
   });
 
-  $("#autostart-toggle").addEventListener("click", () => {
-    const toggle = $("#autostart-toggle");
-    const next = toggle.getAttribute("aria-checked") !== "true";
-    toggle.setAttribute("aria-checked", String(next));
-    act(() => invoke("set_autostart", { enabled: next }));
+  body.addEventListener("input", (event) => {
+    if (event.target.matches('input[type="range"]')) {
+      const row = event.target.closest("[data-row-key]");
+      updateRangeLabel(row, Number(event.target.value));
+    }
   });
 
-  $("#btn-open-data").addEventListener("click", () => act(() => invoke("open_data_dir").then(() => null)));
-  $("#data-path").addEventListener("click", () => act(() => invoke("open_data_dir").then(() => null)));
-
-  $$("[data-reset]").forEach((button) => {
-    button.addEventListener("click", () => openConfirm(button.dataset.reset));
+  body.addEventListener("change", (event) => {
+    const control = event.target.closest("[data-control-key]");
+    if (!control) return;
+    if (event.target.matches('input[type="range"]')) {
+      act(() => invokeAction(readAction(control), Number(event.target.value)));
+      return;
+    }
+    if (event.target.matches('input[type="color"]')) {
+      act(() => invokeAction(readAction(control), event.target.value));
+    }
   });
 }
 
-function updateRangeLabel(key, value) {
-  if (key === "refresh_seconds") $("#refresh-value").textContent = `${value} 秒`;
-  if (key === "low_battery_threshold") $("#threshold-value").textContent = `${value}%`;
+function readAction(element) {
+  try {
+    return JSON.parse(element.dataset.action || "null");
+  } catch {
+    return null;
+  }
 }
 
-/* ---------- 设备设置列表 ---------- */
+async function invokeAction(action, value) {
+  if (!action || !action.command) throw new Error("设置动作缺失");
+  switch (action.command) {
+    case "update_pref":
+      return invoke("update_pref", { key: action.key, value });
+    case "set_device_enabled":
+      return invoke("set_device_enabled", { id: action.id, enabled: value });
+    case "set_device_tray_visible":
+      return invoke("set_device_tray_visible", { id: action.id, visible: value });
+    case "set_device_style":
+      return invoke("set_device_style", { id: action.id, style: value });
+    case "set_device_color":
+      return invoke("set_device_color", { id: action.id, color: value });
+    case "move_device":
+      return invoke("move_device", { id: action.id, delta: value });
+    case "set_autostart":
+      return invoke("set_autostart", { enabled: value });
+    case "open_data_dir":
+      return invoke("open_data_dir").then(() => null);
+    default:
+      throw new Error(`未知设置动作：${action.command}`);
+  }
+}
 
-function bindDeviceList() {
-  const box = $("#device-settings");
-  box.addEventListener("click", (event) => {
-    const item = event.target.closest(".device-setting");
-    if (!item) return;
-    const id = item.dataset.id;
+function renderSettings() {
+  if (!state || !state.settings || !Array.isArray(state.settings.sections)) return;
+  const sections = state.settings.sections;
+  if (!sections.length) return;
 
-    const enable = event.target.closest('[data-role="enable"]');
-    if (enable) {
-      const next = enable.getAttribute("aria-checked") !== "true";
-      enable.setAttribute("aria-checked", String(next));
-      act(() => invoke("set_device_enabled", { id, enabled: next }));
-      return;
+  const signature = settingsSignatureOf(sections);
+  if (signature !== settingsSignature || !$("#settings-body").children.length) {
+    settingsSignature = signature;
+    $("#section-nav").innerHTML = sections.map((section) => `
+      <button class="nav-item" data-section="${escapeHtml(section.id)}">${escapeHtml(section.title)}</button>
+    `).join("");
+    $("#settings-body").innerHTML = sections.map(renderSection).join("");
+    settingsRowElements = new Map(
+      $$("#settings-body [data-row-key]").map((row) => [row.dataset.rowKey, row]),
+    );
+    if (!sections.some((section) => section.id === currentSection)) {
+      currentSection = sections[0].id;
     }
-    const tray = event.target.closest('[data-role="tray"]');
-    if (tray) {
-      const next = tray.getAttribute("aria-checked") !== "true";
-      tray.setAttribute("aria-checked", String(next));
-      act(() => invoke("set_device_tray_visible", { id, visible: next }));
-      return;
+    selectSection(currentSection);
+  }
+
+  syncSettings(sections);
+  applySearch();
+}
+
+function settingsSignatureOf(sections) {
+  return JSON.stringify(sections.map((section) => [
+    section.id,
+    section.title,
+    section.subtitle,
+    section.resettable,
+    section.groups.map((group) => [
+      group.id,
+      group.title,
+      group.rows.map((row) => [
+        row.id,
+        row.label,
+        row.description,
+        row.hideLabel,
+        row.control.kind,
+        (row.control.choices || []).map((choice) => choice.value),
+        row.control.action && row.control.action.command,
+      ]),
+    ]),
+  ]));
+}
+
+function renderSection(section) {
+  const reset = section.resettable
+    ? `<button class="btn ghost compact" data-reset-section="${escapeHtml(section.id)}">恢复默认设置</button>`
+    : "";
+  return `
+    <section class="settings-section hidden" data-section="${escapeHtml(section.id)}">
+      <div class="page-head">
+        <div><h1>${escapeHtml(section.title)}</h1><p>${escapeHtml(section.subtitle)}</p></div>
+        ${reset}
+      </div>
+      ${section.groups.map(renderGroup).join("")}
+    </section>`;
+}
+
+function renderGroup(group) {
+  return `
+    <section class="group" data-group="${escapeHtml(group.id)}">
+      <div class="group-head"><h2>${escapeHtml(group.title)}</h2></div>
+      <div class="card">${group.rows.map(renderRow).join("")}</div>
+    </section>`;
+}
+
+function renderRow(row) {
+  const visible = !row.visibleWhen || conditionMatches(row.visibleWhen);
+  const enabled = !row.enabledWhen || conditionMatches(row.enabledWhen);
+  const classes = ["row"];
+  if (!enabled) classes.push("disabled");
+  if (!visible) classes.push("hidden");
+  return `
+    <div class="${classes.join(" ")}" data-row-key="${escapeHtml(row.control.key)}">
+      <div class="row-label${row.hideLabel ? " sr-only" : ""}">
+        <span>${escapeHtml(row.label)}</span>
+        ${row.description ? `<small>${escapeHtml(row.description)}</small>` : ""}
+      </div>
+      <div class="row-control">${renderControl(row.control, enabled, row.label)}</div>
+    </div>`;
+}
+
+function renderControl(control, enabled, label) {
+  const action = control.action ? escapeHtml(JSON.stringify(control.action)) : "";
+  const key = escapeHtml(control.key);
+  const disabled = enabled ? "" : " disabled";
+  switch (control.kind) {
+    case "toggle":
+      return `<button class="toggle" role="switch" aria-checked="${!!control.value}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}></button>`;
+    case "range":
+      return `<input type="range" min="${control.min}" max="${control.max}" step="${control.step}" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>
+        <span class="value mono">${escapeHtml(formatControlValue(control))}</span>`;
+    case "segment":
+      return `<div class="seg" data-control-key="${key}" data-action="${action}" data-numeric="${typeof control.value === "number"}">
+        ${(control.choices || []).map((choice) => `<button data-value="${escapeHtml(choice.value)}" aria-checked="${String(control.value) === String(choice.value)}"${disabled}>${escapeHtml(choice.label)}</button>`).join("")}
+      </div>`;
+    case "color":
+      return `<input type="color" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>
+        <span class="value mono">${escapeHtml(control.value)}</span>`;
+    case "order":
+      return `<div class="move-group">
+        <button class="icon-btn" data-order="-1" data-control-key="${key}" data-action="${action}" aria-label="上移"${disabled || Number(control.value) <= Number(control.min) ? " disabled" : ""}><svg><use href="#ico-up"/></svg></button>
+        <button class="icon-btn" data-order="1" data-control-key="${key}" data-action="${action}" aria-label="下移"${disabled || Number(control.value) >= Number(control.max) ? " disabled" : ""}><svg><use href="#ico-down"/></svg></button>
+      </div>`;
+    case "path":
+      return `<button class="path" data-control-key="${key}" data-action="${action}" title="${escapeHtml(control.value)}"${disabled}>${escapeHtml(control.value)}</button>`;
+    case "value":
+      return `<b class="mono">${escapeHtml(control.value)}</b>`;
+    default:
+      return "";
+  }
+}
+
+function formatControlValue(control) {
+  if (control.unit === "%") return `${control.value}%`;
+  if (control.unit) return `${control.value} ${control.unit}`;
+  return control.value;
+}
+
+function updateRangeLabel(row, value) {
+  const control = row && row.querySelector(".value");
+  if (control) {
+    const unit = control.textContent.includes("%") ? "%" : " 秒";
+    control.textContent = unit === "%" ? `${value}%` : `${value} 秒`;
+  }
+}
+
+function conditionMatches(condition) {
+  if (!condition) return true;
+  return readPath(condition.path) === condition.equals;
+}
+
+function readPath(path) {
+  return String(path || "").split(".").reduce((value, key) => {
+    if (value === null || value === undefined) return undefined;
+    if (Array.isArray(value)) return value.find((item) => item && item.id === key);
+    return value[key];
+  }, state);
+}
+
+function collectSettingsRows(sections) {
+  const rows = [];
+  sections.forEach((section) => {
+    section.groups.forEach((group) => {
+      group.rows.forEach((row) => rows.push({ section, group, row, control: row.control }));
+    });
+  });
+  return rows;
+}
+
+function syncSettings(sections) {
+  collectSettingsRows(sections).forEach(({ row, control }) => {
+    const element = settingsRowElements.get(control.key);
+    if (!element) return;
+    const enabled = !row.enabledWhen || conditionMatches(row.enabledWhen);
+    const visible = !row.visibleWhen || conditionMatches(row.visibleWhen);
+    element.classList.toggle("disabled", !enabled);
+    element.classList.toggle("hidden", !visible);
+
+    const toggle = element.querySelector(".toggle");
+    if (toggle) {
+      toggle.setAttribute("aria-checked", String(!!control.value));
+      toggle.disabled = !enabled;
     }
-    const style = event.target.closest('[data-role="style"] button[data-value]');
-    if (style) {
-      const group = style.closest(".seg");
-      $$("button", group).forEach((item) => item.setAttribute("aria-checked", String(item === style)));
-      act(() => invoke("set_device_style", { id, style: style.dataset.value }));
-      return;
+    const range = element.querySelector('input[type="range"]');
+    if (range) {
+      if (document.activeElement !== range) range.value = control.value;
+      range.disabled = !enabled;
+      const value = element.querySelector(".value");
+      if (value) value.textContent = formatControlValue(control);
     }
-    if (event.target.closest('[data-role="up"]')) {
-      act(() => invoke("move_device", { id, delta: -1 }));
-      return;
+    const seg = element.querySelector(".seg");
+    if (seg) {
+      $$("button", seg).forEach((button) => {
+        button.setAttribute("aria-checked", String(String(control.value) === String(button.dataset.value)));
+        button.disabled = !enabled;
+      });
     }
-    if (event.target.closest('[data-role="down"]')) {
-      act(() => invoke("move_device", { id, delta: 1 }));
+    const color = element.querySelector('input[type="color"]');
+    if (color) {
+      if (document.activeElement !== color) color.value = control.value;
+      color.disabled = !enabled;
+      const value = element.querySelector(".value");
+      if (value) value.textContent = control.value;
     }
+    const order = element.querySelector(".move-group");
+    if (order) {
+      $$("button", order).forEach((button) => {
+        const delta = Number(button.dataset.order);
+        const atEdge = delta < 0 ? Number(control.value) <= Number(control.min) : Number(control.value) >= Number(control.max);
+        button.disabled = !enabled || atEdge;
+      });
+    }
+    const path = element.querySelector(".path");
+    if (path) {
+      path.disabled = !enabled;
+      path.textContent = control.value;
+      path.title = control.value;
+    }
+    const value = element.querySelector("b.mono");
+    if (value && control.kind === "value") value.textContent = control.value;
   });
 
-  box.addEventListener("change", (event) => {
-    if (!event.target.matches('[data-role="color"]')) return;
-    const item = event.target.closest(".device-setting");
-    if (!item) return;
-    act(() => invoke("set_device_color", { id: item.dataset.id, color: event.target.value }));
+  $$("[data-reset-section]").forEach((button) => {
+    const section = sections.find((item) => item.id === button.dataset.resetSection);
+    button.disabled = !section || section.atDefaults;
   });
 }
 
@@ -340,17 +552,11 @@ function render(next) {
   applyTheme();
   $("#tb-version").textContent = `v${state.version}`;
   $("#side-version").textContent = `v${state.version}`;
-  $("#about-version").textContent = `v${state.version}`;
-  $("#about-product").textContent = state.product;
-  $("#data-path").textContent = state.data_dir;
-  $("#data-path").title = state.data_dir;
 
   renderDevices();
-  renderPrefs();
-  renderDeviceSettings();
+  renderSettings();
   renderCounts();
   updateSyncLine();
-  applySearch();
 }
 
 function renderDevices() {
@@ -441,84 +647,6 @@ function sparkline(snap, color) {
     <svg class="sparkline" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" style="color:${color}">
       <polyline points="${points.join(" ")}"></polyline>
     </svg>`;
-}
-
-function renderPrefs() {
-  $$("[data-pref]").forEach((element) => {
-    const key = element.dataset.pref;
-    const value = state.prefs[key];
-    if (element.classList.contains("toggle")) {
-      element.setAttribute("aria-checked", String(!!value));
-      return;
-    }
-    if (element.matches('input[type="range"]')) {
-      if (document.activeElement !== element) {
-        element.value = value;
-      }
-      updateRangeLabel(key, Number(element.value));
-      return;
-    }
-    if (element.classList.contains("seg")) {
-      $$("button", element).forEach((button) => {
-        button.setAttribute("aria-checked", String(button.dataset.value === String(value)));
-      });
-    }
-  });
-  $("#autostart-toggle").setAttribute("aria-checked", String(!!state.autostart));
-
-  disableResetButtons();
-}
-
-function disableResetButtons() {
-  const defaults = {
-    monitor: state.prefs.refresh_seconds === 60 && state.prefs.low_battery_threshold === 20
-      && state.prefs.notifications && state.prefs.mute_in_fullscreen
-      && state.prefs.auto_hide_offline && state.prefs.offline_hide_seconds === 600,
-    display: !state.prefs.tray_show_percent && state.prefs.background_mode === "live_glass",
-    startup: state.prefs.start_minimized,
-  };
-  $$("[data-reset]").forEach((button) => {
-    const key = button.dataset.reset;
-    button.disabled = !!defaults[key];
-  });
-}
-
-function renderDeviceSettings() {
-  const signature = JSON.stringify(
-    state.devices.map((device) => [
-      device.id,
-      device.display_name,
-      device.enabled,
-      device.color,
-      device.style,
-      device.tray_visible,
-    ]),
-  );
-  if (signature === devicesSignature) return;
-  devicesSignature = signature;
-
-  const box = $("#device-settings");
-  box.innerHTML = state.devices.map((device) => `
-    <div class="device-setting" data-id="${escapeHtml(device.id)}">
-      <div class="ds-top">
-        <div>
-          <div class="ds-name">${escapeHtml(device.display_name)}</div>
-          <div class="ds-meta">${escapeHtml(device.type_label)} · ${device.tray_visible ? "托盘显示" : "托盘隐藏"}</div>
-        </div>
-        <button class="toggle" role="switch" data-role="enable" aria-checked="${device.enabled}" aria-label="启用 ${escapeHtml(device.display_name)}"></button>
-      </div>
-      <div class="ds-bottom">
-        <input type="color" data-role="color" value="${escapeHtml(device.color)}" aria-label="颜色">
-        <div class="seg" data-role="style">
-          ${STYLE_LABELS.map(([value, label]) => `<button data-value="${value}" aria-checked="${device.style === value}">${label}</button>`).join("")}
-        </div>
-        <button class="toggle" role="switch" data-role="tray" aria-checked="${device.tray_visible}" aria-label="在托盘显示"></button>
-        <div class="move-group">
-          <button class="icon-btn" data-role="up" aria-label="上移"><svg><use href="#ico-up"/></svg></button>
-          <button class="icon-btn" data-role="down" aria-label="下移"><svg><use href="#ico-down"/></svg></button>
-        </div>
-      </div>
-    </div>`).join("");
 }
 
 function renderCounts() {

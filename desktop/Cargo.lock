@@ -2448,6 +2448,7 @@ dependencies = [
  "ph-hid",
  "ph-monitor",
  "ph-shell",
+ "serde",
  "serde_json",
  "tauri",
  "tauri-build",

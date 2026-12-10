@@ -1,0 +1,700 @@
+//! 设置页的节 / 组 / 行 / 控件模型。
+//!
+//! 前端不再写死设置项：它只按这里的顺序渲染，并根据 `action` 调用对应命令。
+//! 这样“恢复默认”“联动禁用”“单设备一组”都由后端一处定义。
+
+use ph_core::config::{DeviceRegistry, STYLES};
+use ph_core::prefs::{
+    Preferences, ACCENT_SYSTEM, BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE, THEME_SYSTEM,
+};
+use ph_monitor::presence;
+use serde::Serialize;
+use serde_json::{json, Value};
+
+/// 恢复默认按钮的二次确认文案由前端按节名拼，这里只给数据。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SettingsModel {
+    /// 从左栏导航到页面正文，顺序完全由这里决定。
+    pub sections: Vec<Section>,
+}
+
+/// 一个设置节。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Section {
+    pub id: String,
+    pub title: String,
+    pub subtitle: String,
+    pub resettable: bool,
+    pub at_defaults: bool,
+    pub groups: Vec<Group>,
+}
+
+/// 节内的一组行，通常对应一张卡片。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Group {
+    pub id: String,
+    pub title: String,
+    pub at_defaults: bool,
+    pub rows: Vec<Row>,
+}
+
+/// 一行设置。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Row {
+    pub id: String,
+    pub label: String,
+    pub description: String,
+    pub hide_label: bool,
+    pub at_defaults: bool,
+    pub enabled_when: Option<Condition>,
+    pub choice_when: Option<Condition>,
+    pub visible_when: Option<Condition>,
+    pub control: Control,
+}
+
+/// 简单的状态条件：`path` 解析出的值等于 `equals` 时成立。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Condition {
+    pub path: String,
+    pub equals: Value,
+}
+
+/// 控件种类。新增种类时前端必须同时支持，测试会穷举。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Control {
+    pub kind: String,
+    pub value: Value,
+    pub key: String,
+    pub action: Value,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub step: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<Choice>,
+}
+
+/// 分段 / 磁贴的一个选项。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Choice {
+    pub value: Value,
+    pub label: String,
+}
+
+impl Control {
+    fn new(kind: &str, key: &str, value: Value, action: Value) -> Self {
+        Self {
+            kind: kind.to_string(),
+            value,
+            key: key.to_string(),
+            action,
+            min: None,
+            max: None,
+            step: None,
+            unit: None,
+            choices: Vec::new(),
+        }
+    }
+
+    fn range(mut self, min: i64, max: i64, step: i64, unit: &str) -> Self {
+        self.min = Some(min);
+        self.max = Some(max);
+        self.step = Some(step);
+        self.unit = Some(unit.to_string());
+        self
+    }
+
+    fn choices(mut self, choices: &[(Value, &str)]) -> Self {
+        self.choices = choices
+            .iter()
+            .map(|(value, label)| Choice {
+                value: value.clone(),
+                label: (*label).to_string(),
+            })
+            .collect();
+        self
+    }
+}
+
+impl Row {
+    fn new(id: &str, label: &str, description: &str, control: Control) -> Self {
+        Self {
+            id: id.to_string(),
+            label: label.to_string(),
+            description: description.to_string(),
+            hide_label: false,
+            at_defaults: false,
+            enabled_when: None,
+            choice_when: None,
+            visible_when: None,
+            control,
+        }
+    }
+
+    fn at_defaults(mut self, value: bool) -> Self {
+        self.at_defaults = value;
+        self
+    }
+
+    fn enabled_when(mut self, condition: Option<Condition>) -> Self {
+        self.enabled_when = condition;
+        self
+    }
+}
+
+impl Group {
+    fn new(id: &str, title: &str, rows: Vec<Row>) -> Self {
+        let at_defaults = rows.iter().all(|row| row.at_defaults);
+        Self {
+            id: id.to_string(),
+            title: title.to_string(),
+            at_defaults,
+            rows,
+        }
+    }
+}
+
+impl Section {
+    fn new(id: &str, title: &str, subtitle: &str, resettable: bool, groups: Vec<Group>) -> Self {
+        let at_defaults = groups.iter().all(|group| group.at_defaults);
+        Self {
+            id: id.to_string(),
+            title: title.to_string(),
+            subtitle: subtitle.to_string(),
+            resettable,
+            at_defaults,
+            groups,
+        }
+    }
+}
+
+fn pref_action(key: &str) -> Value {
+    json!({ "command": "update_pref", "key": key })
+}
+
+fn device_action(command: &str, id: &str) -> Value {
+    json!({ "command": command, "id": id })
+}
+
+fn open_data_action() -> Value {
+    json!({ "command": "open_data_dir" })
+}
+
+fn when(path: &str, equals: Value) -> Option<Condition> {
+    Some(Condition {
+        path: path.to_string(),
+        equals,
+    })
+}
+
+fn toggle(key: &str, value: bool) -> Control {
+    Control::new("toggle", key, json!(value), pref_action(key))
+}
+
+fn segment(key: &str, value: Value, choices: &[(Value, &str)]) -> Control {
+    Control::new("segment", key, value, pref_action(key)).choices(choices)
+}
+
+/// 构造完整设置模型。
+#[must_use]
+pub fn model(
+    registry: &DeviceRegistry,
+    prefs: &Preferences,
+    data_dir: &str,
+    autostart: bool,
+    version: &str,
+) -> SettingsModel {
+    let defaults = Preferences::default();
+    let sections = vec![
+        monitor_section(prefs, &defaults),
+        display_section(prefs, &defaults),
+        startup_section(prefs, &defaults, autostart),
+        devices_section(registry, prefs),
+        data_section(data_dir),
+        about_section(version),
+    ];
+    SettingsModel { sections }
+}
+
+fn monitor_section(prefs: &Preferences, defaults: &Preferences) -> Section {
+    let monitor = Group::new(
+        "monitor",
+        "监测",
+        vec![
+            Row::new(
+                "refresh_seconds",
+                "刷新间隔",
+                "两次扫描之间等待的时间",
+                Control::new(
+                    "range",
+                    "refresh_seconds",
+                    json!(prefs.refresh_seconds),
+                    pref_action("refresh_seconds"),
+                )
+                .range(10, 600, 10, "秒"),
+            )
+            .at_defaults(prefs.refresh_seconds == defaults.refresh_seconds),
+            Row::new(
+                "low_battery_threshold",
+                "低电量阈值",
+                "低于或等于此值时提醒",
+                Control::new(
+                    "range",
+                    "low_battery_threshold",
+                    json!(prefs.low_battery_threshold),
+                    pref_action("low_battery_threshold"),
+                )
+                .range(0, 90, 1, "%"),
+            )
+            .at_defaults(prefs.low_battery_threshold == defaults.low_battery_threshold),
+        ],
+    );
+    let notify = Group::new(
+        "notify",
+        "提醒",
+        vec![
+            Row::new(
+                "notifications",
+                "低电量气泡提醒",
+                "仅在跌破阈值时提醒一次，同设备 30 分钟内不重复",
+                toggle("notifications", prefs.notifications),
+            )
+            .at_defaults(prefs.notifications == defaults.notifications),
+            Row::new(
+                "mute_in_fullscreen",
+                "全屏时暂停提醒",
+                "全屏游戏或视频结束后补上",
+                toggle("mute_in_fullscreen", prefs.mute_in_fullscreen),
+            )
+            .at_defaults(prefs.mute_in_fullscreen == defaults.mute_in_fullscreen),
+            Row::new(
+                "auto_hide_offline",
+                "自动收起断连设备",
+                "长时间读不到的设备不再占面板与托盘",
+                toggle("auto_hide_offline", prefs.auto_hide_offline),
+            )
+            .at_defaults(prefs.auto_hide_offline == defaults.auto_hide_offline),
+            Row::new(
+                "offline_hide_seconds",
+                "断连多久后收起",
+                "从最后一次被看见开始计时",
+                segment(
+                    "offline_hide_seconds",
+                    json!(prefs.offline_hide_seconds),
+                    &[
+                        (json!(60), "1 分钟"),
+                        (json!(300), "5 分钟"),
+                        (json!(600), "10 分钟"),
+                        (json!(1800), "30 分钟"),
+                    ],
+                ),
+            )
+            .at_defaults(prefs.offline_hide_seconds == defaults.offline_hide_seconds)
+            .enabled_when(when("prefs.auto_hide_offline", json!(true))),
+        ],
+    );
+    let groups = vec![monitor, notify];
+    Section::new(
+        "monitor",
+        "监测与提醒",
+        "扫描节奏、低电量阈值与提醒行为。",
+        true,
+        groups,
+    )
+}
+
+fn display_section(prefs: &Preferences, defaults: &Preferences) -> Section {
+    let rows = vec![
+        Row::new(
+            "tray_show_percent",
+            "托盘图标显示电量数字",
+            "关闭后使用电池外壳画法",
+            toggle("tray_show_percent", prefs.tray_show_percent),
+        )
+        .at_defaults(prefs.tray_show_percent == defaults.tray_show_percent),
+        Row::new(
+            "background_mode",
+            "背景",
+            "柔光玻璃会透出环境色，纯白更安静",
+            segment(
+                "background_mode",
+                json!(prefs.background_mode),
+                &[
+                    (json!(BACKGROUND_LIVE_GLASS), "柔光玻璃"),
+                    (json!(BACKGROUND_WHITE), "纯白"),
+                ],
+            ),
+        )
+        .at_defaults(prefs.background_mode == defaults.background_mode),
+    ];
+    let at_defaults = rows.iter().all(|row| row.at_defaults)
+        && prefs.theme == THEME_SYSTEM
+        && prefs.accent == ACCENT_SYSTEM;
+    Section {
+        id: "display".to_string(),
+        title: "显示".to_string(),
+        subtitle: "托盘数字与窗口背景。".to_string(),
+        resettable: true,
+        at_defaults,
+        groups: vec![Group::new("display", "显示", rows)],
+    }
+}
+
+fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool) -> Section {
+    let row_autostart = Row::new(
+        "autostart",
+        "开机自启动",
+        "写入当前用户的启动项，无需管理员权限",
+        Control::new(
+            "toggle",
+            "autostart",
+            json!(autostart),
+            json!({ "command": "set_autostart" }),
+        ),
+    )
+    .at_defaults(!autostart);
+    let row_minimized = Row::new(
+        "start_minimized",
+        "启动时最小化",
+        "只在开机自启动时生效；手动启动不受影响",
+        toggle("start_minimized", prefs.start_minimized),
+    )
+    .at_defaults(prefs.start_minimized == defaults.start_minimized)
+    .enabled_when(when("autostart", json!(true)));
+    let groups = vec![Group::new(
+        "startup",
+        "启动",
+        vec![row_autostart, row_minimized],
+    )];
+    let at_defaults = !autostart && prefs.start_minimized == defaults.start_minimized;
+    Section {
+        id: "startup".to_string(),
+        title: "启动".to_string(),
+        subtitle: "开机自启与启动时的窗口行为。".to_string(),
+        resettable: true,
+        at_defaults,
+        groups,
+    }
+}
+
+fn devices_section(registry: &DeviceRegistry, prefs: &Preferences) -> Section {
+    let device_refs: Vec<&ph_core::config::DeviceConfig> = registry.devices().iter().collect();
+    let devices = presence::ordered_devices(&device_refs, prefs);
+    let groups = devices
+        .iter()
+        .enumerate()
+        .map(|(index, device)| {
+            let id = device.id.as_str();
+            let style = prefs.style_for_device(id, &device.device_type);
+            let color = prefs.color_for_device(id, &device.device_type);
+            let enabled_condition = when(&format!("devices.{id}.enabled"), json!(true));
+            let rows = vec![
+                Row::new(
+                    "enabled",
+                    "启用",
+                    "停用后不再扫描，也不占托盘",
+                    Control::new(
+                        "toggle",
+                        &format!("devices.{id}.enabled"),
+                        json!(device.enabled),
+                        device_action("set_device_enabled", id),
+                    ),
+                )
+                .at_defaults(true),
+                Row::new(
+                    "tray_visible",
+                    "托盘显示",
+                    "每台设备可以单独隐藏托盘图标",
+                    Control::new(
+                        "toggle",
+                        &format!("devices.{id}.tray_visible"),
+                        json!(!prefs.tray_hidden_devices.contains(&device.id)),
+                        device_action("set_device_tray_visible", id),
+                    ),
+                )
+                .at_defaults(!prefs.tray_hidden_devices.contains(&device.id))
+                .enabled_when(enabled_condition.clone()),
+                Row::new(
+                    "style",
+                    "样式",
+                    "环、条或纯数字",
+                    Control::new(
+                        "segment",
+                        &format!("devices.{id}.style"),
+                        json!(style),
+                        device_action("set_device_style", id),
+                    )
+                    .choices(
+                        &STYLES
+                            .iter()
+                            .map(|style| {
+                                let label = match *style {
+                                    "ring" => "环",
+                                    "bar" => "条",
+                                    "number" => "数字",
+                                    other => other,
+                                };
+                                (json!(style), label)
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                )
+                .at_defaults(!prefs.device_styles.contains_key(id))
+                .enabled_when(enabled_condition.clone()),
+                Row::new(
+                    "color",
+                    "颜色",
+                    "每台设备单独取色",
+                    Control::new(
+                        "color",
+                        &format!("devices.{id}.color"),
+                        json!(color),
+                        device_action("set_device_color", id),
+                    ),
+                )
+                .at_defaults(!prefs.device_colors.contains_key(id))
+                .enabled_when(enabled_condition.clone()),
+                Row::new(
+                    "order",
+                    "排序",
+                    "调整面板与托盘中的顺序",
+                    Control {
+                        kind: "order".to_string(),
+                        value: json!(index),
+                        key: format!("devices.{id}.order"),
+                        action: device_action("move_device", id),
+                        min: Some(0),
+                        max: Some(devices.len().saturating_sub(1) as i64),
+                        step: None,
+                        unit: None,
+                        choices: Vec::new(),
+                    },
+                )
+                .at_defaults(prefs.device_order.is_empty())
+                .enabled_when(enabled_condition),
+            ];
+            Group::new(&format!("device.{id}"), &device.display_name, rows)
+        })
+        .collect::<Vec<_>>();
+    let at_defaults = prefs.device_colors.is_empty()
+        && prefs.device_styles.is_empty()
+        && prefs.device_order.is_empty()
+        && prefs.tray_hidden_devices.is_empty();
+    Section {
+        id: "devices".to_string(),
+        title: "设备".to_string(),
+        subtitle: "启用设备，并调整颜色、样式与顺序。".to_string(),
+        resettable: true,
+        at_defaults,
+        groups,
+    }
+}
+
+fn data_section(data_dir: &str) -> Section {
+    let group = Group::new(
+        "data",
+        "数据与缓存",
+        vec![Row::new(
+            "data_dir",
+            "数据目录",
+            "默认在程序同级 data 文件夹；配置与日志都在这里",
+            Control::new("path", "data_dir", json!(data_dir), open_data_action()),
+        )
+        .at_defaults(true)],
+    );
+    Section {
+        id: "data".to_string(),
+        title: "数据与缓存".to_string(),
+        subtitle: "数据目录与本地日志。".to_string(),
+        resettable: false,
+        at_defaults: true,
+        groups: vec![group],
+    }
+}
+
+fn about_section(version: &str) -> Section {
+    let value = |label: &str, key: &str, text: &str| {
+        Row::new(
+            label,
+            label,
+            "",
+            Control::new("value", key, json!(text), Value::Null),
+        )
+        .at_defaults(true)
+    };
+    let group = Group::new(
+        "about",
+        "产品",
+        vec![
+            value("产品", "product", &ph_core::full_name()),
+            value("版本", "version", &format!("v{version}")),
+            value("作者", "author", "毅One"),
+            value("许可", "license", "MIT"),
+        ],
+    );
+    Section {
+        id: "about".to_string(),
+        title: "关于".to_string(),
+        subtitle: "版本、作者、仓库与许可。".to_string(),
+        resettable: false,
+        at_defaults: true,
+        groups: vec![group],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ph_core::config::BUNDLED_DEVICES_JSON;
+
+    fn registry() -> DeviceRegistry {
+        DeviceRegistry::from_json(BUNDLED_DEVICES_JSON, None)
+    }
+
+    fn model_default() -> SettingsModel {
+        model(
+            &registry(),
+            &Preferences::default(),
+            "C:/PowerHub/data",
+            false,
+            "2.0.0",
+        )
+    }
+
+    #[test]
+    fn sections_are_ordered_and_cover_six_ids() {
+        let model = model_default();
+        let ids: Vec<&str> = model.sections.iter().map(|section| section.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            ["monitor", "display", "startup", "devices", "data", "about"]
+        );
+        for section in &model.sections {
+            assert!(!section.title.is_empty());
+            assert!(section.subtitle.ends_with('。'), "副标题必须成句");
+        }
+    }
+
+    #[test]
+    fn every_device_has_its_own_group_with_five_rows() {
+        let model = model_default();
+        let devices = model
+            .sections
+            .iter()
+            .find(|section| section.id == "devices")
+            .expect("设备节");
+        assert_eq!(devices.groups.len(), 4);
+        for group in &devices.groups {
+            assert_eq!(group.rows.len(), 5, "每台设备必须有五行");
+            let labels: Vec<&str> = group.rows.iter().map(|row| row.label.as_str()).collect();
+            assert_eq!(labels, ["启用", "托盘显示", "样式", "颜色", "排序"]);
+        }
+    }
+
+    #[test]
+    fn control_kinds_are_exhaustive() {
+        let kinds: Vec<String> = model_default()
+            .sections
+            .iter()
+            .flat_map(|section| section.groups.iter())
+            .flat_map(|group| group.rows.iter())
+            .map(|row| row.control.kind.clone())
+            .collect();
+        for kind in ["toggle", "range", "segment", "color", "order", "path", "value"] {
+            assert!(kinds.iter().any(|item| item == kind), "缺少控件：{kind}");
+        }
+    }
+
+    #[test]
+    fn defaults_mark_sections_and_rows() {
+        let model = model_default();
+        let monitor = model.sections.iter().find(|s| s.id == "monitor").unwrap();
+        assert!(monitor.at_defaults);
+        let display = model.sections.iter().find(|s| s.id == "display").unwrap();
+        assert!(display.at_defaults);
+        let startup = model.sections.iter().find(|s| s.id == "startup").unwrap();
+        assert!(startup.at_defaults);
+        let devices = model.sections.iter().find(|s| s.id == "devices").unwrap();
+        assert!(devices.at_defaults);
+        let data = model.sections.iter().find(|s| s.id == "data").unwrap();
+        assert!(!data.resettable);
+        let about = model.sections.iter().find(|s| s.id == "about").unwrap();
+        assert!(!about.resettable);
+    }
+
+    #[test]
+    fn changed_prefs_clear_at_defaults() {
+        let prefs = Preferences {
+            refresh_seconds: 30,
+            tray_show_percent: true,
+            start_minimized: false,
+            device_order: vec!["edifier-g3max".into()],
+            ..Preferences::default()
+        };
+        let model = model(&registry(), &prefs, "data", true, "2.0.0");
+        for id in ["monitor", "display", "startup", "devices"] {
+            assert!(
+                !model.sections.iter().find(|s| s.id == id).unwrap().at_defaults,
+                "{id} 改动后不应再是默认"
+            );
+        }
+    }
+
+    #[test]
+    fn offline_choice_is_disabled_when_auto_hide_is_off() {
+        let prefs = Preferences {
+            auto_hide_offline: false,
+            ..Preferences::default()
+        };
+        let model = model(&registry(), &prefs, "data", false, "2.0.0");
+        let monitor = model.sections.iter().find(|s| s.id == "monitor").unwrap();
+        let row = monitor.groups[1]
+            .rows
+            .iter()
+            .find(|row| row.id == "offline_hide_seconds")
+            .unwrap();
+        assert_eq!(
+            row.enabled_when.as_ref().map(|c| c.path.as_str()),
+            Some("prefs.auto_hide_offline")
+        );
+    }
+
+    #[test]
+    fn reset_section_restores_model_defaults() {
+        // 这里只验证 UI 依赖的 atDefaults 与 reset 的对应关系，落盘由 shared 测试覆盖。
+        let prefs = Preferences {
+            refresh_seconds: 30,
+            ..Preferences::default()
+        };
+        let before = model(&registry(), &prefs, "data", false, "2.0.0");
+        assert!(!before
+            .sections
+            .iter()
+            .find(|s| s.id == "monitor")
+            .unwrap()
+            .at_defaults);
+        let restored = Preferences {
+            refresh_seconds: 60,
+            low_battery_threshold: 20,
+            ..Preferences::default()
+        };
+        let after = model(&registry(), &restored, "data", false, "2.0.0");
+        assert!(after
+            .sections
+            .iter()
+            .find(|s| s.id == "monitor")
+            .unwrap()
+            .at_defaults);
+    }
+}

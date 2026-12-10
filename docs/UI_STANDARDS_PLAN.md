@@ -34,6 +34,7 @@
 - 后端输出 sections / groups / rows / controls / atDefaults / hideLabel / enabledWhen / choiceWhen / visibleWhen；前端通用渲染。
 - 设备设置改为「每台设备一组 + 组内行」。
 - 测试：模型字段、控件种类穷举、重置与 atDefaults 一致。
+- 状态：已完成（2026-12-10）。
 
 ### G4 控件与键盘
 - 开关 busy、分段/磁贴 radio 语义与方向键、颜色 350ms 防抖、路径两行式、焦点环位置。

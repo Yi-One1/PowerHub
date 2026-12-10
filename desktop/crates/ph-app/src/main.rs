@@ -18,6 +18,7 @@
 #![windows_subsystem = "windows"]
 
 mod commands;
+mod settings;
 mod shared;
 mod storage;
 mod ui;
@@ -379,18 +380,26 @@ mod tests {
             "page-devices",
             "page-settings",
             "device-grid",
-            "device-settings",
-            "data-pref=\"refresh_seconds\"",
-            "data-pref=\"low_battery_threshold\"",
-            "data-pref=\"notifications\"",
-            "data-pref=\"background_mode\"",
-            "data-reset=\"monitor\"",
-            "about-version",
+            "id=\"settings-body\"",
+            "id=\"section-nav\"",
+            "id=\"search-empty\"",
         ] {
             assert!(html.contains(needle), "界面缺少契约元素：{needle}");
         }
+        assert!(
+            !html.contains("data-pref="),
+            "设置项必须由后端模型生成，不能在 HTML 里写死"
+        );
         let js = include_str!("../ui/dist/app.js");
-        for needle in ["powerhub:state", "set_device_enabled", "reset_section", "toggleMaximize"] {
+        for needle in [
+            "powerhub:state",
+            "renderSettings",
+            "renderControl",
+            "invokeAction",
+            "conditionMatches",
+            "reset_section",
+            "toggleMaximize",
+        ] {
             assert!(js.contains(needle), "脚本缺少契约调用：{needle}");
         }
         let css = include_str!("../ui/dist/styles.css");
@@ -411,13 +420,7 @@ mod tests {
             "id=\"btn-back\"",
             "id=\"section-nav\"",
             "id=\"nav-empty\"",
-            "class=\"settings-section\"",
-            "data-section=\"monitor\"",
-            "data-section=\"display\"",
-            "data-section=\"startup\"",
-            "data-section=\"devices\"",
-            "data-section=\"data\"",
-            "data-section=\"about\"",
+            "id=\"settings-body\"",
         ] {
             assert!(html.contains(needle), "左栏契约缺少：{needle}");
         }
@@ -425,10 +428,9 @@ mod tests {
             !html.contains("data-page=\"settings\""),
             "设置页不能再作为顶部导航项"
         );
-        assert_eq!(
-            html.matches("class=\"settings-section").count(),
-            6,
-            "设置页必须有六个节"
+        assert!(
+            !html.contains("class=\"settings-section\""),
+            "设置节必须由后端模型生成"
         );
 
         let css = include_str!("../ui/dist/styles.css");

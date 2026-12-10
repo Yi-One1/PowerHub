@@ -440,6 +440,53 @@ mod tests {
         }
     }
 
+    /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。
+    #[test]
+    fn theme_tiles_and_swatches_contract_is_intact() {
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".tiles {",
+            "grid-template-columns: repeat(4, minmax(0, 1fr))",
+            ".theme-tile",
+            ".tile-preview",
+            "height: 46px",
+            ".accent-swatch",
+            "width: 44px",
+            "height: 26px",
+        ] {
+            assert!(css.contains(needle), "主题样式缺少契约：{needle}");
+        }
+        assert!(
+            !css.contains("data-background"),
+            "柔光玻璃/纯白材质必须退役"
+        );
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "case \"tiles\"",
+            "case \"swatches\"",
+            "data-preview",
+            "data-accent-value",
+            "dataset.accentDot",
+            "case \"color\"",
+        ] {
+            assert!(js.contains(needle), "主题脚本缺少契约：{needle}");
+        }
+        assert!(
+            !js.contains("dataset.background"),
+            "脚本不能继续读取旧背景模式"
+        );
+        let theme = include_str!("../ui/dist/theme.css");
+        for needle in [
+            "--preview-light-bg",
+            "--preview-dark-bg",
+            "--custom-tile-bg",
+            "--accent-dot",
+            "[data-accent-dot=\"pink\"]",
+        ] {
+            assert!(theme.contains(needle), "主题令牌缺少：{needle}");
+        }
+    }
+
     /// 窗口壳与两态左栏：功能页品牌区、底部设置入口；设置页返回、搜索、节列表。
     #[test]
     fn shell_and_rail_contract_is_intact() {

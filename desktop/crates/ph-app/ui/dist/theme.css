@@ -75,7 +75,25 @@
   --raw-green: #15803d;
   --raw-blue: #2563eb;
   --raw-purple: #7c5cd6;
+
+  /* 主题磁贴预览：四档主题各用一组固定预览色，不加载图片 */
+  --preview-light-bg: #f3f3f3;
+  --preview-light-card: #ffffff;
+  --preview-light-dot: #0067c0;
+  --preview-dark-bg: #202020;
+  --preview-dark-card: #2b2b2b;
+  --preview-dark-dot: #4cc2ff;
+  --preview-line: #e5e5e5;
+  --preview-dark-line: #3a3a3a;
+  --custom-tile-bg: #fdf6ef;
+  --accent-dot: var(--raw-orange);
 }
+
+html[data-accent-dot="orange"] { --accent-dot: var(--raw-orange); }
+html[data-accent-dot="pink"] { --accent-dot: var(--raw-pink); }
+html[data-accent-dot="green"] { --accent-dot: var(--raw-green); }
+html[data-accent-dot="blue"] { --accent-dot: var(--raw-blue); }
+html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
 
 [data-theme="dark"] {
   color-scheme: dark;

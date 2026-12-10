@@ -5,7 +5,7 @@
 
 use ph_core::config::{DeviceRegistry, STYLES};
 use ph_core::prefs::{
-    Preferences, ACCENT_SYSTEM, BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE, THEME_SYSTEM,
+    Preferences, ACCENT_SYSTEM, ACCENTS, THEME_CUSTOM, THEME_DARK, THEME_LIGHT, THEME_SYSTEM, THEMES,
 };
 use ph_monitor::presence;
 use serde::Serialize;
@@ -151,6 +151,16 @@ impl Row {
         self.enabled_when = condition;
         self
     }
+
+    fn choice_when(mut self, condition: Option<Condition>) -> Self {
+        self.choice_when = condition;
+        self
+    }
+
+    fn hide_label(mut self, value: bool) -> Self {
+        self.hide_label = value;
+        self
+    }
 }
 
 impl Group {
@@ -204,6 +214,48 @@ fn toggle(key: &str, value: bool) -> Control {
 
 fn segment(key: &str, value: Value, choices: &[(Value, &str)]) -> Control {
     Control::new("segment", key, value, pref_action(key)).choices(choices)
+}
+
+fn tiles(key: &str, value: Value, choices: &[(Value, &str)]) -> Control {
+    Control::new("tiles", key, value, pref_action(key)).choices(choices)
+}
+
+fn swatches(key: &str, value: Value, choices: &[(Value, &str)]) -> Control {
+    Control::new("swatches", key, value, pref_action(key)).choices(choices)
+}
+
+fn theme_choices() -> Vec<(Value, &'static str)> {
+    THEMES
+        .iter()
+        .map(|id| {
+            let label = match *id {
+                THEME_SYSTEM => "跟随系统",
+                THEME_LIGHT => "浅色",
+                THEME_DARK => "深色",
+                THEME_CUSTOM => "自定义",
+                _ => "主题",
+            };
+            (json!(id), label)
+        })
+        .collect()
+}
+
+fn accent_choices() -> Vec<(Value, &'static str)> {
+    ACCENTS
+        .iter()
+        .filter(|id| **id != ACCENT_SYSTEM)
+        .map(|id| {
+            let label = match *id {
+                "orange" => "橙色",
+                "pink" => "粉色",
+                "green" => "绿色",
+                "blue" => "蓝色",
+                "purple" => "紫色",
+                _ => "主题色",
+            };
+            (json!(id), label)
+        })
+        .collect()
 }
 
 /// 构造完整设置模型。
@@ -315,40 +367,53 @@ fn monitor_section(prefs: &Preferences, defaults: &Preferences) -> Section {
 }
 
 fn display_section(prefs: &Preferences, defaults: &Preferences) -> Section {
-    let rows = vec![
-        Row::new(
+    let theme_choices = theme_choices();
+    let accent_choices = accent_choices();
+    let effective_accent = if prefs.theme == THEME_CUSTOM {
+        if prefs.accent == ACCENT_SYSTEM {
+            "orange"
+        } else {
+            prefs.accent.as_str()
+        }
+    } else {
+        ACCENT_SYSTEM
+    };
+    let tray = Group::new(
+        "tray",
+        "托盘",
+        vec![Row::new(
             "tray_show_percent",
             "托盘图标显示电量数字",
             "关闭后使用电池外壳画法",
             toggle("tray_show_percent", prefs.tray_show_percent),
         )
-        .at_defaults(prefs.tray_show_percent == defaults.tray_show_percent),
-        Row::new(
-            "background_mode",
-            "背景",
-            "柔光玻璃会透出环境色，纯白更安静",
-            segment(
-                "background_mode",
-                json!(prefs.background_mode),
-                &[
-                    (json!(BACKGROUND_LIVE_GLASS), "柔光玻璃"),
-                    (json!(BACKGROUND_WHITE), "纯白"),
-                ],
-            ),
-        )
-        .at_defaults(prefs.background_mode == defaults.background_mode),
-    ];
-    let at_defaults = rows.iter().all(|row| row.at_defaults)
-        && prefs.theme == THEME_SYSTEM
-        && prefs.accent == ACCENT_SYSTEM;
-    Section {
-        id: "display".to_string(),
-        title: "显示".to_string(),
-        subtitle: "托盘数字与窗口背景。".to_string(),
-        resettable: true,
-        at_defaults,
-        groups: vec![Group::new("display", "显示", rows)],
-    }
+        .at_defaults(prefs.tray_show_percent == defaults.tray_show_percent)],
+    );
+    let theme_row = Row::new(
+        "theme",
+        "主题",
+        "跟随系统会随 Windows 明暗切换。",
+        tiles("theme", json!(prefs.theme), &theme_choices),
+    )
+    .hide_label(true)
+    .at_defaults(prefs.theme == defaults.theme);
+    let accent_row = Row::new(
+        "accent",
+        "主题色",
+        "仅在自定义主题下生效，其余三档使用系统蓝。",
+        swatches("accent", json!(effective_accent), &accent_choices),
+    )
+    .at_defaults(effective_accent == defaults.accent.as_str())
+    .choice_when(when("prefs.theme", json!(THEME_CUSTOM)));
+    let theme = Group::new("theme", "主题", vec![theme_row, accent_row]);
+
+    Section::new(
+        "display",
+        "显示与主题",
+        "托盘数字与窗口主题。",
+        true,
+        vec![tray, theme],
+    )
 }
 
 fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool) -> Section {
@@ -611,9 +676,77 @@ mod tests {
             .flat_map(|group| group.rows.iter())
             .map(|row| row.control.kind.clone())
             .collect();
-        for kind in ["toggle", "range", "segment", "color", "order", "path", "value"] {
+        for kind in [
+            "toggle", "range", "segment", "tiles", "swatches", "color", "order", "path", "value",
+        ] {
             assert!(kinds.iter().any(|item| item == kind), "缺少控件：{kind}");
         }
+    }
+
+    #[test]
+    fn display_has_theme_tiles_and_accent_swatches() {
+        let default_model = model_default();
+        let display = default_model
+            .sections
+            .iter()
+            .find(|section| section.id == "display")
+            .expect("显示节");
+        assert_eq!(display.title, "显示与主题");
+        let titles: Vec<&str> = display.groups.iter().map(|group| group.title.as_str()).collect();
+        assert_eq!(titles, ["托盘", "主题"], "托盘和主题必须单独成组");
+        assert!(
+            !display
+                .groups
+                .iter()
+                .flat_map(|group| group.rows.iter())
+                .any(|row| row.control.key == "background_mode"),
+            "柔光玻璃/纯白背景必须从设置页退役"
+        );
+
+        let theme = display.groups[1]
+            .rows
+            .iter()
+            .find(|row| row.id == "theme")
+            .expect("主题行");
+        assert_eq!(theme.control.kind, "tiles");
+        assert_eq!(theme.control.choices.len(), 4);
+        assert!(theme.hide_label, "组标题已经叫主题，行标签只留给读屏");
+        let theme_values: Vec<&str> = theme
+            .control
+            .choices
+            .iter()
+            .filter_map(|choice| choice.value.as_str())
+            .collect();
+        assert_eq!(theme_values, ["system", "light", "dark", "custom"]);
+
+        let accent = display.groups[1]
+            .rows
+            .iter()
+            .find(|row| row.id == "accent")
+            .expect("主题色行");
+        assert_eq!(accent.control.kind, "swatches");
+        assert_eq!(accent.control.choices.len(), 5, "只有五套自定义主题色");
+        assert_eq!(
+            accent.choice_when.as_ref().map(|condition| condition.path.as_str()),
+            Some("prefs.theme")
+        );
+
+        let custom = Preferences {
+            theme: THEME_CUSTOM.to_string(),
+            ..Preferences::default()
+        };
+        let custom_model = model(&registry(), &custom, "data", false, "2.0.0");
+        let custom_accent = custom_model.sections[1].groups[1]
+            .rows
+            .iter()
+            .find(|row| row.id == "accent")
+            .expect("主题色行");
+        assert_eq!(
+            custom_accent.control.value.as_str(),
+            Some("orange"),
+            "自定义主题尚未选色时必须回落到第一套主题色"
+        );
+        assert!(!custom_accent.at_defaults);
     }
 
     #[test]

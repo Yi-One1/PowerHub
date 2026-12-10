@@ -10,7 +10,7 @@ const appWindow = tauri.window ? tauri.window.getCurrentWindow() : null;
 
 const SECTION_NAMES = {
   monitor: "监测与提醒",
-  display: "显示",
+  display: "显示与主题",
   startup: "启动",
   devices: "设备",
   data: "数据与缓存",
@@ -138,10 +138,10 @@ function bindSettings() {
       return;
     }
 
-    const choice = event.target.closest(".seg button[data-value]");
+    const choice = event.target.closest('button[role="radio"][data-value]');
     if (choice && !choice.disabled) {
-      const seg = choice.closest(".seg");
-      applySegmentChoice(seg, choice, false);
+      const group = choice.closest(".seg, .tiles, .swatches");
+      applySegmentChoice(group, choice, false);
       return;
     }
 
@@ -159,12 +159,13 @@ function bindSettings() {
   });
 
   body.addEventListener("keydown", (event) => {
-    const radio = event.target.closest('.seg button[role="radio"]');
+    const radio = event.target.closest('button[role="radio"]');
     if (!radio || radio.disabled) return;
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
     if (!keys.includes(event.key)) return;
+    const seg = radio.closest(".seg, .tiles, .swatches");
+    if (!seg) return;
     event.preventDefault();
-    const seg = radio.closest(".seg");
     const buttons = $$('button[role="radio"]:not(:disabled)', seg);
     if (!buttons.length) return;
     let index = buttons.indexOf(radio);
@@ -349,15 +350,17 @@ function renderGroup(group) {
 
 function renderRow(row) {
   const visible = !row.visibleWhen || conditionMatches(row.visibleWhen);
-  const enabled = !row.enabledWhen || conditionMatches(row.enabledWhen);
+  const enabled = (!row.enabledWhen || conditionMatches(row.enabledWhen))
+    && (!row.choiceWhen || conditionMatches(row.choiceWhen));
   const classes = ["row"];
   if (row.control.kind === "path") classes.push("path-row");
+  if (row.control.kind === "tiles") classes.push("tiles-row");
   if (!enabled) classes.push("disabled");
   if (!visible) classes.push("hidden");
   return `
     <div class="${classes.join(" ")}" data-row-key="${escapeHtml(row.control.key)}">
-      <div class="row-label${row.hideLabel ? " sr-only" : ""}">
-        <span>${escapeHtml(row.label)}</span>
+      <div class="row-label">
+        <span class="${row.hideLabel ? "sr-only" : ""}">${escapeHtml(row.label)}</span>
         ${row.description ? `<small>${escapeHtml(row.description)}</small>` : ""}
       </div>
       <div class="row-control">${renderControl(row.control, enabled, row.label)}</div>
@@ -389,6 +392,27 @@ function renderControl(control, enabled, label) {
     case "color":
       return `<input type="color" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>
         <span class="value mono">${escapeHtml(control.value)}</span>`;
+    case "tiles": {
+      const choices = control.choices || [];
+      return `<div class="tiles" role="radiogroup" aria-label="${escapeHtml(label)}" data-control-key="${key}" data-action="${action}">
+        ${choices.map((choice, index) => {
+          const active = String(control.value) === String(choice.value);
+          return `<button type="button" class="theme-tile" role="radio" data-value="${escapeHtml(choice.value)}" aria-checked="${active}" tabindex="${active || (!control.value && index === 0) ? 0 : -1}"${disabled}>
+            <span class="tile-preview" data-preview="${escapeHtml(choice.value)}"><span class="tile-card"></span><span class="tile-dot"></span></span>
+            <span class="tile-label">${escapeHtml(choice.label)}</span>
+          </button>`;
+        }).join("")}
+      </div>`;
+    }
+    case "swatches": {
+      const choices = control.choices || [];
+      return `<div class="swatches" role="radiogroup" aria-label="${escapeHtml(label)}" data-control-key="${key}" data-action="${action}">
+        ${choices.map((choice, index) => {
+          const active = String(control.value) === String(choice.value);
+          return `<button type="button" class="accent-swatch" role="radio" data-value="${escapeHtml(choice.value)}" data-accent-value="${escapeHtml(choice.value)}" aria-label="${escapeHtml(choice.label)}" aria-checked="${active}" tabindex="${active || (!control.value && index === 0) ? 0 : -1}"${disabled}></button>`;
+        }).join("")}
+      </div>`;
+    }
     case "order":
       return `<div class="move-group">
         <button class="icon-btn" data-order="-1" data-control-key="${key}" data-action="${action}" aria-label="上移"${disabled || Number(control.value) <= Number(control.min) ? " disabled" : ""}><svg><use href="#ico-up"/></svg></button>
@@ -444,7 +468,8 @@ function syncSettings(sections) {
   collectSettingsRows(sections).forEach(({ row, control }) => {
     const element = settingsRowElements.get(control.key);
     if (!element) return;
-    const enabled = !row.enabledWhen || conditionMatches(row.enabledWhen);
+    const enabled = (!row.enabledWhen || conditionMatches(row.enabledWhen))
+      && (!row.choiceWhen || conditionMatches(row.choiceWhen));
     const visible = !row.visibleWhen || conditionMatches(row.visibleWhen);
     element.classList.toggle("disabled", !enabled);
     element.classList.toggle("hidden", !visible);
@@ -461,15 +486,14 @@ function syncSettings(sections) {
       const value = element.querySelector(".value");
       if (value) value.textContent = formatControlValue(control);
     }
-    const seg = element.querySelector(".seg");
-    if (seg) {
-      $$("button", seg).forEach((button) => {
+    $$(".seg, .tiles, .swatches", element).forEach((group) => {
+      $$('button[role="radio"]', group).forEach((button) => {
         const active = String(control.value) === String(button.dataset.value);
         button.setAttribute("aria-checked", String(active));
         button.tabIndex = active ? 0 : -1;
         button.disabled = !enabled;
       });
-    }
+    });
     const color = element.querySelector('input[type="color"]');
     if (color) {
       if (document.activeElement !== color && color.dataset.dirty !== "1") {
@@ -627,12 +651,11 @@ function applyTheme() {
   const preference = prefs.theme || "system";
   const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
   const theme = preference === "system" ? (systemDark ? "dark" : "light") : preference;
-  const accent = theme === "custom"
-    ? (prefs.accent && prefs.accent !== "system" ? prefs.accent : "orange")
-    : "system";
+  const storedAccent = prefs.accent && prefs.accent !== "system" ? prefs.accent : "orange";
+  const accent = theme === "custom" ? storedAccent : "system";
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.accent = accent;
-  document.documentElement.dataset.background = prefs.background_mode || "live_glass";
+  document.documentElement.dataset.accentDot = storedAccent;
 }
 
 /* ---------- 渲染 ---------- */

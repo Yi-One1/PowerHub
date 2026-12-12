@@ -4,12 +4,18 @@
  * 四档主题：跟随系统（由脚本解析成 light/dark） / light / dark / custom。
  * 五套自定义主题色只在 [data-theme="custom"] 下生效。
  * 组件只使用 var(--*)，不要在规则里写死颜色。
+ *
+ * 字体按字号分三档光学尺寸：≤12px Small、13–19px Text、≥20px Display。
+ * 裸名 "Segoe UI Variable" 浏览器解析不到，禁止使用。
  */
 
 :root {
   color-scheme: light;
 
-  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-text: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-small: "Segoe UI Variable Small", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font: var(--font-text);
   --mono: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
 
   /* 浅色（Win11 中性灰） */
@@ -23,7 +29,7 @@
 
   --ink: #1a1a1a;
   --ink-2: #5c5c5c;
-  --ink-3: #8a8a8a;
+  --ink-3: #767676;
 
   --accent: #0067c0;
   --accent-ink: #005a9e;
@@ -56,11 +62,11 @@
   --scroll-thumb-hover: #b0b0b0;
 
   --titlebar: var(--rail);
-  --shadow: 0 10px 40px rgba(0, 0, 0, 0.08);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.05);
+  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.18);
 
   --radius-card: 12px;
-  --radius-ctl: 8px;
+  --radius-ctl: 6px;
+  --radius-inset: 4px;
 
   --s1: 4px;
   --s2: 8px;
@@ -108,7 +114,7 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
 
   --ink: #f5f5f5;
   --ink-2: #c8c8c8;
-  --ink-3: #9a9a9a;
+  --ink-3: #a8a8a8;
 
   --accent: #4cc2ff;
   --accent-ink: #6cd0ff;
@@ -141,8 +147,7 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --scroll-thumb-hover: #5e5e5e;
 
   --titlebar: var(--rail);
-  --shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.25), 0 8px 24px rgba(0, 0, 0, 0.22);
+  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5);
 }
 
 /* 自定义：固定浅色底 + 五套主题色 */

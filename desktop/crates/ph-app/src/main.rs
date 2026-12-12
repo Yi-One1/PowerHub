@@ -826,7 +826,9 @@ mod tests {
 
         let theme = include_str!("../ui/dist/theme.css");
         for needle in [
-            "--font: \"Segoe UI Variable Text\", \"Segoe UI\", \"Microsoft YaHei UI\"",
+            "--font-display: \"Segoe UI Variable Display\"",
+            "--font-text: \"Segoe UI Variable Text\"",
+            "--font-small: \"Segoe UI Variable Small\"",
             "[data-theme=\"dark\"]",
             "--accent: var(--raw-orange)",
             "--raw-orange: #e8730c",
@@ -837,6 +839,10 @@ mod tests {
         ] {
             assert!(theme.contains(needle), "主题令牌缺少：{needle}");
         }
+        assert!(
+            !theme.contains("font-family: \"Segoe UI Variable\""),
+            "裸名 Segoe UI Variable 在浏览器里解析不到，必须用带后缀的三档族名"
+        );
         for accent in ["orange", "pink", "green", "blue", "purple"] {
             let selector = format!("[data-theme=\"custom\"][data-accent=\"{accent}\"]");
             assert!(theme.contains(&selector), "缺少自定义主题选择器：{selector}");
@@ -856,6 +862,49 @@ mod tests {
         let js = include_str!("../ui/dist/app.js");
         for needle in ["applyTheme", "dataset.theme", "dataset.accent"] {
             assert!(js.contains(needle), "脚本缺少主题应用：{needle}");
+        }
+    }
+
+    /// 2.2.0 设计基线：字号梯度、圆角三档、间距与去玻璃都必须锁住。
+    #[test]
+    fn design_tokens_and_shell_geometry_are_locked() {
+        let theme = include_str!("../ui/dist/theme.css");
+        for needle in [
+            "--radius-card: 12px",
+            "--radius-ctl: 6px",
+            "--radius-inset: 4px",
+            "--shadow-overlay",
+        ] {
+            assert!(theme.contains(needle), "设计令牌缺少：{needle}");
+        }
+        assert!(
+            !theme.contains("--shadow-card"),
+            "卡片阴影已退役，令牌里不能残留"
+        );
+
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            "font-size: 14px;\n  line-height: 20px;",
+            "font-family: var(--font-display);",
+            "font-size: 20px;\n  line-height: 28px;",
+            "grid-template-columns: 186px",
+            "height: 40px;",
+            "height: 32px;",
+            "border-radius: var(--radius-ctl);",
+            "border-radius: var(--radius-card);",
+        ] {
+            assert!(css.contains(needle), "窗口壳/基线缺少：{needle}");
+        }
+        for banned in [
+            "backdrop-filter: blur(22px)",
+            "--shadow-card",
+            "@keyframes page-in",
+            "@keyframes card-in",
+        ] {
+            assert!(
+                !css.contains(banned),
+                "旧口径残留：{banned}；先确认是否登记为例外"
+            );
         }
     }
 }

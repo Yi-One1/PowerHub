@@ -6,9 +6,9 @@ html, body {
   height: 100%;
   margin: 0;
   overflow: hidden;
-  font-family: var(--font);
-  font-size: 13.5px;
-  line-height: 1.5;
+  font-family: var(--font-text);
+  font-size: 14px;
+  line-height: 20px;
   color: var(--ink);
   background: var(--bg);
   user-select: none;
@@ -55,10 +55,11 @@ symbol { overflow: visible; }
   color: var(--accent);
 }
 
-.tb-name { font-size: 13px; font-weight: 600; letter-spacing: 0.1px; }
+.tb-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .tb-name b { font-weight: 600; color: var(--ink-2); }
 .tb-version {
-  font-size: 11.5px;
+  font-family: var(--mono);
+  font-size: 12px;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
   user-select: text;
@@ -80,7 +81,7 @@ symbol { overflow: visible; }
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent-ink);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   user-select: none;
@@ -88,14 +89,14 @@ symbol { overflow: visible; }
 }
 .update-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .update-cta {
-  height: 22px;
+  height: 24px;
   padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-ctl);
   background: var(--accent);
   color: var(--on-accent);
   font-size: 12px;
-  font-family: inherit;
+  font-family: var(--font-small);
   cursor: pointer;
   white-space: nowrap;
 }
@@ -151,23 +152,23 @@ symbol { overflow: visible; }
 }
 
 .brand-mark { width: 26px; height: 26px; color: var(--accent); flex: none; }
-.brand-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.brand-name { font-size: 13px; font-weight: 600; letter-spacing: -0.1px; }
-.brand-en { font-size: 11.5px; color: var(--ink-2); letter-spacing: 0.2px; }
-.brand-version { font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.brand-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.brand-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
+.brand-en { font-size: 12px; color: var(--ink-2); letter-spacing: 0; }
+.brand-version { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .settings-entry {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: 32px;
   padding: 0 8px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   background: transparent;
   color: var(--ink-2);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   text-align: left;
   cursor: default;
   transition: background 0.12s ease, color 0.12s ease;
@@ -180,8 +181,8 @@ symbol { overflow: visible; }
 .section-nav { display: flex; flex-direction: column; gap: 2px; }
 .section-nav .nav-item { padding: 0 10px; }
 .nav-empty {
-  padding: 10px 10px;
-  font-size: 12.5px;
+  padding: 10px;
+  font-size: 12px;
   color: var(--ink-3);
 }
 
@@ -195,11 +196,11 @@ symbol { overflow: visible; }
   padding: 0 10px;
   border: 0;
   border-left: 2px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   background: transparent;
   color: var(--ink-2);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 14px;
   text-align: left;
   cursor: default;
   transition: background 0.12s ease, color 0.12s ease;
@@ -223,7 +224,7 @@ symbol { overflow: visible; }
 }
 
 .sync {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-3);
   text-align: center;
   font-variant-numeric: tabular-nums;
@@ -243,11 +244,7 @@ symbol { overflow: visible; }
   background-clip: content-box;
 }
 
-.page { max-width: 720px; margin: 0 auto; animation: page-in 0.28s ease both; }
-@keyframes page-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: none; }
-}
+.page { max-width: 720px; margin: 0 auto; }
 
 .page-head {
   display: flex;
@@ -256,8 +253,15 @@ symbol { overflow: visible; }
   gap: 16px;
   margin-bottom: 20px;
 }
-.page-head h1 { margin: 0 0 4px; font-size: 20px; font-weight: 600; letter-spacing: -0.2px; }
-.page-head p { margin: 0; font-size: 13px; color: var(--ink-2); }
+.page-head h1 {
+  margin: 0 0 4px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+.page-head p { margin: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }
 
 .head-chip {
   height: 24px;
@@ -290,19 +294,10 @@ symbol { overflow: visible; }
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--card);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: blur(22px) saturate(150%);
-  animation: card-in 0.34s cubic-bezier(0.2, 0.7, 0.3, 1) both;
-  animation-delay: calc(var(--i, 0) * 45ms);
-  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+  transition: background 0.12s ease, border-color 0.12s ease;
 }
-@keyframes card-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.99); }
-  to { opacity: 1; transform: none; }
-}
-.device-card:hover { transform: translateY(-1px); background: var(--card-hover); border-color: var(--line-strong); }
 .device-card.offline { opacity: 0.62; }
 
 .gauge { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
@@ -376,22 +371,22 @@ symbol { overflow: visible; }
 .search {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
+  gap: 8px;
+  height: 32px;
   padding: 0 10px;
   width: 220px;
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius-ctl);
   background: var(--card);
 }
-.search svg { width: 15px; height: 15px; color: var(--ink-3); flex: none; }
+.search svg { width: 16px; height: 16px; color: var(--ink-3); flex: none; }
 .search input {
   border: 0;
   outline: 0;
   background: transparent;
   width: 100%;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 14px;
   color: var(--ink);
 }
 .search input::placeholder { color: var(--ink-3); }
@@ -409,10 +404,8 @@ symbol { overflow: visible; }
 
 .card {
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--card);
-  box-shadow: var(--shadow-card);
-  backdrop-filter: blur(22px) saturate(150%);
   overflow: hidden;
 }
 
@@ -766,9 +759,9 @@ input[type="color"] {
   max-width: calc(100vw - 48px);
   padding: 20px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--card);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-overlay);
   animation: modal-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 @keyframes modal-in { from { opacity: 0; transform: translateY(6px) scale(0.99); } to { opacity: 1; transform: none; } }

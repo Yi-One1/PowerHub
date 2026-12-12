@@ -4,6 +4,8 @@
 //! 现在由 tauri-build 提供带 PerMonitorV2 的默认清单正合适。
 
 fn main() {
+    // `tauri-build` 不会自动盯着前端目录：只改 HTML/CSS/JS 时资源会停在旧版本。
+    println!("cargo:rerun-if-changed=ui/dist");
     tauri_build::try_build(tauri_build::Attributes::new())
         .expect("tauri-build 失败：tauri.conf.json 不合法或前端资源缺失");
 }

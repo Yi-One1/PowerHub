@@ -34,6 +34,14 @@ pub fn update_pref(
     Ok(shared.state())
 }
 
+/// 同步原生标题栏明暗；界面每次换肤（含跟随系统变化）后调用。
+#[tauri::command]
+pub fn set_window_theme(window: tauri::Window, dark: bool) {
+    if let Ok(hwnd) = window.hwnd() {
+        ph_shell::chrome::set_dark_title_bar(hwnd.0 as isize, dark);
+    }
+}
+
 /// 启用 / 停用设备。
 #[tauri::command]
 pub fn set_device_enabled(

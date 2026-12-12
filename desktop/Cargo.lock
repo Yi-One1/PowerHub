@@ -2442,7 +2442,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "ph-app"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "ph-core",
  "ph-hid",
@@ -2457,14 +2457,14 @@ dependencies = [
 
 [[package]]
 name = "ph-core"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "ph-hid"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "ph-core",
  "serde_json",
@@ -2473,7 +2473,7 @@ dependencies = [
 
 [[package]]
 name = "ph-monitor"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "ph-core",
  "ph-hid",
@@ -2481,7 +2481,7 @@ dependencies = [
 
 [[package]]
 name = "ph-shell"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "ph-core",
  "windows 0.58.0",

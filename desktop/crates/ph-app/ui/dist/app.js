@@ -27,6 +27,7 @@ let settingsSignature = "";
 let settingsRowElements = new Map();
 let colorTimers = new Map();
 let errorTimer = 0;
+let nativeDark = null;
 const COLOR_DEBOUNCE_MS = 350;
 
 init();
@@ -933,6 +934,11 @@ function applyTheme() {
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.accent = accent;
   document.documentElement.dataset.accentDot = storedAccent;
+  const isDark = theme === "dark";
+  if (isDark !== nativeDark) {
+    nativeDark = isDark;
+    invoke("set_window_theme", { dark: isDark }).catch(() => { nativeDark = null; });
+  }
 }
 
 /* ---------- 渲染 ---------- */

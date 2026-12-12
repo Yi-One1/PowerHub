@@ -759,7 +759,6 @@ input[type="color"] {
   display: grid;
   place-items: center;
   background: var(--mask);
-  backdrop-filter: blur(2px);
   animation: fade-in 0.14s ease both;
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }

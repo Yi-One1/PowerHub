@@ -903,6 +903,37 @@ mod tests {
         }
     }
 
+    /// 原生标题栏必须跟随页面明暗，不能深色页面顶白条。
+    #[test]
+    fn native_title_bar_follows_the_page_theme() {
+        let commands = include_str!("commands.rs");
+        assert!(
+            commands.contains("pub fn set_window_theme"),
+            "缺少同步标题栏明暗的命令"
+        );
+        let ui = include_str!("ui.rs");
+        assert!(
+            ui.contains("crate::commands::set_window_theme"),
+            "命令必须注册进 invoke_handler"
+        );
+        let chrome = include_str!("../../ph-shell/src/chrome.rs");
+        assert!(
+            chrome.contains("DWMWA_USE_IMMERSIVE_DARK_MODE"),
+            "标题栏明暗要用 DWM 沉浸式属性"
+        );
+        let app = include_str!("../ui/dist/app.js");
+        assert!(
+            app.contains(r#"invoke("set_window_theme", { dark: isDark })"#),
+            "applyTheme 每次换肤后都要同步标题栏"
+        );
+        let declared = app.find("let nativeDark").expect("缺少 nativeDark 声明");
+        let started = app.find("\ninit();").expect("缺少 init 调用");
+        assert!(
+            declared < started,
+            "nativeDark 必须在 init() 之前声明，否则 applyTheme 会撞 TDZ"
+        );
+    }
+
     /// 设备页：卡片、三种电量样式、趋势与空态都由渲染契约锁住。
     #[test]
     fn device_page_contract_is_intact() {
@@ -1015,7 +1046,7 @@ mod tests {
             assert!(css.contains(needle), "窗口壳/基线缺少：{needle}");
         }
         for banned in [
-            "backdrop-filter: blur(22px)",
+            "backdrop-filter",
             "--shadow-card",
             "@keyframes page-in",
             "@keyframes card-in",

@@ -1,11 +1,12 @@
-# 电量中枢 · PowerHub 2.1
+# 电量中枢 · PowerHub 2.2
 
 Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**每台设备一枚图标**，
 实时显示电量、链路与充电状态；设备规则完全配置化，新增型号不需要改代码。
 
-> **当前版本 v2.1.0**（2026-12-10）｜Rust + Tauri 2（WebView2 由 Win11 自带）
-> 安装包：`dist/电量中枢PowerHub_v2.1.0_Setup.exe`；便携版：`dist/电量中枢PowerHub_v2.1.0_Portable.exe`
-> 测试：`cargo test --workspace` 共 **235 项**通过；`clippy -D warnings` 无警告。
+> **当前版本 v2.2.0**（2026-12-12）｜Rust + Tauri 2（WebView2 由 Win11 自带）
+> 安装包：`dist/电量中枢PowerHub-v2.2.0-setup.exe`；便携版：`dist/电量中枢PowerHub-v2.2.0-portable.exe`
+> 测试：`cargo test --workspace` 共 **244 项**通过；`clippy -D warnings` 无警告。
+> 发布说明：[`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md)；验收单：[`docs/ACCEPTANCE_2.2.0.md`](docs/ACCEPTANCE_2.2.0.md)。
 
 ## 一、支持的内置设备
 
@@ -31,7 +32,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
   全部由 CSS 令牌驱动；托盘数字开关。
 - **提醒**：跌破阈值提醒一次，同设备 30 分钟内不重复；全屏时压住、退出后补发。
 - **更新**：窗口打开 / 获得焦点时检查 GitHub 发布；成功检查 10 分钟内不重复，
-  失败退避 60 秒且不打扰。安装版下载 `Setup`、校验 SHA-256 后静默安装并重启；
+  失败退避 60 秒且不打扰。安装版下载短横线命名的 `-setup.exe`、校验 SHA-256 后静默安装并重启；
   便携版打开对应发布页。发现新版本时标题栏出现胶囊；关于页展示更新状态与更新内容。
 - **常驻**：单实例；关闭按钮在「隐藏到托盘」档隐藏窗口、「退出程序」档二次确认后退出；
   托盘菜单「退出」直接结束进程。支持 `--main` / `--settings`，第二实例会跳到对应页面。
@@ -48,23 +49,30 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 # 双击仓库根的「1. 一键启动预览.bat」也可以（会先关旧实例）
 cd desktop
 
-cargo test --workspace        # 235 项
+cargo test --workspace        # 244 项
 cargo clippy --workspace --all-targets -- -D warnings
 
 cargo run -p ph-app --bin powerhub        # 启动主程序
 cargo run -p ph-hid --bin ph-probe        # 真机逐台读数
 cargo run -p ph-hid --bin ph-probe -- --enum   # 只枚举 HID 接口
 
-cargo tauri build             # 产出 NSIS 安装包
+cargo tauri build             # 产出 NSIS 安装包（原始名）
 ```
 
-打包产物（`desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/`）：
+发布打包用仓库根脚本，会跑测试、构建、改名并写 SHA-256：
 
-- `PowerHub_2.1.0_x64-setup.exe`：当前用户安装，免管理员；卸载项在「应用和功能」。
-- 便携版取同目录 `release/powerhub.exe`：单独一个文件即可运行，数据在 exe 同级 `data`。
+```powershell
+pwsh -NoProfile -File build.ps1
+pwsh -NoProfile -File build.ps1 -LegacySetup   # 仅 2.2.0：额外生成旧客户端兼容包
+```
 
-发布时统一改名为 `电量中枢PowerHub_v<版本>_Setup.exe` / `_Portable.exe` 放进 `dist/`；
-GitHub 上传会自动去掉资产名里的中文。
+`dist/` 产物：
+
+- `电量中枢PowerHub-v2.2.0-setup.exe`：当前用户安装，免管理员；卸载项在「应用和功能」。
+- `电量中枢PowerHub-v2.2.0-portable.exe`：单独一个文件即可运行，数据在 exe 同级 `data`。
+- `电量中枢PowerHub_v2.2.0_Setup.exe`：仅 2.2.0 生成一次，供 2.1.0 旧客户端自动更新。
+- 每个产物都有同名 `.sha256`（`<hash>  <文件名>`）。
+- GitHub 上传会自动去掉资产名里的中文，线上名为 `PowerHub-v2.2.0-setup.exe` 等。
 
 ## 四、目录结构
 
@@ -72,7 +80,7 @@ GitHub 上传会自动去掉资产名里的中文。
 PowerHub/
 ├─ config/devices.json           ★ 内置设备规则（编译期嵌入）
 ├─ desktop/
-│  ├─ Cargo.toml                 workspace 与版本号（2.1.0）
+│  ├─ Cargo.toml                 workspace 与版本号（2.2.0）
 │  └─ crates/
 │     ├─ ph-core/                产品常量、数据目录、设备清单/偏好解析
 │     ├─ ph-hid/                 HID 枚举、HID++ / 厂商查询 / XInput、ph-probe

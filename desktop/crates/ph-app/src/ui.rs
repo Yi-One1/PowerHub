@@ -90,6 +90,7 @@ pub fn open(
                 .invoke_handler(tauri::generate_handler![
                     crate::commands::get_state,
                     crate::commands::update_pref,
+                    crate::commands::set_window_theme,
                     crate::commands::set_device_enabled,
                     crate::commands::set_device_color,
                     crate::commands::set_device_style,

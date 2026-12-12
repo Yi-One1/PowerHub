@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-12-12　版本：**v2.2.0**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.2.0 设计优化与打包命名已完成，已发布 GitHub Release。
+> 状态：2.2.0 已发布；同日完成 Win11 UI 复核修复（未发版，已提交 main）。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 > 本文件是给「下一次会话」的交接单：先读第一、三、四、六节。
 
@@ -10,7 +10,7 @@
 | 项 | 值 |
 |---|---|
 | 版本 | **2.2.0**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 由单测锁死 |
-| 测试 | `cargo test --workspace` **244 项**（ph-app 68 / ph-core 40 / ph-hid 57 / ph-monitor 33 / ph-shell 46）；clippy 无警告 |
+| 测试 | `cargo test --workspace` **248 项**（ph-app 72 / ph-core 40 / ph-hid 57 / ph-monitor 33 / ph-shell 46）；clippy 无警告 |
 | 发布 | tag `v2.2.0` + GitHub Release：安装版 / 便携版 / 2.1.0 兼容包 |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；六节设置页；自绘托盘菜单；原生标题栏跟随明暗 |
 | 产物 | `dist/电量中枢PowerHub-v2.2.0-setup.exe` / `-portable.exe` / `_v2.2.0_Setup.exe`（兼容包，仅本版） |
@@ -39,6 +39,18 @@
 - 删除对话框遮罩的 `backdrop-filter`，改为只变暗不模糊。
 - 打包不再生成 `.sha256`，发布哈希直接取 GitHub Release 资产的 digest。
 
+### 2.2.0 · UI 规范复核修复（2026-12-12）
+
+代码提交 `e2edb4f`；审计基准是 `win11-desktop-ui-standards`，并与 BarWright / Barline 对照。
+
+- 12px 全部归 `Segoe UI Variable Small`（等宽除外）并锁 16px 行高；关于页 key 降到 12。
+- 外阴影改 `--shadow-rgb`；对话框圆角按官方 ContentDialog 定 8px；更新按钮 22px。
+- 最大化 / 还原双态：`isMaximized`、`onResized`、还原图标与 `aria-label` 同步。
+- 关闭行为切到「退出程序」先二次确认；设备页 / 数据节补节级「恢复默认设置」。
+- 数据节重置只删外部目录覆盖，不清缓存；设备节重置只清显示与排序，不改设备清单。
+- 修复静态版本号、页面滚动复位、设置节 `aria-current`、关于页更新按钮初始主次态。
+- 测试 248 项通过；clippy 无警告；`app.js` 语法与 CSS 大括号配对通过。
+
 ### 2.1.0 / 2.0.0
 
 - **2.1.0（2026-12-10）**：按 Win11 规范做主题、设置模型、控件、关于页、启动关闭、
@@ -51,7 +63,7 @@
 - **版本**：2.2.0 是 MINOR。界面重做 + 打包命名，配置、数据目录与 2.1.0 兼容；
   真正移除旧命名兼容包时再考虑 3.0.0。
 - **设计基线**：Fluent 2 / Win11，见 `PROJECT-DESIGN.md`；例外只登记标题栏 40、
-  图标 18、卡片 12、控件 6、紧凑按钮 24 等。改值顺序：先文档 → 再令牌 → 最后测试。
+  图标 18、卡片 12、对话框 8、控件 6、紧凑按钮 24 等。改值顺序：先文档 → 再令牌 → 最后测试。
 - **主题**：只保留「跟随系统 / 浅色 / 深色 / 自定义」+ 五套主题色；
   柔光玻璃与纯白退役，旧字段只用于迁移。见 [ADR-0001](docs/adr/0001-retire-glass-backgrounds.md)。
 - **每设备托盘图标**：保留，偏离规范 §9「托盘与 exe 共用同一个 .ico」。
@@ -67,7 +79,9 @@
 - **数据目录**：默认跟着程序走；「更改…」写 `%APPDATA%\BatteryGlass\data_dir.txt`
   外部覆盖，重启生效；「恢复默认」删除覆盖文件。
 - **关闭行为**：两档「隐藏到托盘 / 退出程序」；关闭按钮在退出档下二次确认；
-  托盘菜单「退出」直接结束进程。
+  设置页把隐藏切到退出时也先确认；托盘菜单「退出」直接结束进程。
+- **恢复默认**：监测 / 显示 / 启动 / 设备 / 数据五节页头都有入口；设备节只清显示与排序，
+  数据节只删外部目录覆盖，且不清日志缓存。
 - **设备规则**：仓库根 `config/devices.json` 为内置模板；用户层在
   `<数据目录>\devices.json`；内置 `version` 变化时整体刷新 `protocol` 段。
 
@@ -80,8 +94,7 @@
 4. **代码签名**：未签名，SmartScreen 会提示未知发布者。
 5. **发布页截图**：界面截图只放本地 `.screenshots/`，不入库、不上发布页。
 6. **可能的后继能力**：每设备独立阈值、诊断包导出、tag → CI 自动构建。
-7. **发布后清理**：`.screenshots` 中间截图、旧 `.sha256`、临时 CDP 脚本已清理；
-   `%LOCALAPPDATA%\cn.yi-one1.powerhub\EBWebView` 缓存 32.53 MB 未动，等确认。
+7. **发布后清理**：`.screenshots` 保留本地验收截图（不入库）；`%LOCALAPPDATA%\cn.yi-one1.powerhub\EBWebView` 32.56 MB 未动，等确认。
 
 ## 五、发布记录
 
@@ -100,7 +113,7 @@
 
 ## 六、接续要点
 
-- **跑测试**：`cd desktop` → `cargo test --workspace`（244 项）；
+- **跑测试**：`cd desktop` → `cargo test --workspace`（248 项）；
   静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口。
 - **启动**：仓库根 `1. 一键启动预览.bat`，或 `cargo run -p ph-app --bin powerhub`；

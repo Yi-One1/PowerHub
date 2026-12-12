@@ -701,14 +701,13 @@ fn data_section(data_dir: &str) -> Section {
             .at_defaults(true),
         ],
     );
-    Section {
-        id: "data".to_string(),
-        title: "数据与缓存".to_string(),
-        subtitle: "数据目录、外部覆盖与日志缓存。".to_string(),
-        resettable: false,
-        at_defaults: true,
-        groups: vec![group],
-    }
+    Section::new(
+        "data",
+        "数据与缓存",
+        "数据目录、外部覆盖与日志缓存。",
+        true,
+        vec![group],
+    )
 }
 
 fn choose_data_action() -> Value {
@@ -794,7 +793,7 @@ fn about_section(version: &str, installed: bool) -> Section {
         vec![
             Row::new(
                 "update",
-                "更新状态",
+                "状态",
                 "",
                 Control::new(
                     "update",
@@ -928,7 +927,7 @@ mod tests {
 
         let update = about.groups[2].rows[0].control.kind.as_str();
         assert_eq!(update, "update", "更新组必须用更新控件");
-        assert_eq!(about.groups[2].rows[0].label, "更新状态");
+        assert_eq!(about.groups[2].rows[0].label, "状态");
         assert_ne!(
             about.groups[2].rows[0].label, about.groups[2].title,
             "行标签不得与组标题重复"
@@ -1013,7 +1012,7 @@ mod tests {
         let devices = model.sections.iter().find(|s| s.id == "devices").unwrap();
         assert!(devices.at_defaults);
         let data = model.sections.iter().find(|s| s.id == "data").unwrap();
-        assert!(!data.resettable);
+        assert!(data.resettable);
         let about = model.sections.iter().find(|s| s.id == "about").unwrap();
         assert!(!about.resettable);
     }
@@ -1069,7 +1068,7 @@ mod tests {
             .find(|section| section.id == "data")
             .unwrap();
         assert_eq!(data.title, "数据与缓存");
-        assert!(!data.resettable);
+        assert!(data.resettable);
         assert_eq!(data.groups[0].title, "位置与缓存");
         let labels: Vec<&str> = data.groups[0]
             .rows

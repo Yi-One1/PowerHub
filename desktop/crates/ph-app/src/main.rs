@@ -396,7 +396,7 @@ fn note(tag: &str, line: &str) {
     logging::note(ph_core::LOG_FILE_NAME, tag, line);
 }
 
-/// `--version` 的一行输出：`电量中枢 PowerHub v2.1.0`。
+/// `--version` 的一行输出：`电量中枢 PowerHub v2.2.0`。
 ///
 /// 纯函数：不碰 stdout，便于单测锁死格式。
 fn version_line() -> String {
@@ -587,6 +587,7 @@ mod tests {
             "page-devices",
             "page-settings",
             "device-grid",
+            "btn-reset-devices",
             "id=\"settings-body\"",
             "id=\"section-nav\"",
             "id=\"search-empty\"",
@@ -627,6 +628,7 @@ mod tests {
             "close_behavior",
             "requestClose",
             "openQuitConfirm",
+            "openCloseBehaviorConfirm",
             "quit_app",
             "powerhub:close-exit",
         ] {
@@ -1025,8 +1027,10 @@ mod tests {
         let theme = include_str!("../ui/dist/theme.css");
         for needle in [
             "--radius-card: 12px",
+            "--radius-dialog: 8px",
             "--radius-ctl: 6px",
             "--radius-inset: 4px",
+            "--shadow-rgb",
             "--shadow-overlay",
         ] {
             assert!(theme.contains(needle), "设计令牌缺少：{needle}");
@@ -1046,6 +1050,7 @@ mod tests {
             "height: 32px;",
             "border-radius: var(--radius-ctl);",
             "border-radius: var(--radius-card);",
+            "border-radius: var(--radius-dialog);",
         ] {
             assert!(css.contains(needle), "窗口壳/基线缺少：{needle}");
         }
@@ -1100,5 +1105,85 @@ mod tests {
             weights.iter().all(|weight| [400, 600].contains(weight)),
             "出现非 400/600 字重：{weights:?}"
         );
+    }
+
+    /// 12px 是 Small 光学尺寸：除等宽文本外，必须挂 `--font-small` 并配 16px 行高。
+    #[test]
+    fn twelve_px_rules_use_small_and_sixteen_px_line_height() {
+        let css = include_str!("../ui/dist/styles.css");
+        let mut rest = css;
+        let mut checked = 0;
+        while let Some(open) = rest.find('{') {
+            let selector = rest[..open].trim();
+            let after = &rest[open + 1..];
+            let Some(close) = after.find('}') else {
+                break;
+            };
+            let body = &after[..close];
+            if body.contains("font-size: 12px") {
+                checked += 1;
+                assert!(
+                    body.contains("font-family: var(--font-small)")
+                        || body.contains("font-family: var(--mono)"),
+                    "12px 规则必须使用 Small 或等宽字体：{selector}"
+                );
+                assert!(
+                    body.contains("line-height: 16px"),
+                    "12px 规则必须配 16px 行高：{selector}"
+                );
+            }
+            rest = &after[close + 1..];
+        }
+        assert!(checked >= 20, "12px 规则数量异常，只检查到 {checked} 条");
+    }
+
+    /// 所有外阴影必须引用主题阴影令牌，深色/自定义主题才能一起变化。
+    #[test]
+    fn box_shadows_use_the_theme_token() {
+        let css = include_str!("../ui/dist/styles.css");
+        for line in css.lines() {
+            let Some(pos) = line.find("box-shadow:") else {
+                continue;
+            };
+            let value = line[pos + "box-shadow:".len()..].trim();
+            if value.contains("inset") {
+                continue;
+            }
+            assert!(
+                value.contains("var(--shadow-rgb)") || value.contains("var(--shadow-overlay)"),
+                "外阴影必须走主题令牌：{line}"
+            );
+        }
+    }
+
+    /// 静态壳版本必须跟 crate 版本一致，JS 未加载时不能露出旧版本。
+    #[test]
+    fn static_shell_version_matches_the_crate() {
+        let html = include_str!("../ui/dist/index.html");
+        let version = format!("v{}", env!("CARGO_PKG_VERSION"));
+        assert_eq!(
+            html.matches(&version).count(),
+            2,
+            "标题栏与侧栏必须各有一个当前版本号"
+        );
+        assert!(!html.contains("v2.1.0"), "静态壳不能残留旧版本号");
+    }
+
+    /// 最大化按钮必须有还原态；关闭行为切到退出时必须先确认。
+    #[test]
+    fn maximize_restore_and_close_behavior_confirmation_are_wired() {
+        let html = include_str!("../ui/dist/index.html");
+        assert!(html.contains("ico-win-restore"), "标题栏缺少还原图标");
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "isMaximized",
+            "onResized",
+            "ico-win-restore",
+            "setMaxButton",
+            "openCloseBehaviorConfirm",
+            "modalMode = \"close-exit\"",
+        ] {
+            assert!(js.contains(needle), "窗口状态脚本缺少：{needle}");
+        }
     }
 }

@@ -385,6 +385,17 @@ impl Shared {
 
     /// 恢复某一节的默认值。
     pub fn reset_section(&self, section: &str) -> Result<(), String> {
+        if section == "data" {
+            if !ph_core::paths::clear_pointer(&ph_core::paths::pointer_file()) {
+                return Err(String::from("删除数据目录覆盖文件失败"));
+            }
+            ph_shell::logging::note(
+                ph_core::LOG_FILE_NAME,
+                "数据",
+                "数据目录覆盖已删除，重启后回到默认位置",
+            );
+            return Ok(());
+        }
         if section == "startup"
             && ph_shell::autostart::is_enabled()
             && !ph_shell::autostart::apply(false)

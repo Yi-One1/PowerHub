@@ -22,6 +22,7 @@ let currentPage = "devices";
 let currentSection = "monitor";
 let searchQuery = "";
 let pendingSection = null;
+let pendingChoice = null;
 let modalMode = "reset";
 let settingsSignature = "";
 let settingsRowElements = new Map();
@@ -64,8 +65,35 @@ async function init() {
 
 function bindWindowControls() {
   $("#btn-min").addEventListener("click", () => appWindow && appWindow.minimize());
-  $("#btn-max").addEventListener("click", () => appWindow && appWindow.toggleMaximize());
+  $("#btn-max").addEventListener("click", async () => {
+    if (!appWindow) return;
+    await appWindow.toggleMaximize();
+    await syncMaxButton();
+  });
+  if (appWindow && typeof appWindow.onResized === "function") {
+    appWindow.onResized(() => { void syncMaxButton(); }).catch(() => {});
+  }
+  void syncMaxButton();
   $("#btn-close").addEventListener("click", requestClose);
+}
+
+function setMaxButton(maximized) {
+  const button = $("#btn-max");
+  if (!button) return;
+  const label = maximized ? "还原" : "最大化";
+  button.setAttribute("aria-label", label);
+  button.title = label;
+  const use = button.querySelector("use");
+  if (use) use.setAttribute("href", maximized ? "#ico-win-restore" : "#ico-win-max");
+}
+
+async function syncMaxButton() {
+  if (!appWindow || typeof appWindow.isMaximized !== "function") return;
+  try {
+    setMaxButton(await appWindow.isMaximized());
+  } catch {
+    // 状态读取失败时保留当前图标，不影响窗口操作。
+  }
 }
 
 function closeBehavior() {
@@ -205,6 +233,7 @@ function syncUpdateUI() {
   if (action) {
     action.textContent = label;
     action.disabled = disabled;
+    action.classList.toggle("primary", active);
   }
 
   const notes = $("#about-update-notes");
@@ -228,6 +257,7 @@ function bindNavigation() {
   });
   $("#btn-open-settings").addEventListener("click", () => switchPage("settings"));
   $("#btn-back").addEventListener("click", () => switchPage("devices"));
+  $("#btn-reset-devices").addEventListener("click", () => openConfirm("devices"));
   $("#btn-refresh").addEventListener("click", () => act(() => invoke("refresh_now").then(() => null)));
 }
 
@@ -235,12 +265,17 @@ function switchPage(page) {
   if (!page) return;
   currentPage = page;
   $$(".nav-item[data-page]").forEach((button) => {
-    button.classList.toggle("active", button.dataset.page === page);
+    const active = button.dataset.page === page;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
   $("#page-devices").classList.toggle("hidden", page !== "devices");
   $("#page-settings").classList.toggle("hidden", page !== "settings");
   $("#side-devices").classList.toggle("hidden", page !== "devices");
   $("#side-settings").classList.toggle("hidden", page !== "settings");
+  const content = $("#page-devices").closest(".content");
+  if (content) content.scrollTop = 0;
   clearSearch();
   if (page === "settings") {
     if (!currentSection) currentSection = state?.settings?.sections?.[0]?.id || "monitor";
@@ -254,7 +289,10 @@ function selectSection(section) {
   if (!section) return;
   currentSection = section;
   $$("#section-nav .nav-item").forEach((button) => {
-    button.classList.toggle("active", button.dataset.section === section);
+    const active = button.dataset.section === section;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
   });
   $$("#settings-body .settings-section").forEach((item) => {
     item.classList.toggle("hidden", item.dataset.section !== section);
@@ -381,15 +419,19 @@ function bindSettings() {
   });
 }
 
-function applySegmentChoice(seg, choice, focus) {
+function applySegmentChoice(seg, choice, focus, skipConfirm = false) {
+  const numeric = seg.dataset.numeric === "true";
+  const value = numeric ? Number(choice.dataset.value) : choice.dataset.value;
+  if (!skipConfirm && seg.dataset.controlKey === "close_behavior" && value === "exit" && closeBehavior() !== "exit") {
+    openCloseBehaviorConfirm(seg, choice);
+    return;
+  }
   $$("button", seg).forEach((item) => {
     const active = item === choice;
     item.setAttribute("aria-checked", String(active));
     item.tabIndex = active ? 0 : -1;
   });
   if (focus) choice.focus();
-  const numeric = seg.dataset.numeric === "true";
-  const value = numeric ? Number(choice.dataset.value) : choice.dataset.value;
   act(() => invokeAction(readAction(seg), value));
 }
 
@@ -660,7 +702,7 @@ function renderControl(control, enabled, label) {
     case "update":
       return `<div class="update-line" data-update-row="about">
         <span class="update-status" id="about-update-status">尚未检查更新</span>
-        <button class="btn compact primary" id="about-update-action" data-update-action="about">检查更新</button>
+        <button class="btn compact" id="about-update-action" data-update-action="about">检查更新</button>
       </div>`;
     default:
       return "";
@@ -778,6 +820,9 @@ function syncSettings(sections) {
     if (value && control.kind === "value") value.textContent = control.value;
   });
 
+  const deviceSection = sections.find((section) => section.id === "devices");
+  const deviceReset = $("#btn-reset-devices");
+  if (deviceReset) deviceReset.disabled = !deviceSection || deviceSection.atDefaults;
   $$("[data-reset-section]").forEach((button) => {
     const section = sections.find((item) => item.id === button.dataset.resetSection);
     button.disabled = !section || section.atDefaults;
@@ -833,7 +878,10 @@ function applySearch() {
   if (query && matches.length && !matches.includes(currentSection)) {
     currentSection = matches[0];
     $$("#section-nav .nav-item").forEach((button) => {
-      button.classList.toggle("active", button.dataset.section === currentSection);
+      const active = button.dataset.section === currentSection;
+      button.classList.toggle("active", active);
+      if (active) button.setAttribute("aria-current", "page");
+      else button.removeAttribute("aria-current");
     });
   }
 
@@ -857,9 +905,14 @@ function bindModal() {
   $("#modal-ok").addEventListener("click", () => {
     const mode = modalMode;
     const section = pendingSection;
+    const choice = pendingChoice;
     closeConfirm();
     if (mode === "quit") {
       act(() => invoke("quit_app").then(() => null));
+      return;
+    }
+    if (mode === "close-exit" && choice) {
+      applySegmentChoice(choice.seg, choice.choice, false, true);
       return;
     }
     if (section) {
@@ -874,18 +927,43 @@ function bindModal() {
 function openConfirm(section) {
   modalMode = "reset";
   pendingSection = section;
+  pendingChoice = null;
   $("#modal-title").textContent = `恢复「${SECTION_NAMES[section] || section}」的默认设置`;
-  $("#modal-text").textContent = "只会重置这一节，设备清单与其它设置不受影响。";
+  $("#modal-text").textContent = resetCopy(section);
   $("#modal-ok").className = "btn primary";
   $("#modal-ok").textContent = "恢复默认";
   $("#modal").classList.remove("hidden");
   $("#modal-ok").focus();
 }
 
+function resetCopy(section) {
+  if (section === "devices") {
+    return "会清除设备颜色、样式、排序与托盘显示设置；设备清单不受影响。";
+  }
+  if (section === "data") {
+    return "会删除外部数据目录覆盖，重启后回到程序同级 data；缓存不会被清空。";
+  }
+  return "只会重置这一节，设备清单与其它设置不受影响。";
+}
+
+function openCloseBehaviorConfirm(seg, choice) {
+  if (!$("#modal").classList.contains("hidden")) return;
+  modalMode = "close-exit";
+  pendingSection = null;
+  pendingChoice = { seg, choice };
+  $("#modal-title").textContent = "把关闭按钮改为退出程序？";
+  $("#modal-text").textContent = "之后点关闭按钮会先二次确认，确认后才退出。";
+  $("#modal-ok").className = "btn danger";
+  $("#modal-ok").textContent = "改为退出";
+  $("#modal").classList.remove("hidden");
+  $("#modal-cancel").focus();
+}
+
 function openQuitConfirm() {
   if (!$("#modal").classList.contains("hidden")) return;
   modalMode = "quit";
   pendingSection = null;
+  pendingChoice = null;
   $("#modal-title").textContent = "退出 PowerHub？";
   $("#modal-text").textContent = "窗口将关闭并结束电量监测，下次启动后才会恢复。";
   $("#modal-ok").className = "btn danger";
@@ -896,6 +974,7 @@ function openQuitConfirm() {
 
 function closeConfirm() {
   pendingSection = null;
+  pendingChoice = null;
   modalMode = "reset";
   $("#modal").classList.add("hidden");
 }

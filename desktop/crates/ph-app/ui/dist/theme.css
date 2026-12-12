@@ -63,9 +63,11 @@
   --scroll-thumb-hover: #b0b0b0;
 
   --titlebar: var(--rail);
-  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.18);
+  --shadow-rgb: 0, 0, 0;
+  --shadow-overlay: 0 16px 40px rgba(var(--shadow-rgb), 0.18);
 
   --radius-card: 12px;
+  --radius-dialog: 8px;
   --radius-ctl: 6px;
   --radius-inset: 4px;
 
@@ -149,7 +151,7 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --scroll-thumb-hover: #5e5e5e;
 
   --titlebar: var(--rail);
-  --shadow-overlay: 0 16px 40px rgba(0, 0, 0, 0.5);
+  --shadow-overlay: 0 16px 40px rgba(var(--shadow-rgb), 0.5);
 }
 
 /* 自定义：固定浅色底 + 五套主题色 */

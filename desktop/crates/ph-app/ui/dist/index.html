@@ -41,6 +41,10 @@
     <symbol id="ico-down" viewBox="0 0 24 24"><path d="m6 10 6 6 6-6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="ico-win-min" viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
     <symbol id="ico-win-max" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+    <symbol id="ico-win-restore" viewBox="0 0 24 24">
+      <rect x="6" y="9" width="9" height="9" rx="1" fill="none" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M9 6h8a1 1 0 0 1 1 1v8" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    </symbol>
     <symbol id="ico-win-close" viewBox="0 0 24 24"><path d="m7.5 7.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></symbol>
     <symbol id="ico-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
   </svg>
@@ -50,7 +54,7 @@
       <div class="tb-brand" data-tauri-drag-region>
         <svg class="app-mark" aria-hidden="true"><use href="#ico-battery"/></svg>
         <span class="tb-name">电量中枢 <b>PowerHub</b></span>
-        <span class="tb-version mono" id="tb-version">v2.1.0</span>
+        <span class="tb-version mono" id="tb-version">v2.2.0</span>
       </div>
       <div class="titlebar-update hidden" id="titlebar-update">
         <span class="update-pill" id="tb-update-pill" role="button" tabindex="0">新版本</span>
@@ -71,11 +75,11 @@
             <div class="brand-text">
               <span class="brand-name">电量中枢</span>
               <span class="brand-en">PowerHub</span>
-              <span class="brand-version mono" id="side-version">v2.1.0</span>
+              <span class="brand-version mono" id="side-version">v2.2.0</span>
             </div>
           </div>
           <nav class="nav" aria-label="主导航">
-            <button class="nav-item active" data-page="devices">
+            <button class="nav-item active" data-page="devices" aria-current="page">
               <svg><use href="#ico-devices"/></svg><span>设备</span>
             </button>
           </nav>
@@ -110,7 +114,10 @@
               <h1>设备</h1>
               <p id="device-subtitle">正在读取设备…</p>
             </div>
-            <div class="head-chip" id="chip">读取中</div>
+            <div class="head-actions">
+              <button class="btn ghost compact" id="btn-reset-devices" disabled>恢复默认设置</button>
+              <div class="head-chip" id="chip">读取中</div>
+            </div>
           </div>
           <div class="device-grid" id="device-grid"></div>
           <div class="empty-state hidden" id="devices-empty">

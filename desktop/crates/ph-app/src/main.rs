@@ -663,8 +663,18 @@ mod tests {
             "width: 40px",
             "height: 23px",
             "translateX(17px)",
+            "height: 32px;",
+            "font-size: 14px;",
+            ".btn.compact { height: 24px;",
+            "font-size: 12px;",
+            "border-radius: var(--radius-ctl);",
+            ".icon-btn {\n  width: 24px;",
+            "@media (prefers-reduced-motion: reduce)",
         ] {
             assert!(css.contains(needle), "样式缺少控件契约：{needle}");
+        }
+        for banned in ["filter: brightness", "font-weight: 500", "border-radius: 8px"] {
+            assert!(!css.contains(banned), "控件旧口径残留：{banned}");
         }
     }
 
@@ -829,6 +839,7 @@ mod tests {
             "--font-display: \"Segoe UI Variable Display\"",
             "--font-text: \"Segoe UI Variable Text\"",
             "--font-small: \"Segoe UI Variable Small\"",
+            "--on-danger: #ffffff",
             "[data-theme=\"dark\"]",
             "--accent: var(--raw-orange)",
             "--raw-orange: #e8730c",
@@ -987,5 +998,45 @@ mod tests {
                 "旧口径残留：{banned}；先确认是否登记为例外"
             );
         }
+
+        // 字号与字重白名单：Fluent 梯度只有 12/14/18/20/28，字重只有 400/600。
+        let mut sizes = Vec::new();
+        let mut weights = Vec::new();
+        for line in css.lines() {
+            if let Some(pos) = line.find("font-size:") {
+                let value = line[pos + "font-size:".len()..]
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                let px = value.strip_suffix("px").unwrap_or_else(|| {
+                    panic!("字号必须写 px：{line}");
+                });
+                sizes.push(px.parse::<u32>().unwrap_or_else(|_| panic!("字号无法解析：{line}")));
+            }
+            if let Some(pos) = line.find("font-weight:") {
+                let value = line[pos + "font-weight:".len()..]
+                    .split(';')
+                    .next()
+                    .unwrap_or("")
+                    .trim();
+                weights.push(
+                    value
+                        .parse::<u32>()
+                        .unwrap_or_else(|_| panic!("字重无法解析：{line}")),
+                );
+            }
+        }
+        for size in [12, 14, 18, 20, 28] {
+            assert!(sizes.contains(&size), "字号梯度缺少 {size}px");
+        }
+        assert!(
+            sizes.iter().all(|size| [12, 14, 18, 20, 28].contains(size)),
+            "出现梯度外字号：{sizes:?}"
+        );
+        assert!(
+            weights.iter().all(|weight| [400, 600].contains(weight)),
+            "出现非 400/600 字重：{weights:?}"
+        );
     }
 }

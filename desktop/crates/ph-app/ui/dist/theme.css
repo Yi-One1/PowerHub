@@ -43,6 +43,7 @@
   --danger-ink: #9a2f27;
   --danger-wash: #fdf3f2;
   --danger-line: #f3c9c5;
+  --on-danger: #ffffff;
   --ok: #2fc48a;
   --ok-ink: #12734a;
   --ok-wash: rgba(47, 196, 138, 0.14);
@@ -128,6 +129,7 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --danger-ink: #ff9d96;
   --danger-wash: #3a2327;
   --danger-line: #5a3439;
+  --on-danger: #1a1a1a;
   --ok: #2fc48a;
   --ok-ink: #7fe0b4;
   --ok-wash: rgba(47, 196, 138, 0.16);

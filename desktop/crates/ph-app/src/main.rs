@@ -909,6 +909,43 @@ mod tests {
         );
     }
 
+    /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。
+    #[test]
+    fn settings_page_contract_is_intact() {
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".group { margin-bottom: 12px; }",
+            ".group-head h2 { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }",
+            "min-height: 56px;",
+            ".row-label span { font-size: 14px; line-height: 20px; font-weight: 400; }",
+            ".info-value { font-size: 14px; color: var(--ink); line-height: 20px;",
+            "grid-template-columns: 84px minmax(0, 1fr)",
+            ".update-status { flex: 1; min-width: 0; font-size: 14px;",
+            "border-radius: var(--radius-ctl);",
+        ] {
+            assert!(css.contains(needle), "设置页样式缺少：{needle}");
+        }
+        for gone in [".device-setting", ".about-row", ".ds-name"] {
+            assert!(!css.contains(gone), "废弃样式未清理：{gone}");
+        }
+
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            !js.contains(".device-setting, .about-row"),
+            "搜索选择器还在引用已删除的行类型"
+        );
+
+        let settings = include_str!("settings.rs");
+        for needle in [
+            "\"隐藏\"",
+            "\"退出\"",
+            "隐藏到托盘可继续监测",
+            "Control::button(\"data.change\", \"更改\"",
+        ] {
+            assert!(settings.contains(needle), "设置文案缺少：{needle}");
+        }
+    }
+
     /// 2.2.0 设计基线：字号梯度、圆角三档、间距与去玻璃都必须锁住。
     #[test]
     fn design_tokens_and_shell_geometry_are_locked() {

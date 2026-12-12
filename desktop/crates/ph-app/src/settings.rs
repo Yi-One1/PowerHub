@@ -482,13 +482,13 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
     let row_close = Row::new(
         "close_behavior",
         "关闭窗口时",
-        "隐藏到托盘可继续监测；退出程序会结束监测，下次启动再恢复",
+        "隐藏到托盘可继续监测；退出会结束监测，下次启动再恢复",
         segment(
             "close_behavior",
             json!(close_behavior_of(prefs)),
             &[
-                (json!(CLOSE_HIDE), "隐藏到托盘"),
-                (json!(CLOSE_EXIT), "退出程序"),
+                (json!(CLOSE_HIDE), "隐藏"),
+                (json!(CLOSE_EXIT), "退出"),
             ],
         ),
     )
@@ -669,7 +669,7 @@ fn data_section(data_dir: &str) -> Section {
                 "data_change",
                 "更改数据目录",
                 "选择文件夹后写入外部覆盖文件，重启生效",
-                Control::button("data.change", "更改…", choose_data_action()),
+                Control::button("data.change", "更改", choose_data_action()),
             )
             .at_defaults(true),
             Row::new(
@@ -1048,7 +1048,7 @@ mod tests {
             .iter()
             .map(|choice| choice.label.as_str())
             .collect();
-        assert_eq!(choices, ["隐藏到托盘", "退出程序"]);
+        assert_eq!(choices, ["隐藏", "退出"]);
         assert_eq!(
             close
                 .control
@@ -1091,7 +1091,7 @@ mod tests {
         assert_eq!(copy.action["command"], "copy_data_dir");
         let change = &data.groups[0].rows[2].control;
         assert_eq!(change.kind, "button");
-        assert_eq!(change.text.as_deref(), Some("更改…"));
+        assert_eq!(change.text.as_deref(), Some("更改"));
         assert_eq!(change.action["command"], "choose_data_dir");
         let reset = &data.groups[0].rows[3].control;
         assert_eq!(reset.action["command"], "reset_data_dir");

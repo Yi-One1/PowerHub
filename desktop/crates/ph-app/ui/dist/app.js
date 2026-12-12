@@ -812,7 +812,7 @@ function applySearch() {
     $$(".group", section).forEach((group) => {
       const groupTitle = ($("h2", group)?.textContent || "").toLowerCase();
       const groupHit = !query || sectionHit || groupTitle.includes(query);
-      const rows = $$(".row, .device-setting, .about-row", group);
+      const rows = $$(".row", group);
       let anyRowHit = false;
       rows.forEach((row) => {
         const rowHit = !query || groupHit || row.textContent.toLowerCase().includes(query);

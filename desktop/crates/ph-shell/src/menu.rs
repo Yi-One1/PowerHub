@@ -85,6 +85,10 @@ const RADIUS: f32 = 8.0;
 /// 行高。
 const ROW_HEIGHT: f32 = 36.0;
 
+/// 菜单正文与图标的字号（与主界面 14 / 16 对齐）。
+const UI_FONT_PX: f32 = 14.0;
+const ICON_FONT_PX: f32 = 16.0;
+
 /// 左右内边距。
 const SIDE_PADDING: f32 = 16.0;
 
@@ -486,7 +490,7 @@ impl Fonts {
         let ui_status = unsafe {
             GdipCreateFont(
                 ui_family,
-                (13.0 * scale).max(11.0),
+                (UI_FONT_PX * scale).max(12.0),
                 0,
                 UnitPixel,
                 &mut ui_font,
@@ -507,7 +511,7 @@ impl Fonts {
         let icon_status = unsafe {
             GdipCreateFont(
                 icon_family,
-                (15.0 * scale).max(12.0),
+                (ICON_FONT_PX * scale).max(13.0),
                 0,
                 UnitPixel,
                 &mut icon_font,
@@ -1858,6 +1862,14 @@ mod tests {
         assert_eq!(metrics.card_h, 124);
         assert_eq!(metrics.row_at(50), Some(1));
         assert_eq!(metrics.row_at(43), None, "分隔线不是行");
+    }
+
+    #[test]
+    fn typography_matches_the_main_window() {
+        assert_eq!(UI_FONT_PX, 14.0);
+        assert_eq!(ICON_FONT_PX, 16.0);
+        assert_eq!(ROW_HEIGHT, 36.0);
+        assert_eq!(RADIUS, 8.0, "浮层圆角取官方 OverlayCornerRadius");
     }
 
     #[test]

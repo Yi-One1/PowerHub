@@ -82,8 +82,10 @@ PowerHub/
 │        ├─ ui/dist/             HTML / CSS / JS 前端产物（随二进制内嵌）
 │        ├─ icons/icon.ico       应用与安装包图标
 │        └─ tauri.conf.json      Tauri 与 NSIS 配置
+├─ PROJECT-DESIGN.md             Fluent 2 选型与例外记录
 ├─ docs/                         规范计划、ADR、发布说明、协议记录
 ├─ progress.md                   会话交接单（新对话先读它）
+├─ build.ps1                     发布构建、命名与 SHA-256（pwsh 7）
 └─ 1. 一键启动预览.bat            调试版启动脚本
 ```
 
@@ -136,8 +138,14 @@ PowerHub/
 - 版本唯一来源：`desktop/Cargo.toml` 的 workspace `version`；
   `tauri.conf.json` 的 `version` 由单测锁死，两边不一致会测试失败。
 - SemVer：不兼容变更 → MAJOR；向下兼容的新功能 → MINOR；向下兼容的修复 → PATCH。
-- 发布流程：改版本 → 全量测试 → `cargo tauri build` → 产物改名进 `dist/` →
-  提交、打 `v<版本>` tag → `gh release create` 上传安装版与便携版。
+- 打包：`pwsh -NoProfile -File build.ps1`。脚本会跑全量测试、`cargo tauri build`、
+  复制到 `dist/` 并写 SHA-256，不上传、不打 tag。
+- 命名（2.2.0 起）：`电量中枢PowerHub-v<版本>-setup.exe` / `…-portable.exe`。
+  GitHub 会剥掉中文，实际上传名是 `PowerHub-v<版本>-setup.exe`；更新器按剥掉后的英文名精确匹配。
+- **2.2.0 额外上传一次** `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），供 2.1.0
+  旧客户端自动更新；2.3.0 起不再提供下划线命名。新客户端只认短横线命名。
+- 发布流程：改版本 → `build.ps1 -LegacySetup`（仅 2.2.0）→ 提交、打 `v<版本>` tag →
+  `gh release create` 上传安装版、便携版、兼容包与各自 `.sha256`。
 - 1.x（Python）源码已从 `v2.0.0` 起移除；需要回看或回滚时从 tag `v1.10.1` 取。
 
 ## 七、已知限制

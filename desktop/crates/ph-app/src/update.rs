@@ -2,7 +2,8 @@
 //!
 //! # 边界
 //!
-//! * 只认自己的 tag 与 `_Setup.exe` 资产，不会把别的产品当更新。
+//! * 只认自己的 tag 与 `PowerHub-v<版本>-setup.exe` 资产，不会把别的产品当更新。
+//!   2.1.0 及更早的下划线命名（`_v…_Setup.exe`）只作为一次性的兼容上传，新客户端忽略。
 //! * **只有安装版能自动替换**。便携版没有可依附的安装目录，只打开对应发布页。
 //! * 安装包优先用 GitHub 资产的 `digest`（sha256）；老发布没有 digest 时，
 //!   读取同名 `.sha256`。两者都拿不到就不自动安装，避免"下载到什么就执行什么"。
@@ -59,8 +60,7 @@ pub const RELEASE_PAGE: &str = "https://github.com/Yi-One1/PowerHub/releases";
 pub const POLICY: Policy = Policy {
     tag_prefix: "v",
     accept_plain_v: false,
-    asset_prefix: "PowerHub",
-    asset_suffix: "_Setup.exe",
+    asset_stem: "PowerHub",
     exe_name: "powerhub.exe",
     user_agent: "PowerHub",
     temp_prefix: "powerhub-update",
@@ -123,16 +123,31 @@ pub struct Policy {
     pub tag_prefix: &'static str,
     /// 是否同时接受不带前缀的 `v1.2.3`（历史发布兼容）。
     pub accept_plain_v: bool,
-    /// 安装包文件名前缀，例如 `PowerHub`（拼成 `PowerHub_v<版本>_Setup.exe`）。
-    pub asset_prefix: &'static str,
-    /// 安装包文件名后缀。
-    pub asset_suffix: &'static str,
+    /// 安装包文件名主干，例如 `PowerHub`（拼成 `PowerHub-v<版本>-setup.exe`）。
+    pub asset_stem: &'static str,
     /// 安装器写入的程序文件名。
     pub exe_name: &'static str,
     /// HTTP `User-Agent` 里的产品名。
     pub user_agent: &'static str,
     /// `%TEMP%` 里的目录/文件前缀。
     pub temp_prefix: &'static str,
+}
+
+impl Policy {
+    /// 2.2.0 起的安装包名：`PowerHub-v2.2.0-setup.exe`。
+    ///
+    /// 中文前缀由 GitHub 上传时剥掉，更新器只按剥掉后的英文名精确匹配。
+    pub fn setup_asset_name(&self, version: &str) -> String {
+        format!("{}-v{version}-setup.exe", self.asset_stem)
+    }
+
+    /// 2.1.0 及更早客户端认识的旧名：`PowerHub_v2.2.0_Setup.exe`。
+    ///
+    /// 只用于 2.2.0 发布时的兼容包命名；更新器**不**用它做匹配。
+    #[cfg(test)]
+    pub fn legacy_setup_asset_name(&self, version: &str) -> String {
+        format!("{}_v{version}_Setup.exe", self.asset_stem)
+    }
 }
 
 /// 交给窗口显示的更新状态。
@@ -610,7 +625,7 @@ pub fn pick_release(
             .and_then(Value::as_str)
             .unwrap_or(RELEASE_PAGE)
             .to_string();
-        let setup_name = format!("{}_v{version}{}", policy.asset_prefix, policy.asset_suffix);
+        let setup_name = policy.setup_asset_name(version);
         let sha_name = format!("{setup_name}.sha256");
         let assets = release.get("assets").and_then(Value::as_array);
         let find_asset = |name: &str| {
@@ -865,10 +880,8 @@ pub fn stage(policy: &Policy, status: &Status) -> Result<PathBuf, String> {
 
     let dir = std::env::temp_dir().join(format!("{}-{version}", policy.temp_prefix));
     std::fs::create_dir_all(&dir).map_err(|e| format!("创建临时目录失败：{e}"))?;
-    let setup = dir.join(format!(
-        "{}_v{version}{}",
-        policy.asset_prefix, policy.asset_suffix
-    ));
+    let setup_name = policy.setup_asset_name(version);
+    let setup = dir.join(&setup_name);
     let agent = format!("{}/{}", policy.user_agent, status.current);
 
     ph_shell::net::download(setup_url, &setup, &agent, 120_000)?;
@@ -877,7 +890,7 @@ pub fn stage(policy: &Policy, status: &Status) -> Result<PathBuf, String> {
     let expected = match (&status.setup_digest, &status.setup_sha_url) {
         (Some(digest), _) => digest.clone(),
         (None, Some(sha_url)) => {
-            let sha_file = dir.join(format!("{}_v{version}.sha256", policy.asset_prefix));
+            let sha_file = dir.join(format!("{setup_name}.sha256"));
             ph_shell::net::download(sha_url, &sha_file, &agent, 30_000)?;
             let text = std::fs::read_to_string(&sha_file)
                 .map_err(|e| format!("读取 .sha256 失败：{e}"))?;
@@ -1140,8 +1153,7 @@ mod tests {
     const TEST_POLICY: Policy = Policy {
         tag_prefix: "testproduct-v",
         accept_plain_v: false,
-        asset_prefix: "TestProduct",
-        asset_suffix: "_setup.exe",
+        asset_stem: "TestProduct",
         exe_name: "testproduct-app.exe",
         user_agent: "TestProduct",
         temp_prefix: "testproduct-update",
@@ -1151,10 +1163,10 @@ mod tests {
       {"tag_name":"v1.5.6","draft":false,"prerelease":false,"html_url":"https://example/shade",
        "assets":[{"name":"ShadeBar_v1.5.6.exe","browser_download_url":"https://example/shadebar.exe"}]},
       {"tag_name":"testproduct-v0.3.0","draft":false,"prerelease":false,"html_url":"https://example/tp3",
-       "assets":[{"name":"TestProduct_v0.3.0_setup.exe","browser_download_url":"https://example/setup3",
+       "assets":[{"name":"TestProduct-v0.3.0-setup.exe","browser_download_url":"https://example/setup3",
                   "digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333"}]},
       {"tag_name":"testproduct-v0.4.0","draft":false,"prerelease":false,"html_url":"https://example/tp4",
-       "assets":[{"name":"TestProduct_v0.4.0_setup.exe","browser_download_url":"https://example/setup4",
+       "assets":[{"name":"TestProduct-v0.4.0-setup.exe","browser_download_url":"https://example/setup4",
                   "digest":"sha256:4444444444444444444444444444444444444444444444444444444444444444"}]}
     ]"#;
 
@@ -1186,6 +1198,61 @@ mod tests {
     }
 
     /// Release 正文要能解析出来，并压成可读纯文本。
+    #[test]
+    fn asset_names_follow_the_hyphen_scheme() {
+        assert_eq!(
+            TEST_POLICY.setup_asset_name("2.2.0"),
+            "TestProduct-v2.2.0-setup.exe"
+        );
+        assert_eq!(
+            TEST_POLICY.legacy_setup_asset_name("2.2.0"),
+            "TestProduct_v2.2.0_Setup.exe",
+            "旧客户端按大写 Setup 精确匹配，兼容包不能写成小写"
+        );
+    }
+
+    #[test]
+    fn new_updater_ignores_the_legacy_asset() {
+        let json = r#"[
+          {"tag_name":"testproduct-v2.2.0","draft":false,"prerelease":false,
+           "html_url":"https://example/release",
+           "assets":[
+             {"name":"TestProduct_v2.2.0_Setup.exe","browser_download_url":"https://example/legacy",
+              "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+           ]}
+        ]"#;
+        let candidate = pick_release(&TEST_POLICY, json, "1.0.0")
+            .expect("样例合法")
+            .expect("仍应认出新版本");
+        assert_eq!(candidate.version, "2.2.0");
+        assert!(
+            candidate.setup_url.is_none(),
+            "新客户端只认短横线命名，不能去下兼容包"
+        );
+    }
+
+    #[test]
+    fn new_asset_wins_when_both_names_exist() {
+        let json = r#"[
+          {"tag_name":"testproduct-v2.2.0","draft":false,"prerelease":false,
+           "html_url":"https://example/release",
+           "assets":[
+             {"name":"TestProduct_v2.2.0_Setup.exe","browser_download_url":"https://example/legacy",
+              "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+             {"name":"TestProduct-v2.2.0-setup.exe","browser_download_url":"https://example/new",
+              "digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+           ]}
+        ]"#;
+        let candidate = pick_release(&TEST_POLICY, json, "1.0.0")
+            .expect("样例合法")
+            .expect("应选中 2.2.0");
+        assert_eq!(
+            candidate.setup_url.as_deref(),
+            Some("https://example/new"),
+            "同版本同时存在两种命名时，必须走新命名"
+        );
+    }
+
     #[test]
     fn release_body_becomes_plain_text() {
         let json = r##"[{
@@ -1279,9 +1346,9 @@ mod tests {
     fn only_sha256_digest_is_accepted() {
         let json = r#"[{"tag_name":"testproduct-v0.6.0","html_url":"https://example/tp6",
           "assets":[
-            {"name":"TestProduct_v0.6.0_setup.exe","browser_download_url":"https://example/setup6",
+            {"name":"TestProduct-v0.6.0-setup.exe","browser_download_url":"https://example/setup6",
              "digest":"md5:abc"},
-            {"name":"TestProduct_v0.6.0_setup.exe.sha256","browser_download_url":"https://example/sha6"}
+            {"name":"TestProduct-v0.6.0-setup.exe.sha256","browser_download_url":"https://example/sha6"}
           ]}]"#;
         let candidate = pick_release(&TEST_POLICY, json, "0.5.0")
             .expect("样例合法")
@@ -1436,8 +1503,8 @@ mod tests {
           {"tag_name":"testproduct-v0.5.0","draft":false,"prerelease":false,
            "html_url":"https://example/tp5",
            "assets":[
-             {"name":"TestProduct_v0.5.0_setup.exe","browser_download_url":"https://example/setup5"},
-             {"name":"TestProduct_v0.5.0_setup.exe.sha256","browser_download_url":"https://example/setup5.sha256"}
+             {"name":"TestProduct-v0.5.0-setup.exe","browser_download_url":"https://example/setup5"},
+             {"name":"TestProduct-v0.5.0-setup.exe.sha256","browser_download_url":"https://example/setup5.sha256"}
            ]}
         ]"#;
         let candidate = pick_release(&TEST_POLICY, sample, "0.4.0")
@@ -1452,7 +1519,7 @@ mod tests {
 
     #[test]
     fn sha256_file_parses_hash_and_filename() {
-        let text = format!("{}  TestProduct_v0.5.0_setup.exe\n", "a".repeat(64));
+        let text = format!("{}  TestProduct-v0.5.0-setup.exe\n", "a".repeat(64));
         assert_eq!(parse_sha256_file(&text).expect("合法"), "a".repeat(64));
         assert!(parse_sha256_file("not-a-hash").is_err());
     }

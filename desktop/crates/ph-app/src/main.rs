@@ -876,6 +876,33 @@ mod tests {
         }
     }
 
+    /// 发布资产命名：更新器与打包脚本必须用同一套短横线命名。
+    #[test]
+    fn release_asset_names_are_locked() {
+        let update = include_str!("update.rs");
+        for needle in [
+            "format!(\"{}-v{version}-setup.exe\", self.asset_stem)",
+            "format!(\"{}_v{version}_Setup.exe\", self.asset_stem)",
+        ] {
+            assert!(update.contains(needle), "更新器命名缺少：{needle}");
+        }
+        assert!(
+            !update.contains("asset_suffix"),
+            "下划线后缀已退役，不能再从 Policy 拼旧名"
+        );
+
+        let script = include_str!("../../../../build.ps1");
+        for needle in [
+            "${cnName}-v${version}-setup.exe",
+            "${cnName}-v${version}-portable.exe",
+            "${cnName}_v${version}_Setup.exe",
+            "-LegacySetup",
+            "Get-FileHash",
+        ] {
+            assert!(script.contains(needle), "打包脚本缺少：{needle}");
+        }
+    }
+
     /// 设备页：卡片、三种电量样式、趋势与空态都由渲染契约锁住。
     #[test]
     fn device_page_contract_is_intact() {

@@ -80,8 +80,8 @@
 4. **代码签名**：未签名，SmartScreen 会提示未知发布者。
 5. **发布页截图**：界面截图只放本地 `.screenshots/`，不入库、不上发布页。
 6. **可能的后继能力**：每设备独立阈值、诊断包导出、tag → CI 自动构建。
-7. **发布后清理（待授权）**：`.screenshots` 中间截图、旧 `.sha256`、临时 CDP 脚本、
-   WebView2 缓存；清单已列，等用户确认后删除。
+7. **发布后清理**：`.screenshots` 中间截图、旧 `.sha256`、临时 CDP 脚本已清理；
+   `%LOCALAPPDATA%\cn.yi-one1.powerhub\EBWebView` 缓存 32.53 MB 未动，等确认。
 
 ## 五、发布记录
 

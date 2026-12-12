@@ -655,6 +655,10 @@ mod tests {
         ] {
             assert!(js.contains(needle), "脚本缺少控件契约：{needle}");
         }
+        assert!(
+            js.contains("class=\"value\">${escapeHtml(formatControlValue(control))}"),
+            "滑块数值必须用正文 Text 字体，不再混入等宽字体"
+        );
         let css = include_str!("../ui/dist/styles.css");
         for needle in [
             ".toggle.busy",
@@ -823,6 +827,7 @@ mod tests {
             "grid-template-columns: 84px minmax(0, 1fr)",
             ".update-notes",
             "max-height: 240px",
+            "line-height: 20px;",
             ".info-icon",
         ] {
             assert!(css.contains(needle), "关于页/更新样式缺少：{needle}");
@@ -838,9 +843,9 @@ mod tests {
 
         let theme = include_str!("../ui/dist/theme.css");
         for needle in [
-            "--font-display: \"Segoe UI Variable Display\"",
+            "--font-display: \"Segoe UI Variable Display\", \"Segoe UI Variable Text\"",
             "--font-text: \"Segoe UI Variable Text\"",
-            "--font-small: \"Segoe UI Variable Small\"",
+            "--font-small: \"Segoe UI Variable Small\", \"Segoe UI Variable Text\"",
             "--on-danger: #ffffff",
             "[data-theme=\"dark\"]",
             "--accent: var(--raw-orange)",
@@ -994,6 +999,8 @@ mod tests {
             "min-height: 56px;",
             ".row-label span { font-size: 14px; line-height: 20px; font-weight: 400; }",
             ".info-value { font-size: 14px; color: var(--ink); line-height: 20px;",
+            ".value { font-size: 14px; line-height: 20px; font-family: var(--font-text);",
+            "min-width: 52px; text-align: right; font-variant-numeric: tabular-nums;",
             "grid-template-columns: 84px minmax(0, 1fr)",
             ".update-status { flex: 1; min-width: 0; font-size: 14px;",
             "border-radius: var(--radius-ctl);",
@@ -1003,6 +1010,10 @@ mod tests {
         for gone in [".device-setting", ".about-row", ".ds-name"] {
             assert!(!css.contains(gone), "废弃样式未清理：{gone}");
         }
+        assert!(
+            !css.contains(".value { font-size: 12px"),
+            "滑块数值不能退回 12px；必须与行标签同为 14/20"
+        );
 
         let js = include_str!("../ui/dist/app.js");
         assert!(

@@ -12,9 +12,9 @@
 :root {
   color-scheme: light;
 
-  --font-display: "Segoe UI Variable Display", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   --font-text: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
-  --font-small: "Segoe UI Variable Small", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  --font-small: "Segoe UI Variable Small", "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
   --font: var(--font-text);
   --mono: "Cascadia Mono", "Consolas", "Microsoft YaHei UI", monospace;
 

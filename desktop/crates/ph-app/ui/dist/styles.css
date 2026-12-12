@@ -511,12 +511,12 @@ symbol { overflow: visible; }
   max-height: 240px;
   overflow: auto;
   white-space: pre-wrap;
-  line-height: 1.7;
+  line-height: 20px;
   font-family: var(--font-text);
   font-size: 14px;
   color: var(--ink-2);
 }
-.value { font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink-2); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.value { font-size: 14px; line-height: 20px; font-family: var(--font-text); color: var(--ink-2); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
 .mono { font-family: var(--mono); }
 button:focus-visible, input:focus-visible, .path:focus-visible {
   outline: 2px solid var(--accent);

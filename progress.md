@@ -64,6 +64,9 @@
 - 同步更正 `win11-desktop-ui-standards`：滑块数值不再要求 mono；更新正文改 14/20；
   字号梯度补 18/24 与 28/36；验收清单同步。
 - 全量 248 项测试通过，clippy 无警告。
+- 预览脚本读取 `desktop\target\x86_64-pc-windows-msvc\debug\powerhub.exe`；
+  从仓库根用 `--manifest-path` 构建会落到另一个 `target\debug`，容易验收旧界面。
+  以后先在 `desktop` 目录执行 `cargo build -p ph-app`，再确认 x86 产物时间戳。
 
 ### 2.1.0 / 2.0.0
 

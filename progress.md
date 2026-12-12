@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-12-12　版本：**v2.2.1**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.2.1 已完成全量测试与本地打包，待推送 GitHub / 发布 Release。
+> 状态：2.2.1 已发布（tag + GitHub Release）；全量测试与打包已完成。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 > 本文件是给「下一次会话」的交接单：先读第一、三、四、六节。
 
@@ -11,7 +11,7 @@
 |---|---|
 | 版本 | **2.2.1**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳由单测锁死 |
 | 测试 | `cargo test --workspace` **248 项**（ph-app 72 / ph-core 40 / ph-hid 57 / ph-monitor 33 / ph-shell 46）；clippy 无警告 |
-| 发布 | 2.2.0 已发布；2.2.1 待推送 tag `v2.2.1` + GitHub Release |
+| 发布 | tag `v2.2.1` + GitHub Release：安装版 / 便携版；2.2.0 已发布 |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；六节设置页；自绘托盘菜单；原生标题栏跟随明暗 |
 | 产物 | `dist/电量中枢PowerHub-v2.2.1-setup.exe`（1,292,174 字节）/ `-portable.exe`（3,476,480 字节） |
 | 历史包 | `dist/历史版本/` 保留 v1.10.1、v2.0.0、v2.1.0、v2.2.0 的安装版 / 便携版及 2.2.0 一次性兼容包 |
@@ -37,6 +37,9 @@
   `powerhub.exe --version` 输出 `电量中枢 PowerHub v2.2.1`。
 - **仓库体检**：已扫描跟踪文件，未发现 Token、私钥、密码、个人邮箱 / 电话等敏感内容；
   `docs/images/powerhub-devices.png` 为用户授权公开的界面截图。
+- **发布**：tag `v2.2.1` 指向 `f04a170`；GitHub Release 已上传
+  `PowerHub-v2.2.1-setup.exe` / `PowerHub-v2.2.1-portable.exe`（中文名由 GitHub 自动剥离）。
+  发布地址：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.2.1>
 - **旧包归档**：2.2.0 的 setup / portable / `_v2.2.0_Setup.exe` 已移入 `dist/历史版本/`，未删除。
 
 ### 2.2.0 · 设计优化、UI 复核与字体审计（2026-12-12）
@@ -102,12 +105,12 @@
 
 | 版本 | 日期 | tag | 摘要 |
 |---|---|---|---|
-| v2.2.1 | 2026-12-12 | `v2.2.1`（待推） | PATCH：滑块数值 / 更新说明字体与行高修复；README 重排与截图 |
+| v2.2.1 | 2026-12-12 | `v2.2.1` | PATCH：滑块数值 / 更新说明字体与行高修复；README 重排与截图 |
 | v2.2.0 | 2026-12-12 | `v2.2.0` | 设计优化：Fluent 2 基线、设备 / 设置 / 控件 / 托盘菜单重做、原生标题栏跟随；安装包改短横线命名 |
 | v2.1.0 | 2026-12-10 | `v2.1.0` | Win11 UI 规范化：主题、设置模型、控件、关于页、启动关闭、数据缓存、自绘托盘菜单、更新器 |
 | v2.0.0 | 2026-12-09 | `v2.0.0` | Rust + Tauri 2 重写；多托盘图标、Win11 界面、旧数据迁移 |
 
-- 最新 Release：<https://github.com/Yi-One1/PowerHub/releases/latest>
+- 最新 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.2.1>
 - 发布说明：[`docs/RELEASE_NOTES_v2.2.1.md`](docs/RELEASE_NOTES_v2.2.1.md)、
   [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md)、
   [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md)、

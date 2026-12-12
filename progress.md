@@ -53,7 +53,7 @@
 
 ### 2.2.0 · 字体复核（2026-12-12）
 
-提交 `7a4e090`。依据 Microsoft Typography 的 Type Ramp 与 `win11-desktop-ui-standards` 逐项核对，
+提交 `aa60eb1`。依据 Microsoft Typography 的 Type Ramp 与 `win11-desktop-ui-standards` 逐项核对，
 并把项目里与官方字号体系冲突的写法改回去。
 
 - 滑块右侧数值从 `12/16 Small + mono` 改为 **14/20 Text + `tabular-nums`**；

@@ -962,7 +962,7 @@ function syncCloseBehavior() {
 function renderDevices() {
   const grid = $("#device-grid");
   const devices = state.devices.filter((device) => device.enabled && !device.hidden);
-  grid.innerHTML = devices.map((device, index) => deviceCard(device, index)).join("");
+  grid.innerHTML = devices.map((device) => deviceCard(device)).join("");
   const empty = $("#devices-empty");
   empty.classList.toggle("hidden", devices.length > 0);
   if (!devices.length) {
@@ -973,7 +973,7 @@ function renderDevices() {
   }
 }
 
-function deviceCard(device, index) {
+function deviceCard(device) {
   const snap = device.snapshot;
   const level = snap && snap.level !== null ? Number(snap.level) : null;
   const charging = !!(snap && snap.charging);
@@ -984,7 +984,9 @@ function deviceCard(device, index) {
   const offline = !snap || !online;
   const status = snap ? snap.status : "等待首次扫描";
   const chipClass = charging ? "charging" : low ? "low" : sleeping ? "sleeping" : "";
-  const detail = snap && snap.detail ? snap.detail : device.subtitle || device.type_label;
+  const detail = snap && snap.detail ? snap.detail : "";
+  const sub = [device.subtitle, device.type_label]
+    .find((text) => text && text !== device.display_name) || "";
 
   let gauge;
   if (device.style === "bar") {
@@ -1000,38 +1002,38 @@ function deviceCard(device, index) {
         <div class="gauge-center"><div class="gauge-value" style="color:${color}">${level === null ? "—" : level}<small>${level === null ? "" : "%"}</small></div></div>
       </div>`;
   } else {
-    const circumference = 2 * Math.PI * 34;
+    const radius = 36;
+    const circumference = 2 * Math.PI * radius;
     const ratio = level === null ? 0 : Math.max(0, Math.min(100, level)) / 100;
     gauge = `
       <div class="gauge">
-        <svg class="ring" viewBox="0 0 84 84" aria-hidden="true">
-          <circle class="ring-track" cx="42" cy="42" r="34"></circle>
-          <circle class="ring-fill" cx="42" cy="42" r="34"
+        <svg class="ring" viewBox="0 0 88 88" aria-hidden="true">
+          <circle class="ring-track" cx="44" cy="44" r="${radius}"></circle>
+          <circle class="ring-fill" cx="44" cy="44" r="${radius}"
             style="stroke:${charging ? "var(--ok)" : color};stroke-dasharray:${(circumference * ratio).toFixed(1)} ${circumference.toFixed(1)}"></circle>
         </svg>
         <div class="gauge-center">
           ${level === null
-            ? `<svg class="gauge-bolt"><use href="#ico-bolt"/></svg>`
+            ? `<span class="gauge-dash">—</span>`
             : `<div class="gauge-value">${level}<small>%</small></div>`}
         </div>
       </div>`;
   }
 
   return `
-    <article class="device-card ${offline ? "offline" : ""}" style="--i:${index}">
+    <article class="device-card ${offline ? "offline" : ""}">
       ${gauge}
       <div class="device-main">
         <div class="device-title">
           <span class="device-name" title="${escapeHtml(device.display_name)}">${escapeHtml(device.display_name)}</span>
         </div>
-        <div class="device-sub">${escapeHtml(device.subtitle || device.type_label)}</div>
+        <div class="device-sub">${escapeHtml(sub)}</div>
         <div class="device-line">
           <span class="status-chip ${chipClass}">${escapeHtml(status)}</span>
-          ${charging ? `<svg class="gauge-bolt" style="width:14px;height:14px"><use href="#ico-bolt"/></svg>` : ""}
           ${snap && snap.link ? `<span class="link-tag"><i class="dot"></i>${escapeHtml(snap.link)}</span>` : ""}
         </div>
         ${sparkline(snap, color)}
-        <div class="device-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>
+        ${detail ? `<div class="device-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>` : ""}
       </div>
     </article>`;
 }
@@ -1045,6 +1047,7 @@ function sparkline(snap, color) {
   });
   return `
     <svg class="sparkline" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" style="color:${color}">
+      <polygon class="area" points="0,28 ${points.join(" ")} 100,28"></polygon>
       <polyline points="${points.join(" ")}"></polyline>
     </svg>`;
 }

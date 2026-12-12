@@ -283,14 +283,14 @@ symbol { overflow: visible; }
 
 .device-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(292px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
 }
 
 .device-card {
   position: relative;
   display: grid;
-  grid-template-columns: 84px minmax(0, 1fr);
+  grid-template-columns: 88px minmax(0, 1fr);
   gap: 16px;
   padding: 16px;
   border: 1px solid var(--line);
@@ -298,33 +298,49 @@ symbol { overflow: visible; }
   background: var(--card);
   transition: background 0.12s ease, border-color 0.12s ease;
 }
-.device-card.offline { opacity: 0.62; }
+.device-card:hover { background: var(--card-hover); border-color: var(--line-strong); }
+.device-card.offline { opacity: 0.58; }
+.device-card.offline:hover { background: var(--card); border-color: var(--line); }
 
-.gauge { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
-.gauge svg.ring { width: 84px; height: 84px; transform: rotate(-90deg); }
-.gauge .ring-track { stroke: var(--hover); stroke-width: 7; fill: none; }
+.gauge { position: relative; width: 88px; height: 88px; display: grid; place-items: center; }
+.gauge svg.ring { width: 88px; height: 88px; transform: rotate(-90deg); }
+.gauge .ring-track { stroke: var(--line); stroke-width: 6; fill: none; }
 .gauge .ring-fill {
-  stroke-width: 7;
+  stroke-width: 6;
   fill: none;
   stroke-linecap: round;
   transition: stroke-dasharray 0.5s cubic-bezier(0.2, 0.8, 0.2, 1), stroke 0.3s ease;
 }
 .gauge-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
-.gauge-value { font-size: 24px; font-weight: 650; letter-spacing: -0.6px; font-variant-numeric: tabular-nums; }
-.gauge-value small { font-size: 11px; font-weight: 600; color: var(--ink-3); margin-left: 1px; }
-.gauge-bolt { width: 18px; height: 18px; color: var(--ok); filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.18)); }
-.gauge-dash { font-size: 22px; font-weight: 600; color: var(--ink-3); }
+.gauge-value {
+  font-family: var(--font-display);
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 600;
+  letter-spacing: -0.8px;
+  font-variant-numeric: tabular-nums;
+}
+.gauge-value small { font-family: var(--font-small); font-size: 12px; font-weight: 600; color: var(--ink-3); margin-left: 2px; }
+.gauge-bolt { width: 20px; height: 20px; color: var(--ok); }
+.gauge-dash { font-size: 20px; font-weight: 600; color: var(--ink-3); }
 
-.gauge.number-only .gauge-value { font-size: 30px; letter-spacing: -1px; }
+.gauge.number-only .gauge-value { font-size: 28px; letter-spacing: -0.8px; }
 
-.bar-wrap { width: 84px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.bar-track { width: 84px; height: 8px; border-radius: 999px; background: var(--hover); overflow: hidden; }
+.bar-wrap { width: 88px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.bar-track { width: 88px; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 999px; transition: width 0.5s ease, background 0.3s ease; }
 
 .device-main { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .device-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.device-name { font-size: 14.5px; font-weight: 600; letter-spacing: -0.1px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.device-sub { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-name {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.device-sub { font-size: 12px; line-height: 16px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .device-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .status-chip {
@@ -334,7 +350,7 @@ symbol { overflow: visible; }
   height: 22px;
   padding: 0 8px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--hover);
   color: var(--ink-2);
@@ -342,29 +358,30 @@ symbol { overflow: visible; }
 .status-chip.charging { color: var(--ok-ink); background: var(--ok-wash); }
 .status-chip.low { color: var(--danger-ink); background: var(--danger-wash); }
 .status-chip.sleeping { color: var(--warn-ink); background: var(--warn-wash); }
-.link-tag { font-size: 11.5px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; }
+.link-tag { font-size: 12px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; }
 .link-tag .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 
-.sparkline { width: 100%; height: 26px; margin-top: 2px; opacity: 0.9; }
-.sparkline polyline { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-.sparkline .area { stroke: none; opacity: 0.14; }
+.sparkline { width: 100%; height: 28px; margin-top: 2px; color: var(--accent); }
+.sparkline polyline { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.sparkline .area { fill: currentColor; stroke: none; opacity: 0.1; }
 
-.device-detail { font-size: 11.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.device-detail { font-size: 12px; line-height: 16px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .empty-state {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   align-items: center;
   justify-content: center;
-  padding: 40px 20px;
-  margin-top: 20px;
+  min-height: 200px;
+  padding: 40px 24px;
   border: 1px dashed var(--line-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   color: var(--ink-3);
   text-align: center;
 }
-.empty-state strong { color: var(--ink-2); font-size: 14px; }
+.empty-state strong { color: var(--ink-2); font-size: 14px; font-weight: 600; }
+.empty-state span { font-size: 12px; line-height: 16px; }
 
 /* ---------- 设置页 ---------- */
 

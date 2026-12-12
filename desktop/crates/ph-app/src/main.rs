@@ -865,6 +865,50 @@ mod tests {
         }
     }
 
+    /// 设备页：卡片、三种电量样式、趋势与空态都由渲染契约锁住。
+    #[test]
+    fn device_page_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        for needle in ["id=\"device-grid\"", "id=\"devices-empty\"", "id=\"chip\""] {
+            assert!(html.contains(needle), "设备页缺少：{needle}");
+        }
+
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "function deviceCard(device)",
+            "viewBox=\"0 0 88 88\"",
+            "const radius = 36",
+            "class=\"area\"",
+            "gauge-dash",
+            "device.style === \"bar\"",
+            "device.style === \"number\"",
+            "function sparkline",
+        ] {
+            assert!(js.contains(needle), "设备渲染缺少：{needle}");
+        }
+        assert!(
+            !js.contains("--i:"),
+            "卡片错峰入场已退役，渲染里不能再写 --i"
+        );
+
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            "grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))",
+            "grid-template-columns: 88px minmax(0, 1fr)",
+            ".gauge { position: relative; width: 88px; height: 88px;",
+            ".gauge-value {",
+            "font-size: 28px;",
+            ".sparkline .area",
+            ".empty-state strong",
+        ] {
+            assert!(css.contains(needle), "设备页样式缺少：{needle}");
+        }
+        assert!(
+            !css.contains(".device-card:hover { transform"),
+            "卡片悬停不能位移，Win11 卡片不做上浮"
+        );
+    }
+
     /// 2.2.0 设计基线：字号梯度、圆角三档、间距与去玻璃都必须锁住。
     #[test]
     fn design_tokens_and_shell_geometry_are_locked() {

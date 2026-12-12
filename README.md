@@ -14,6 +14,12 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 ---
 
+<p align="center">
+  <img src="docs/images/powerhub-devices.png" alt="PowerHub 设备页：环形电量、连接与充电状态" width="880">
+</p>
+
+<p align="center"><sub>设备页：环形电量、连接与充电状态</sub></p>
+
 ## 功能
 
 - **每设备独立托盘图标**：电池外壳或电量数字两种画法；断连超时自动收起。右键打开 Win11 风格菜单（开机自启 / 主界面 / 设置 / 版本 / 退出）。

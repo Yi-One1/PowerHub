@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-12-12　版本：**v2.2.0**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.2.0 设计优化与打包命名已完成，待上传 GitHub Release。
+> 状态：2.2.0 设计优化与打包命名已完成，已发布 GitHub Release。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 > 本文件是给「下一次会话」的交接单：先读第一、三、四、六节。
 
@@ -11,7 +11,7 @@
 |---|---|
 | 版本 | **2.2.0**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 由单测锁死 |
 | 测试 | `cargo test --workspace` **244 项**（ph-app 68 / ph-core 40 / ph-hid 57 / ph-monitor 33 / ph-shell 46）；clippy 无警告 |
-| 发布 | 待上传：tag `v2.2.0` + GitHub Release（安装版 / 便携版 / 2.1.0 兼容包） |
+| 发布 | tag `v2.2.0` + GitHub Release：安装版 / 便携版 / 2.1.0 兼容包 |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；六节设置页；自绘托盘菜单；原生标题栏跟随明暗 |
 | 产物 | `dist/电量中枢PowerHub-v2.2.0-setup.exe` / `-portable.exe` / `_v2.2.0_Setup.exe`（兼容包，仅本版） |
 
@@ -85,11 +85,11 @@
 
 | 版本 | 日期 | tag | 摘要 |
 |---|---|---|---|
-| v2.2.0 | 2026-12-12 | `v2.2.0`（待打） | 设计优化：Fluent 2 基线、设备 / 设置 / 控件 / 托盘菜单重做、原生标题栏跟随；安装包改短横线命名 |
+| v2.2.0 | 2026-12-12 | `v2.2.0` | 设计优化：Fluent 2 基线、设备 / 设置 / 控件 / 托盘菜单重做、原生标题栏跟随；安装包改短横线命名 |
 | v2.1.0 | 2026-12-10 | `v2.1.0` | Win11 UI 规范化：主题、设置模型、控件、关于页、启动关闭、数据缓存、自绘托盘菜单、更新器 |
 | v2.0.0 | 2026-12-09 | `v2.0.0` | Rust + Tauri 2 重写；多托盘图标、Win11 界面、旧数据迁移 |
 
-- 发布目标：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.2.0>
+- 最新 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.2.0>
 - 发布说明：[`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md)、
   [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md)、
   [`docs/RELEASE_NOTES_v2.0.0.md`](docs/RELEASE_NOTES_v2.0.0.md)

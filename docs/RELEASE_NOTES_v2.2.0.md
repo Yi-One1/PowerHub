@@ -26,8 +26,9 @@
   `PowerHub-v2.2.0-portable.exe`；**2.2.0 更新器只认短横线命名**。
 - **仅本版额外提供** `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），
   供 2.1.0 旧客户端自动更新；2.3.0 起不再提供下划线命名。
-- 新增 `build.ps1`：全量测试 → `cargo tauri build` → 改名进 `dist/` → 写 SHA-256。
+- 新增 `build.ps1`：全量测试 → `cargo tauri build` → 改名进 `dist/`。
 - 修复前端资源嵌入：`build.rs` 现在跟踪 `ui/dist`，只改 HTML/CSS/JS 也会重新打包。
+- 不再生成 `.sha256` 旁车文件；发布哈希直接使用 GitHub Release 资产的 digest。
 
 ## 兼容性
 
@@ -44,13 +45,13 @@
 
 ## 资产
 
-| 文件 | 大小 | SHA-256 |
-|---|---|---|
-| 电量中枢PowerHub-v2.2.0-setup.exe | 1,291,124 字节 | `7e0e843be4be04191a1e05c6b69c16e8506bb71c0d3c7d90ae64a7438154becd` |
-| 电量中枢PowerHub-v2.2.0-portable.exe | 3,475,456 字节 | `7d2a12dbee442ef0f4d942f48ed68a07c0a4eebcdcf7af481652bb6507c04da8` |
-| 电量中枢PowerHub_v2.2.0_Setup.exe | 1,291,124 字节 | `7e0e843be4be04191a1e05c6b69c16e8506bb71c0d3c7d90ae64a7438154becd` |
+| 文件 | 大小 |
+|---|---|
+| 电量中枢PowerHub-v2.2.0-setup.exe | 1,290,243 字节 |
+| 电量中枢PowerHub-v2.2.0-portable.exe | 3,475,456 字节 |
+| 电量中枢PowerHub_v2.2.0_Setup.exe | 1,290,243 字节 |
 
-GitHub 上传时会自动去掉文件名里的中文。
+GitHub 上传时会自动去掉文件名里的中文；SHA-256 见 Release 资产详情里的 digest。
 
 ## 验证
 
@@ -58,4 +59,4 @@ GitHub 上传时会自动去掉文件名里的中文。
 - 真机：罗技 GPW2（休眠中）、迈从 G98 PRO（100% 充电中）、
   漫步者 G3 MAX（未连接）三张卡显示正常；飞智冰原狼 4 按硬件能力显示链路。
 - 手工验收：浅色 / 深色设备页与设置页、原生标题栏同步、重置对话框、
-  浅色 / 深色托盘菜单、安装包与便携版命名、SHA-256 旁车文件。
+  浅色 / 深色托盘菜单、安装包与便携版命名。

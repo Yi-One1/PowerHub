@@ -1,10 +1,17 @@
 # 电量中枢 · PowerHub 2.2
 
+[![GitHub release](https://img.shields.io/github/v/release/Yi-One1/PowerHub?label=release)](https://github.com/Yi-One1/PowerHub/releases)
+[![License](https://img.shields.io/github/license/Yi-One1/PowerHub)](LICENSE)
+![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078d4)
+
 Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**每台设备一枚图标**，
 实时显示电量、链路与充电状态；设备规则完全配置化，新增型号不需要改代码。
 
+**下载**：[最新 Release](https://github.com/Yi-One1/PowerHub/releases/latest) ·
+安装版 `电量中枢PowerHub-v2.2.0-setup.exe` ·
+便携版 `电量中枢PowerHub-v2.2.0-portable.exe`
+
 > **当前版本 v2.2.0**（2026-12-12）｜Rust + Tauri 2（WebView2 由 Win11 自带）
-> 安装包：`dist/电量中枢PowerHub-v2.2.0-setup.exe`；便携版：`dist/电量中枢PowerHub-v2.2.0-portable.exe`
 > 测试：`cargo test --workspace` 共 **244 项**通过；`clippy -D warnings` 无警告。
 > 发布说明：[`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md)；验收单：[`docs/ACCEPTANCE_2.2.0.md`](docs/ACCEPTANCE_2.2.0.md)。
 
@@ -59,7 +66,7 @@ cargo run -p ph-hid --bin ph-probe -- --enum   # 只枚举 HID 接口
 cargo tauri build             # 产出 NSIS 安装包（原始名）
 ```
 
-发布打包用仓库根脚本，会跑测试、构建、改名并写 SHA-256：
+发布打包用仓库根脚本，会跑测试、构建、改名并放进 `dist/`：
 
 ```powershell
 pwsh -NoProfile -File build.ps1
@@ -71,7 +78,7 @@ pwsh -NoProfile -File build.ps1 -LegacySetup   # 仅 2.2.0：额外生成旧客�
 - `电量中枢PowerHub-v2.2.0-setup.exe`：当前用户安装，免管理员；卸载项在「应用和功能」。
 - `电量中枢PowerHub-v2.2.0-portable.exe`：单独一个文件即可运行，数据在 exe 同级 `data`。
 - `电量中枢PowerHub_v2.2.0_Setup.exe`：仅 2.2.0 生成一次，供 2.1.0 旧客户端自动更新。
-- 每个产物都有同名 `.sha256`（`<hash>  <文件名>`）。
+- 不生成 `.sha256` 文件；哈希直接取 GitHub Release 资产的 digest。
 - GitHub 上传会自动去掉资产名里的中文，线上名为 `PowerHub-v2.2.0-setup.exe` 等。
 
 ## 四、目录结构
@@ -93,7 +100,7 @@ PowerHub/
 ├─ PROJECT-DESIGN.md             Fluent 2 选型与例外记录
 ├─ docs/                         规范计划、ADR、发布说明、协议记录
 ├─ progress.md                   会话交接单（新对话先读它）
-├─ build.ps1                     发布构建、命名与 SHA-256（pwsh 7）
+├─ build.ps1                     发布构建与命名（pwsh 7）
 └─ 1. 一键启动预览.bat            调试版启动脚本
 ```
 
@@ -147,13 +154,13 @@ PowerHub/
   `tauri.conf.json` 的 `version` 由单测锁死，两边不一致会测试失败。
 - SemVer：不兼容变更 → MAJOR；向下兼容的新功能 → MINOR；向下兼容的修复 → PATCH。
 - 打包：`pwsh -NoProfile -File build.ps1`。脚本会跑全量测试、`cargo tauri build`、
-  复制到 `dist/` 并写 SHA-256，不上传、不打 tag。
+  复制到 `dist/`；不生成 `.sha256`，发布后直接用 GitHub Release 资产自带的 digest。
 - 命名（2.2.0 起）：`电量中枢PowerHub-v<版本>-setup.exe` / `…-portable.exe`。
   GitHub 会剥掉中文，实际上传名是 `PowerHub-v<版本>-setup.exe`；更新器按剥掉后的英文名精确匹配。
 - **2.2.0 额外上传一次** `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），供 2.1.0
   旧客户端自动更新；2.3.0 起不再提供下划线命名。新客户端只认短横线命名。
 - 发布流程：改版本 → `build.ps1 -LegacySetup`（仅 2.2.0）→ 提交、打 `v<版本>` tag →
-  `gh release create` 上传安装版、便携版、兼容包与各自 `.sha256`。
+  `gh release create` 上传安装版、便携版、兼容包；哈希由 GitHub 生成。
 - 1.x（Python）源码已从 `v2.0.0` 起移除；需要回看或回滚时从 tag `v1.10.1` 取。
 
 ## 七、已知限制

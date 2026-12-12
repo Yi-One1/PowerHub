@@ -1,7 +1,6 @@
 # PowerHub 2.2.0 验收单
 
-> 本轮只做本地提交与构建，**未推送、未发布、未打 tag**。
-> 验收通过（回复「没问题」）后再执行发布收尾。
+> 状态：2.2.0 已完成验收并发布；本单保留作验收记录。
 
 ## 一、仓库与测试
 
@@ -48,18 +47,19 @@ Get-FileHash .\电量中枢PowerHub-v2.2.0-portable.exe -Algorithm SHA256
 
 预期：
 
-| 文件 | 字节 | SHA-256 |
-|---|---|---|
-| 电量中枢PowerHub-v2.2.0-setup.exe | 1,291,124 | `7e0e843b…54becd` |
-| 电量中枢PowerHub-v2.2.0-portable.exe | 3,475,456 | `7d2a12db…c04da8` |
-| 电量中枢PowerHub_v2.2.0_Setup.exe | 1,291,124 | 与 setup 相同 |
+| 文件 | 字节 |
+|---|---|
+| 电量中枢PowerHub-v2.2.0-setup.exe | 1,290,243 |
+| 电量中枢PowerHub-v2.2.0-portable.exe | 3,475,456 |
+| 电量中枢PowerHub_v2.2.0_Setup.exe | 1,290,243 |
 
+- 本地 `Get-FileHash` 结果应与 GitHub Release 资产详情里的 SHA-256 digest 一致。
 - 安装包属性里 FileVersion / ProductVersion 都应为 `2.2.0`，ProductName 仍为 `PowerHub`。
 - 可选：双击 `-setup.exe` 覆盖安装，确认安装目录仍为 `PowerHub`、卸载项正常；
   安装前先备份 `data`。
-- `_v2.2.0_Setup.exe` 只用于 2.1.0 旧客户端自动更新，本轮不安装。
+- `_v2.2.0_Setup.exe` 只用于 2.1.0 旧客户端自动更新，不单独安装。
 
-## 四、更新器命名（不发布也能查）
+## 四、更新器命名
 
 ```powershell
 cd desktop
@@ -70,7 +70,6 @@ cargo test -p ph-app new_asset_wins_when_both_names_exist
 
 三条都通过，说明新客户端只认 `PowerHub-v2.2.0-setup.exe`，不会被兼容包干扰。
 
-## 五、反馈方式
+## 五、记录
 
-有问题请指出：步骤编号 + 期望 + 实际（截图最好）。我先修，修完重新跑测试与构建；
-全部确认后回复「没问题」，再进入你安排的收尾事项。
+验收中发现的问题已修复并重新构建；后续版本请新建验收单，不复用本单。

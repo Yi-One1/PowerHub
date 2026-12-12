@@ -897,10 +897,14 @@ mod tests {
             "${cnName}-v${version}-portable.exe",
             "${cnName}_v${version}_Setup.exe",
             "-LegacySetup",
-            "Get-FileHash",
+            "GitHub Release 资产自带的 digest",
         ] {
             assert!(script.contains(needle), "打包脚本缺少：{needle}");
         }
+        assert!(
+            !script.contains("Set-Content"),
+            "不再生成 .sha256 旁车文件，哈希用 GitHub digest"
+        );
     }
 
     /// 原生标题栏必须跟随页面明暗，不能深色页面顶白条。

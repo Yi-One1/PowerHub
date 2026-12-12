@@ -3,7 +3,7 @@
 > 目的：记录 Rust 2.x 对 1.x（Python）能力的覆盖、明确不复刻的取舍，
 > 以及 1.x 源码移除后的回滚方式。历史实现可从 tag `v1.10.1` 取回。
 
-## 一、功能对齐（截至 2.1.0）
+## 一、功能对齐（截至 2.2.0）
 
 | 能力 | 1.x（Python） | 2.x（Rust） | 结论 |
 |---|---|---|---|
@@ -81,9 +81,9 @@ cargo tauri build
 - 罗技 GPW2：休眠中（动一下鼠标即可刷新）
 - 飞智冰原狼 4：未连接（手柄未开）
 
-测试与静态检查：`cargo test --workspace` 共 **235 项**通过，
+测试与静态检查：`cargo test --workspace` 共 **244 项**通过，
 `cargo clippy --workspace --all-targets -- -D warnings` 无警告。
 
-安装包（2.1.0，本机构建）：`PowerHub_2.1.0_x64-setup.exe`；
-VERSIONINFO：FileVersion / ProductVersion 均为 2.1.0，产品名 PowerHub；
+安装包（2.2.0，本机构建）：`PowerHub_2.2.0_x64-setup.exe`；
+VERSIONINFO：FileVersion / ProductVersion 均为 2.2.0，产品名 PowerHub；
 未做代码签名（`NotSigned`），首次运行会有 SmartScreen 提示。

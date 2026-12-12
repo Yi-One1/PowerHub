@@ -1,6 +1,6 @@
 # 电量中枢 PowerHub v2.0.0
 
-> 历史版本说明，保留原始发布内容；最新版本见 [`RELEASE_NOTES_v2.1.0.md`](RELEASE_NOTES_v2.1.0.md)。
+> 历史版本说明，保留原始发布内容；最新版本见 [`RELEASE_NOTES_v2.2.0.md`](RELEASE_NOTES_v2.2.0.md)。
 
 2026-12-09 · 相对 v1.10.1 为 **MAJOR**（技术栈重写，不兼容变更）
 

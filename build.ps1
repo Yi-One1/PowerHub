@@ -1,16 +1,17 @@
 # 电量中枢 PowerHub —— 发布构建与命名
 #
 # 用法（必须 pwsh 7）：
-#   ./build.ps1                    全量测试 + 发布构建 + 打包 2.2.0 新命名
+#   ./build.ps1                    全量测试 + 发布构建 + 打包短横线命名
 #   ./build.ps1 -SkipTests         跳过测试（只在已经跑过全量测试时用）
-#   ./build.ps1 -SkipBuild         复用已有 release 产物，只重新命名与算哈希
+#   ./build.ps1 -SkipBuild         复用已有 release 产物，只重新命名
 #   ./build.ps1 -LegacySetup       额外生成一次旧客户端兼容包（只 2.2.0 用）
 #
 # 产物：
 #   dist/电量中枢PowerHub-v<版本>-setup.exe
 #   dist/电量中枢PowerHub-v<版本>-portable.exe
 #   dist/电量中枢PowerHub_v<版本>_Setup.exe        （仅 -LegacySetup）
-#   各自同名 .sha256
+#
+# 不生成 .sha256 文件：发布后直接用 GitHub Release 资产自带的 digest。
 #
 # GitHub 上传时会剥掉中文，资产实际叫 PowerHub-v<版本>-setup.exe；
 # 更新器按剥掉后的英文名精确匹配，所以这里同时打印 GitHub 名。
@@ -89,19 +90,15 @@ New-Item -ItemType Directory -Path $dist -Force | Out-Null
 function Copy-Artifact([string]$source, [string]$name) {
     $target = Join-Path $dist $name
     Copy-Item -LiteralPath $source -Destination $target -Force
-    $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
-    $sidecar = "$target.sha256"
-    Set-Content -LiteralPath $sidecar -Value "$hash  $name" -Encoding utf8
     $github = $name -replace '[^\u0020-\u007E]', ''
     [pscustomobject]@{
         File = $name
         SizeKB = [math]::Round((Get-Item -LiteralPath $target).Length / 1KB, 1)
         GitHub = $github
-        Sha256 = $hash.Substring(0, 16) + "…"
     }
 }
 
-Write-Output "[3/3] 复制到 dist 并计算 SHA-256"
+Write-Output "[3/3] 复制到 dist"
 $artifacts = @()
 $artifacts += Copy-Artifact $setupSrc $setupName
 $artifacts += Copy-Artifact $portableSrc $portableName
@@ -113,7 +110,7 @@ $artifacts | Format-Table -AutoSize | Out-String -Width 200 | Write-Output
 
 if ($LegacySetup) {
     Write-Output "已生成旧客户端兼容包：$legacyName"
-    Write-Output "  只随 2.2.0 上传一次；2.3.0 起只保留短横线命名。"
+    Write-Output "  只随本版上传一次；下一 MINOR 起不再提供下划线命名。"
 }
 
 Write-Output "完成。未上传、未打 tag。"

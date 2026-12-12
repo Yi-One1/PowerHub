@@ -4,7 +4,7 @@
   "_comment": [
     "设备配置：新增外设只需在 devices 数组追加一项，无需改代码。",
     "match            —— 在 HID 设备列表中匹配物理设备（键可省略，省略即不参与过滤）",
-    "  vid / pid      —— USB 厂商号 / 产品号，可写十进制或 0x 十六进制；不确定就先跑 tools/usb_probe.py list",
+    "  vid / pid      —— USB 厂商号 / 产品号，可写十进制或 0x 十六进制；不确定就先跑 cargo run -p ph-hid --bin ph-probe -- --enum",
     "  product_contains —— 产品名/厂商名包含的任意关键字（不区分大小写）",
     "  usage_page     —— HID 顶层 Usage Page（罗技 HID++ 接口为 65280 = 0xFF00）",
     "protocol         —— 读数协议，name 支持 hid / logitech_hidpp / vendor_query / xinput / demo",

@@ -8,7 +8,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ![Rust](https://img.shields.io/badge/Rust-1.82%2B-000000)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB)
 
-> 最新发布：**v2.2.0**（2026-12-12） · [发布说明](docs/RELEASE_NOTES_v2.2.0.md) · [下载最新版](https://github.com/Yi-One1/PowerHub/releases/latest)
+> 最新发布：**v2.2.1**（2026-12-12） · [发布说明](docs/RELEASE_NOTES_v2.2.1.md) · [下载最新版](https://github.com/Yi-One1/PowerHub/releases/latest)
 
 [功能](#功能) · [支持设备](#支持设备) · [下载与安装](#下载与安装) · [使用](#使用) · [配置](#配置) · [开发与构建](#开发与构建) · [版本与发布](#版本与发布) · [已知限制](#已知限制)
 
@@ -18,7 +18,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
   <img src="docs/images/powerhub-devices.png" alt="PowerHub 设备页：环形电量、连接与充电状态" width="880">
 </p>
 
-<p align="center"><sub>设备页：环形电量、连接与充电状态</sub></p>
+<p align="center"><sub>设备页：环形电量、连接与充电状态（截图 v2.2.0；2.2.1 仅字体修正）</sub></p>
 
 ## 功能
 
@@ -50,8 +50,8 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 | 版本 | 文件 | 说明 |
 |---|---|---|
-| 安装版 | `电量中枢PowerHub-v2.2.0-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
-| 便携版 | `电量中枢PowerHub-v2.2.0-portable.exe` | 单文件运行，数据在 exe 同级 `data` |
+| 安装版 | `电量中枢PowerHub-v2.2.1-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
+| 便携版 | `电量中枢PowerHub-v2.2.1-portable.exe` | 单文件运行，数据在 exe 同级 `data` |
 
 1. 运行安装版或便携版；首次启动会在托盘出现设备图标。
 2. 如果图标在托盘溢出区，点任务栏的 `^` 展开。
@@ -59,7 +59,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 > 安装包未做代码签名，首次运行可能出现 SmartScreen。选择「更多信息 → 仍要运行」即可。
 >
-> 从 2.1.0 覆盖安装会保留原有 `data`；升级前仍建议先备份。
+> 从 2.2.0 覆盖安装会保留原有 `data`；升级前仍建议先备份。
 
 ## 使用
 
@@ -160,8 +160,8 @@ PowerHub/
 - 版本唯一来源：`desktop/Cargo.toml` 的 workspace `version`；`tauri.conf.json` 的版本由单测锁死。
 - 语义化版本：不兼容变更 → MAJOR；向下兼容的新功能 → MINOR；向下兼容的修复 → PATCH。
 - 命名（2.2.0 起）：`电量中枢PowerHub-v<版本>-setup.exe` / `…-portable.exe`；GitHub 会自动去掉中文，线上名为 `PowerHub-v<版本>-setup.exe` 等。新更新器只识别短横线命名。
-- 2.2.0 额外上传一次 `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），供 2.1.0 旧客户端自动更新；2.3.0 起不再提供下划线命名。
-- 发布流程：改版本 → `build.ps1`（仅 2.2.0 加 `-LegacySetup`）→ 提交并打 `v<版本>` tag → 用 `gh release create` 上传安装版、便携版和兼容包；不生成 `.sha256`，哈希直接取 GitHub Release 资产的 digest。
+- 2.2.0 额外上传一次 `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），供 2.1.0 旧客户端自动更新；2.2.1 起恢复只发短横线命名，不再生成下划线兼容包。
+- 发布流程：改版本 → `build.ps1`（仅 2.2.0 加 `-LegacySetup`）→ 提交并打 `v<版本>` tag → 用 `gh release create` 上传安装版、便携版（2.2.0 那次另加兼容包）；不生成 `.sha256`，哈希直接取 GitHub Release 资产的 digest。
 
 ## 已知限制
 

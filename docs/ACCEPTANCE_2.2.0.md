@@ -5,7 +5,7 @@
 ## 一、仓库与测试
 
 ```powershell
-cd G:\50_Dev\Projects\Active\PowerHub
+cd <仓库根>
 git status --short                  # 应为空
 git log --oneline -8                # 应看到 G1–G7 七个提交
 cd desktop

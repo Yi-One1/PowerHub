@@ -1463,9 +1463,9 @@ mod tests {
     #[test]
     fn registry_paths_lose_their_quotes() {
         assert_eq!(
-            clean_location(r#""D:\10_Apps\Installed\电量中枢PowerHub\PowerHub""#),
+            clean_location(r#""D:\Apps\PowerHub""#),
             Some(PathBuf::from(
-                r"D:\10_Apps\Installed\电量中枢PowerHub\PowerHub"
+                r"D:\Apps\PowerHub"
             ))
         );
         assert_eq!(
@@ -1479,8 +1479,8 @@ mod tests {
     /// 带引号的原始值本身比不相等；洗完引号后必须相等——本机踩到的正是这个形态。
     #[test]
     fn quoted_registry_location_matches_the_exe_dir() {
-        let exe = Path::new(r"D:\10_Apps\Installed\电量中枢PowerHub\PowerHub");
-        let raw = r#""D:\10_Apps\Installed\电量中枢PowerHub\PowerHub""#;
+        let exe = Path::new(r"D:\Apps\PowerHub");
+        let raw = r#""D:\Apps\PowerHub""#;
         assert!(
             !is_installed_in(Some(exe), Some(Path::new(raw))),
             "带引号的原始值不应直接判为安装版"

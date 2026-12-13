@@ -8,9 +8,9 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ![Rust](https://img.shields.io/badge/Rust-1.82%2B-000000)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB)
 
-> 最新发布：**v2.2.2**（2026-12-13） · [发布说明](docs/RELEASE_NOTES_v2.2.2.md) · [下载最新版](https://github.com/Yi-One1/PowerHub/releases/latest)
+> 最新发布：**v2.2.3**（2026-12-13） · [发布说明](docs/RELEASE_NOTES_v2.2.3.md) · [下载最新版](https://github.com/Yi-One1/PowerHub/releases/latest)
 
-[功能](#功能) · [支持设备](#支持设备) · [下载与安装](#下载与安装) · [使用](#使用) · [配置](#配置) · [开发与构建](#开发与构建) · [版本与发布](#版本与发布) · [已知限制](#已知限制)
+[功能](#功能) · [支持设备](#支持设备) · [下载与安装](#下载与安装) · [使用](#使用) · [配置](#配置) · [开发与构建](#开发与构建) · [项目结构](#项目结构) · [文档](#文档) · [版本与发布](#版本与发布) · [已知限制](#已知限制)
 
 ---
 
@@ -50,8 +50,8 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 | 版本 | 文件 | 说明 |
 |---|---|---|
-| 安装版 | `电量中枢PowerHub-v2.2.2-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
-| 便携版 | `电量中枢PowerHub-v2.2.2-portable.exe` | 单文件运行，数据在 exe 同级 `data` |
+| 安装版 | `电量中枢PowerHub-v2.2.3-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
+| 便携版 | `电量中枢PowerHub-v2.2.3-portable.exe` | 单文件运行，数据在 exe 同级 `data` |
 
 1. 运行安装版或便携版；首次启动会在托盘出现设备图标。
 2. 如果图标在托盘溢出区，点任务栏的 `^` 展开。
@@ -59,7 +59,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 > 安装包未做代码签名，首次运行可能出现 SmartScreen。选择「更多信息 → 仍要运行」即可。
 >
-> 从 2.2.0 覆盖安装会保留原有 `data`；升级前仍建议先备份。
+> 从 2.2.0 起覆盖安装都会保留原有 `data`；升级前仍建议先备份。
 
 ## 使用
 
@@ -102,6 +102,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 - Rust 1.82+
 - 打包额外需要 `tauri-cli` 与 NSIS：`cargo install tauri-cli --version "^2" --locked`
 - PowerShell 7（`pwsh`）
+- 链接报 `kernel32.lib` 找不到时：在 VS 开发者命令提示符里构建，或先设置 `LIB` 指向 MSVC 与 Windows SDK 的库目录（仓库不写死本机路径）
 
 ### 常用命令
 
@@ -149,17 +150,27 @@ PowerHub/
 │     ├─ ph-shell/              日志、单实例、全屏检测、自启、图标、托盘菜单
 │     └─ ph-app/                主程序、Tauri 窗口、设置模型、更新器、ui/dist
 ├─ docs/                        ADR、发布说明、验收记录
+├─ CHANGELOG.md                 按版本汇总的变更记录
 ├─ PROJECT-DESIGN.md            Fluent 2 选型与例外记录
 ├─ progress.md                  会话交接单
 ├─ build.ps1                    发布构建与命名
 └─ 1. 一键启动预览.ps1            调试版启动脚本（中文提示，不打包）
 ```
 
+## 文档
+
+- [CHANGELOG.md](CHANGELOG.md)：按 SemVer 2.0.0 汇总的版本变更与发布日期。
+- [PROJECT-DESIGN.md](PROJECT-DESIGN.md)：Fluent 2 基线、例外清单与改值顺序。
+- [docs/adr/](docs/adr/)：三项关键取舍的来龙去脉（多托盘图标、自绘菜单、去玻璃底）。
+- [docs/](docs/)：各版本发布说明与验收单；1.x 实现从 tag `v1.10.1` 取回。
+- [progress.md](progress.md)：面向开发者的当前状态、待办与接续要点。
+
 ## 版本与发布
 
 - 版本唯一来源：`desktop/Cargo.toml` 的 workspace `version`；`tauri.conf.json` 的版本由单测锁死。
 - 语义化版本：不兼容变更 → MAJOR；向下兼容的新功能 → MINOR；向下兼容的修复 → PATCH。
 - 命名（2.2.0 起）：`电量中枢PowerHub-v<版本>-setup.exe` / `…-portable.exe`；GitHub 会自动去掉中文，线上名为 `PowerHub-v<版本>-setup.exe` 等。新更新器只识别短横线命名。
+- **不往资产名里加架构段**：更新器按 `PowerHub-v<版本>-setup.exe` 精确匹配，加了 `-x64` 老客户端就认不出新包；架构写在发布说明里（目前只有 x64）。
 - 2.2.0 额外上传一次 `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），供 2.1.0 旧客户端自动更新；2.2.1 起恢复只发短横线命名，不再生成下划线兼容包。
 - 发布流程：改版本 → `build.ps1`（仅 2.2.0 加 `-LegacySetup`）→ 提交并打 `v<版本>` tag → 用 `gh release create` 上传安装版、便携版（2.2.0 那次另加兼容包）；不生成 `.sha256`，哈希直接取 GitHub Release 资产的 digest。
 - 安装版判定：扫 `HKCU` / `HKLM` 的 `…\Uninstall`，`DisplayName` 含 `PowerHub` 或 `电量中枢`，且**任意一条** `InstallLocation`（去掉外层引号后）等于当前 exe 所在目录；不匹配就按便携版处理，只打开发布页。

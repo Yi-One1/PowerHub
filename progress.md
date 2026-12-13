@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
-> 更新：2026-12-13　版本：**v2.2.2**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.2.2 已发布（tag + GitHub Release）；4 组界面改动与「安装版被误判为便携版」修复均已本地提交、**未发版**（版本号待定，等验收）。
+> 更新：2026-12-13　版本：**v2.2.3**　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：2.2.3 已发布（tag + GitHub Release）；工作区干净，无未提交改动。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 > 本文件是给「下一次会话」的交接单：先读第一、三、四、六节。
 
@@ -9,120 +9,103 @@
 
 | 项 | 值 |
 |---|---|
-| 版本 | **2.2.2**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳由单测锁死 |
+| 版本 | **2.2.3**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳由单测锁死 |
 | 测试 | `cargo test --workspace` **258 项**（ph-app 82 / ph-core 40 / ph-hid 57 / ph-monitor 33 / ph-shell 46）；clippy 无警告 |
-| 发布 | tag `v2.2.2` + GitHub Release：安装版 / 便携版 |
-| 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；六节设置页；自绘托盘菜单；原生标题栏跟随明暗 |
-| 产物 | `dist/电量中枢PowerHub-v2.2.2-setup.exe`（1,291,622 字节）/ `-portable.exe`（3,475,968 字节） |
-| 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版，含 v2.2.1 |
+| 发布 | tag `v2.2.3` + GitHub Release：安装版 / 便携版 |
+| 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；六节设置页；自绘托盘菜单；左栏每项带图标 |
+| 产物 | `dist/电量中枢PowerHub-v2.2.3-setup.exe`（1,292,260 字节）/ `-portable.exe`（3,477,504 字节） |
+| 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版，含 v2.2.2 |
 | 启动 | 右键 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」；中文提示；只编译调试版、不打包 |
 
-## 二、已完成的事项
+## 二、本次完成（2.2.3，2026-12-13）
 
-### 未发布 · 安装版识别修复（2026-12-13，待验收）
+### 安装版识别修复（本版核心）
 
-- **症状**：安装版 2.2.2 的「关于」页显示 **便携版**；自动更新只打开发布页，只能手动下载安装包。
-- **根因一**：扫描卸载项时只把子键名交给 `RegOpenKeyExW`，缺 `Software\Microsoft\Windows\CurrentVersion\Uninstall\`
-  前缀，实际打开的是 `HKCU\PowerHub` 这种不存在的键——所有安装记录都读不到。
-- **根因二**：NSIS 把 `InstallLocation` 原样写成带引号的 `"D:\…\PowerHub"`，未去引号就参与比较，永远不等于 exe 目录。
-- **修正**：子键补全路径；读回值统一去空白 / 外层引号 / 尾部分隔符；扫描改为**收集全部**卸载记录再逐条比对
-  （1.x 旧记录排在前面也不会误判）；自动更新的覆盖目标改用 `current_exe()`，不再信任注册表里的目录。
-- **测试**：新增 4 条（254 → **258** 项）：子键全路径、去引号、带引号形态匹配 exe 目录、多条记录任一命中。
-- **提交**：`3b6ce64` fix(update)。
+- **症状**：安装版 2.2.2 的「关于」页显示 **便携版**；检查更新只打开发布页，只能手动下载安装包。
+- **根因一**：扫描卸载项时只把子键名交给 `RegOpenKeyExW`，缺
+  `Software\Microsoft\Windows\CurrentVersion\Uninstall\` 前缀，实际打开的是不存在的 `HKCU\PowerHub`。
+- **根因二**：NSIS 把 `InstallLocation` 写成带引号的 `"D:\…\PowerHub"`，未去引号就比较，永远不相等。
+- **修正**：子键补全路径；读回值去空白 / 外层引号 / 尾部分隔符；收集全部卸载记录后逐条比对；
+  覆盖目标改用 `current_exe()`，不再信任注册表里可能过期的目录。
+- **测试**：新增 4 条（254 → **258**）：子键全路径、去引号、带引号形态匹配、多条记录任一命中。
+- **升级路径**：2.2.2 及更早版本自身带 bug，检查更新只会打开发布页；本版需手动覆盖安装一次，
+  之后恢复静默自动更新。
 
-### 未发布 · 界面细节（2026-12-13，待验收）
+### 界面细节
 
-- **标题栏三按钮**：图标改画在 **16 格、1.3 描边**；热区仍 46×40（原先 24 格缩到 16px 只有 0.8px）。
-- **「恢复默认设置」**：从 24px 紧凑档回到 **32px 标准白底按钮**，首页与设置各节两处入口同步；`.btn.ghost` 已无引用，删除。
+- **标题栏三按钮**：图标改画在 16 格、1.3 描边；热区仍 46×40（原先 24 格缩到 16px 只有 0.8px）。
+- **「恢复默认设置」**：从 24px 紧凑档回到 32px 标准白底按钮，首页与设置各节同步；`.btn.ghost` 已无引用，删除。
 - **左栏图标**：首页加房子图标；设置六节各一枚（脉冲 / 调色板 / 电源 / 双设备 / 数据库 / 信息）；
-  返回与搜索一并收进 16 格、1.5 描边；未选中 85% 不透明，选中恢复并取强调色。
-- **左栏入口**：设置与返回改 **白底 + 1px 描边**；设置图标换成参考项目的 24 格、1.8 齿轮。
-- **命名**：主界面导航项与页头统一为 **「首页」**；设置页「设备」节保持原名，空态仍指向「设置 → 设备」。
-- **测试**：新增 4 条契约测试（250 → **254** 项），全量通过；clippy 零警告。
-- **提交**：`14181f7` 按钮尺寸 / `23072eb` 左栏图标 / `1a83bf2` 白底入口 / `9c303f0` 首页命名。
-- **版本**：按用户要求暂不 bump，等后续任务一起定。
+  返回与搜索一并收进 16 格、1.5 描边；未选中 85% 不透明，选中取强调色。
+- **左栏入口**：设置与返回改白底 + 1px 描边；设置图标换成参考项目的 24 格、1.8 齿轮。
+- **命名**：主界面导航项与页头统一「首页」；设置页「设备」节保持原名，空态仍指向「设置 → 设备」。
 
-### 2.2.2 · 设计规范对齐与启动脚本（2026-12-13）
+### 发布与文档
 
-- **数据与缓存页**：6 行合并为 2 行——数据目录（路径 +「复制路径」「更改」）、缓存占用（大小 +「清空」）；
-  删除与页头重复的行内「恢复默认」。
-- **关于页**：更新行标签回到 12/16 Small；产品图标 18 → 16px。
-- **左栏**：选中竖条改伪元素绘制，不再被圆角裁切；去掉选中投影。
-- **间距与胶囊**：布局类 10px 全部回到 4px 网格；页头与设备状态胶囊统一 22px；
-  滚动条改胶囊并补 hover；桌面光标改箭头、搜索框可选中文字。
-- **设计记录**：`PROJECT-DESIGN.md` 例外表补离线 58%、紧凑控件水平内边距 10px、
-  自定义主题着色底、不提供「不可用」灰态四条。
-- **测试**：新增「每个控件类型前端必须有分支」与「预览脚本 UTF-8 BOM + CRLF」两条契约测试。
-- **一键预览**：删除 bat 与快捷方式，统一为 `1. 一键启动预览.ps1`（UTF-8 BOM + CRLF）；
-  右键「使用 PowerShell 运行」即可，5.1 / 7 均可；不再重启资源管理器，也不打包。
-- **版本**：按 SemVer 从 `2.2.1` 升至 **`2.2.2`**（PATCH；配置、数据与设备规则不变）。
-- **测试**：`cargo test --workspace` 250 项全部通过；`cargo clippy --workspace --all-targets -- -D warnings` 零警告。
-- **发布**：tag `v2.2.2` + GitHub Release；安装版 / 便携版已上传，2.2.1 移入 `dist/历史版本/`。
-- **清理**：按用户授权跳过；保留 WebView2 缓存、构建日志与 `data/app.log`，
-  `desktop/target/` 与 `dist/历史版本/` 不动。
+- **版本**：按 SemVer 2.0.0 从 `2.2.2` 升至 **`2.2.3`**（PATCH；配置、数据、设备规则不变）。
+- **文档**：新增 `CHANGELOG.md`、`docs/RELEASE_NOTES_v2.2.3.md`、`docs/ACCEPTANCE_2.2.3.md`；
+  README 补文档索引与安装版判定规则；`PROJECT-DESIGN.md` 第六节改记为 2.2.3。
+- **产物**：2.2.2 安装包移入 `dist/历史版本/`；2.2.3 的两份产物留在 `dist/`。
 
-### 2.2.1 / 2.2.0 / 2.1.0 / 2.0.0
+### 上传前仓库体检
 
-- **2.2.1（2026-12-12）**：滑块数值与更新说明字体修复；README 重排；界面截图入库。
-- **2.2.0（2026-12-12）**：Fluent 2 基线；设备 / 设置 / 控件 / 托盘菜单重做；安装包改短横线命名。
-- **2.1.0（2026-12-10）**：Win11 规范化：主题、设置模型、控件、关于页、启动关闭、数据缓存、
-  自绘托盘菜单与更新器。
-- **2.0.0（2026-12-09）**：Rust + Tauri 2 重写，移除 Python 1.x；多托盘图标与旧数据迁移。
-- 详细发布说明见 `docs/RELEASE_NOTES_v<版本>.md`。
+- **跟踪范围**：90 个文件；`data/`、`dist/`、`.screenshots/`、`.workbuddy/`、项目级 `AGENTS.md` 均未入库。
+- **隐私扫描**：无 Token、密钥、邮箱、手机号、真实姓名；文档里的本机绝对路径已清理。
+- **发现并修掉**：`desktop/.cargo/config.toml` 曾把本机 MSVC / Windows SDK 库路径写死；
+  更新器测试里也用了真实的安装目录。两处都改成通用写法，
+  并在本机清空 `LIB` 后重跑 258 项测试，链接正常。
+- **大文件**：跟踪文件均小于 2 MB；截图只有一张界面图，不含用户名或其它窗口。
 
 ## 三、关键决策
 
-- **版本**：2.2.2 是 **PATCH**。只做界面规范对齐、测试与启动脚本；配置、数据目录、设备规则与 2.2.1 兼容。
-- **启动脚本**：只保留 `1. 一键启动预览.ps1`，删除 bat 与快捷方式；右键运行，允许 5.1 / 7；
-  文件必须是 UTF-8 **带 BOM** + CRLF（5.1 靠 BOM 读中文）；不重启资源管理器；只编译调试版、不打包。
-- **设计例外**：集中在 `PROJECT-DESIGN.md` 例外表；本次新增离线 58%、紧凑控件内边距 10px、
-  自定义主题着色底、不提供「不可用」灰态。改值顺序固定：先文档 → 再令牌 → 最后测试。
-- **发布命名**：`电量中枢PowerHub-v<版本>-setup.exe` / `-portable.exe`；GitHub 自动剥掉中文。
-  更新器只识别短横线命名；2.2.0 的一次性下划线兼容包不再生成。
-- **设计基线**：Fluent 2 / Win11；标题栏 40、图标 18、卡片 12、对话框 8、控件 6、紧凑按钮 24 等例外已登记。
+- **版本 2.2.3 是 PATCH**：只改界面细节与更新判定，没有不兼容变更，也没有新增功能面；沿用 2.2.2 的 PATCH 口径。
+- **资产名不加架构段**：更新器按 `PowerHub-v<版本>-setup.exe` **精确匹配**，加 `-x64` 会让 2.2.2 客户端认不出新包；
+  架构信息写进发布说明。便携版同样保持单文件 `.exe`，不改成 zip。
+- **安装版判定**：注册表卸载项可能是多条，必须全部收集后逐条比对；路径先洗掉引号再比较；
+  覆盖安装的目标永远是当前运行的 exe，避免旧记录指向过期目录。
+- **升级提示必须写清**：2.2.2 不会自动升到 2.2.3（它自己认不出安装版），发布说明与验收单都标了「手动覆盖一次」。
+- **启动脚本**：只保留 `1. 一键启动预览.ps1`（UTF-8 BOM + CRLF，5.1 / 7 均可）；不重启资源管理器；只编译调试版。
+- **发布命名**：`电量中枢PowerHub-v<版本>-setup.exe` / `-portable.exe`；GitHub 自动剥掉中文；不生成 `.sha256`，
+  哈希统一取 Release 资产 digest。
+- **设计基线**：Fluent 2 / Win11；标题栏 40、图标 18、卡片 12、对话框 8、控件 6、紧凑按钮 24 等例外登记在
+  `PROJECT-DESIGN.md`；改值顺序固定：先文档 → 再令牌 → 最后测试。
 - **字体**：正文 14/20 `Segoe UI Variable Text`；辅助 12/16 `Small`；大标题 20/28 `Display`；
-  字重只用 400 / 600；普通数值用 `tabular-nums`，等宽只给版本号、路径、颜色值。
-- **主题**：只保留「跟随系统 / 浅色 / 深色 / 自定义」+ 五套主题色；见 [ADR-0001](docs/adr/0001-retire-glass-backgrounds.md)。
+  字重只用 400 / 600；普通数值 `tabular-nums`，等宽只给版本号、路径、颜色值。
+- **主题**：跟随系统 / 浅色 / 深色 / 自定义 + 五套主题色；见 [ADR-0001](docs/adr/0001-retire-glass-backgrounds.md)。
 - **每设备托盘图标**：保留，偏离规范 §9「托盘与 exe 共用同一个 .ico」；见 [ADR-0002](docs/adr/0002-per-device-tray-icons.md)。
-- **托盘菜单**：自绘分层窗口，不用原生 `TrackPopupMenuEx`；右键只投递 `CMD_OPEN_TRAY_MENU`；
-  菜单独立线程、同一时间只保留一份。见 [ADR-0003](docs/adr/0003-self-drawn-tray-menu.md)。
-- **设置页**：全部由后端 `SettingsModel` 驱动；设备设置是「每台设备一组 + 组内 5 行」；
-  行内附加按钮由 `Control.extras` 提供，前端不写死。
+- **托盘菜单**：自绘分层窗口，不用原生 `TrackPopupMenuEx`；见 [ADR-0003](docs/adr/0003-self-drawn-tray-menu.md)。
+- **设置页**：全部由后端 `SettingsModel` 驱动；行内附加按钮由 `Control.extras` 提供，前端不写死。
 - **更新器**：安装版下载 `PowerHub-v<版本>-setup.exe`、校验 GitHub digest（缺失时回退同名 `.sha256`）、
-  静默安装并重启；便携版只打开发布页；10 分钟节流、失败 60 秒退避且不打扰。
+  静默安装并重启；便携版只打开发布页；10 分钟节流、失败 60 秒退避。
 - **数据目录**：默认跟着程序走；「更改…」写 `%APPDATA%\BatteryGlass\data_dir.txt` 外部覆盖，重启生效。
-- **关闭行为**：两档「隐藏到托盘 / 退出程序」；退出档下关闭按钮二次确认；托盘「退出」直接结束进程。
 - **设备规则**：仓库根 `config/devices.json` 为内置模板；用户层在 `<数据目录>\devices.json`；
   内置 `version` 变化时整体刷新 `protocol` 段。
 
-## 四、未完成的待办
+## 四、未完成待办与阻塞项
 
 1. **设备管理 UI**：新增设备 / 自动发现 / 墓碑恢复仍只能手改 `devices.json`
    （1.x 有 `discovery.py` 与新增对话框，可从 tag `v1.10.1` 取回参考）。
 2. **演示数据模式**：未实现；做界面预览时可临时改 `prefs`，或后续补 DemoSource。
 3. **干净机安装 / 卸载验证**：只验证过 NSIS 构建与 VERSIONINFO，未在干净系统跑完整流程。
 4. **代码签名**：未签名，SmartScreen 会提示未知发布者。
-5. **README 截图**：当前截图仍显示 v2.2.0；2.2.1 / 2.2.2 为字体与排版修正，
-   后续可用新截图覆盖 `docs/images/powerhub-devices.png`。
+5. **README 截图**：当前截图仍显示 v2.2.0；后续可用新截图覆盖 `docs/images/powerhub-devices.png`。
 6. **可能的后继能力**：每设备独立阈值、诊断包导出、tag → CI 自动构建。
+
+- **阻塞项 A**：真正的「一键静默安装」只能等发布 2.2.3 之后的下一版才能端到端验证。
+- **阻塞项 B**：2.2.2 及更早用户必须手动覆盖安装一次 2.2.3，无法靠自动更新跨过这个 bug。
 
 ## 五、发布记录
 
 | 版本 | 日期 | tag | 摘要 |
 |---|---|---|---|
+| v2.2.3 | 2026-12-13 | `v2.2.3` | PATCH：安装版识别修复；窗口按钮 / 左栏图标 / 白底入口 / 「首页」命名 |
 | v2.2.2 | 2026-12-13 | `v2.2.2` | PATCH：数据页动作归行、导航竖条、间距 / 图标 / 胶囊对齐；启动脚本改 ps1 |
-| v2.2.1 | 2026-12-12 | `v2.2.1` | PATCH：滑块数值 / 更新说明字体与行高修复；README 重排与截图 |
-| v2.2.0 | 2026-12-12 | `v2.2.0` | 设计优化：Fluent 2 基线、设备 / 设置 / 控件 / 托盘菜单重做；安装包改短横线命名 |
-| v2.1.0 | 2026-12-10 | `v2.1.0` | Win11 UI 规范化：主题、设置模型、控件、关于页、启动关闭、数据缓存、自绘托盘菜单、更新器 |
-| v2.0.0 | 2026-12-09 | `v2.0.0` | Rust + Tauri 2 重写；多托盘图标、Win11 界面、旧数据迁移 |
 
-- 最新 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.2.2>
-- 发布说明：[`docs/RELEASE_NOTES_v2.2.2.md`](docs/RELEASE_NOTES_v2.2.2.md)、
-  [`docs/RELEASE_NOTES_v2.2.1.md`](docs/RELEASE_NOTES_v2.2.1.md)、
-  [`docs/RELEASE_NOTES_v2.2.0.md`](docs/RELEASE_NOTES_v2.2.0.md)、
-  [`docs/RELEASE_NOTES_v2.1.0.md`](docs/RELEASE_NOTES_v2.1.0.md)、
-  [`docs/RELEASE_NOTES_v2.0.0.md`](docs/RELEASE_NOTES_v2.0.0.md)
-- 哈希不在仓库和 Release 里放旁车文件，统一用 GitHub 资产详情里的 SHA-256 digest。
+- 完整历史（含 2.2.1 / 2.2.0 / 2.1.0 / 2.0.0 与 1.x 归档说明）见 [`CHANGELOG.md`](CHANGELOG.md)。
+- 最新 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.2.3>
+- 发布说明：[`docs/RELEASE_NOTES_v2.2.3.md`](docs/RELEASE_NOTES_v2.2.3.md)；
+  历史说明在 `docs/RELEASE_NOTES_v<版本>.md`。
+- 哈希不在仓库和 Release 放旁车文件，统一用 GitHub 资产详情里的 SHA-256 digest。
 - 1.x 源码已移除；回滚从 tag `v1.10.1` 取。
 
 ## 六、接续要点
@@ -131,12 +114,11 @@
   静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口。
 - **启动**：右键仓库根 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」（5.1 / 7 均可；
-  关旧实例、增量构建后前台启动；不重启资源管理器；只编译调试版、不打包；关闭窗口即结束程序），
+  关旧实例、增量构建后前台启动；不重启资源管理器；只编译调试版、不打包），
   或 `cargo run -p ph-app --bin powerhub`；`--main` / `--settings` 指定启动页。
 - **打包**：仓库根 `pwsh -NoProfile -File build.ps1`（全量测试 + 构建 + 改名进 `dist/`）；
   原始 NSIS 产物在 `desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。
-- **改前端后必须重新构建**：`build.rs` 跟踪 `ui/dist`，但安装包里的资源是编译期嵌入的；
-  只替换 exe 旁边的文件不会生效。
+- **改前端后必须重新构建**：`build.rs` 跟踪 `ui/dist`，安装包资源是编译期嵌入的；只替换 exe 旁边的文件不会生效。
 - **预览构建目录**：调试版产物固定在 `desktop/target/x86_64-pc-windows-msvc/debug/powerhub.exe`；
   从仓库根用 `--manifest-path` 构建会绕过 `.cargo/config.toml`，落到另一个 `target` 目录。
 - **关键文件**：
@@ -149,7 +131,7 @@
   - `desktop/crates/ph-app/src/settings.rs`：设置节模型与行内附加按钮；
   - `desktop/crates/ph-app/src/main.rs`：契约测试（含预览脚本编码约束）；
   - `desktop/crates/ph-app/src/shared.rs`：界面状态与设置写入；
-  - `desktop/crates/ph-app/src/update.rs`：更新检查与安装；
+  - `desktop/crates/ph-app/src/update.rs`：更新检查、安装版判定与安装；
   - `desktop/crates/ph-app/ui/dist/`：主界面与设置页；
   - `1. 一键启动预览.ps1`：调试版启动脚本。
 - **本地私有**：`AGENTS.md`、`.workbuddy/`、`.screenshots/`、`data/`、`dist/` 不入库。
@@ -159,6 +141,20 @@
 - `rejected (fetch first)`：先 `git fetch origin main`，用
   `git pull --no-rebase --no-edit origin main` 合并后再推；不要 rebase / force。
 - 认证失败：`gh auth login` 或 PAT（`repo` 权限）。
-- 502 / schannel：`git config --global --unset http.proxy`、
-  `--unset https.proxy` 后重试。
+- 502 / schannel：`git config --global --unset http.proxy`、`--unset https.proxy` 后重试。
 - Release 资产名被 GitHub 剥掉中文是正常现象；更新器按英文名匹配。
+
+## 七、文档检查记录（2026-12-13）
+
+| 文档 | 处理 |
+|---|---|
+| `README.md` | 已更新：最新版指向 2.2.3、下载表、文档索引、资产命名说明、覆盖安装说明；其余章节结构已检查，无冗余 |
+| `progress.md` | 已重写：2.2.3 现状、决策理由、待办 / 阻塞、接续要点 |
+| `CHANGELOG.md` | 新建：2.2.3 → 2.0.0 与 1.x 归档说明，历史版本记录从 progress 移入 |
+| `PROJECT-DESIGN.md` | 已更新：第六节由「未发布」改为 2.2.3，其余例外表核对无冲突 |
+| `docs/RELEASE_NOTES_v2.2.3.md` | 新建：修复根因、界面项、兼容性与资产表 |
+| `docs/ACCEPTANCE_2.2.3.md` | 新建：10 步验收单与已知取舍 |
+| `docs/RELEASE_NOTES_v2.2.2.md` 及更早 | 保留原文；仅 v2.0.0 顶部「最新版本」链接改指 2.2.3 与 CHANGELOG |
+| `docs/RUST_2.0_ALIGNMENT.md` | 已更新：「截至」改 2.2.3；2.2.2 的构建记录标注为历史事实 |
+| `docs/ACCEPTANCE_2.2.0.md`、`docs/UI_*.md`、`docs/adr/*`、`docs/flydigi-battery-design.md` | 已检查，无需修改（历史验收 / 设计记录，内容与现状不冲突） |
+| `AGENTS.md`（项目级） | 已检查，无需修改（只指路到全局规则） |

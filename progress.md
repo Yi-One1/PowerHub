@@ -12,7 +12,7 @@
 | 测试 | `cargo test --workspace` **283 项**（ph-app 87 / ph-core 41 / ph-hid 57 / ph-monitor 33 / ph-shell 65）；clippy 无警告 |
 | 发布 | tag `v2.3.0` + GitHub Release：安装版 / 便携版 |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页设备卡可点开设备弹窗；自绘托盘菜单 |
-| 产物 | `dist/电量中枢PowerHub-v2.3.0-setup.exe` / `-portable.exe`（字节数见 Release 资产；v2.2.3 移入 `dist/历史版本/`） |
+| 产物 | `dist/电量中枢PowerHub-v2.3.0-setup.exe`（1,298,493 字节）/ `-portable.exe`（3,481,088 字节）；v2.2.3 移入 `dist/历史版本/` |
 | 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版 |
 | 启动 | 右键 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」；中文提示；只编译调试版、不打包 |
 

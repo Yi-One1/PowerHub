@@ -8,8 +8,8 @@
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::ERROR_SUCCESS;
 use windows::Win32::System::Registry::{
-    RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ, REG_SZ,
-    REG_VALUE_TYPE,
+    RegCloseKey, RegEnumKeyW, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_LOCAL_MACHINE, KEY_READ,
+    REG_SZ, REG_VALUE_TYPE,
 };
 
 use crate::util::wide;
@@ -18,6 +18,12 @@ use crate::util::wide;
 #[must_use]
 pub fn usb_instance_key(vid: u16, pid: u16, serial: &str) -> String {
     format!(r"SYSTEM\CurrentControlSet\Enum\USB\VID_{vid:04X}&PID_{pid:04X}\{serial}")
+}
+
+/// USB 设备类键路径（不含序列号那一段）。
+#[must_use]
+pub fn usb_class_key(vid: u16, pid: u16) -> String {
+    format!(r"SYSTEM\CurrentControlSet\Enum\USB\VID_{vid:04X}&PID_{pid:04X}")
 }
 
 /// 读取指定 USB 设备实例的 `LocationInformation`。
@@ -40,6 +46,71 @@ pub fn location_from_vid_pid_serial(vid: u16, pid: u16, serial: &str) -> Option<
             KEY_READ,
             &mut key,
         )
+    };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let value = read_string(key, "LocationInformation");
+    // SAFETY: key 由本函数打开，且只关闭一次。
+    unsafe {
+        let _ = RegCloseKey(key);
+    }
+    value
+}
+
+/// 没有序列号可用时的兜底：按 VID:PID 列子键，取第一个读得到
+/// `LocationInformation` 的实例。
+///
+/// Xbox 兼容手柄（飞智这类 2.4G 接收器）的 HID 接口不暴露序列号，
+/// 但注册表里只有它一个实例，所以列出来取第一个就够。
+#[must_use]
+pub fn location_from_vid_pid(vid: u16, pid: u16) -> Option<String> {
+    let class_path = wide(&usb_class_key(vid, pid));
+    let mut key = HKEY::default();
+    // SAFETY: 键路径是有效 UTF-16；成功后由本函数关闭。
+    let status = unsafe {
+        RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            PCWSTR(class_path.as_ptr()),
+            0,
+            KEY_READ,
+            &mut key,
+        )
+    };
+    if status != ERROR_SUCCESS {
+        return None;
+    }
+    let mut found = None;
+    for index in 0..16u32 {
+        let mut name = [0u16; 128];
+        // SAFETY: name 是本函数栈上的可写缓冲，长度按单位传入。
+        if unsafe { RegEnumKeyW(key, index, Some(&mut name[..])) } != ERROR_SUCCESS {
+            break;
+        }
+        let len = name.iter().position(|unit| *unit == 0).unwrap_or(name.len());
+        let serial = String::from_utf16_lossy(&name[..len]);
+        if serial.is_empty() {
+            continue;
+        }
+        if let Some(value) = location_of_child(key, &serial) {
+            found = Some(value);
+            break;
+        }
+    }
+    // SAFETY: key 由本函数打开，且只关闭一次。
+    unsafe {
+        let _ = RegCloseKey(key);
+    }
+    found
+}
+
+/// 读父键下某个子键的 `LocationInformation`。
+fn location_of_child(parent: HKEY, child: &str) -> Option<String> {
+    let child = wide(child);
+    let mut key = HKEY::default();
+    // SAFETY: 子键名是有效 UTF-16；成功后由本函数关闭。
+    let status = unsafe {
+        RegOpenKeyExW(parent, PCWSTR(child.as_ptr()), 0, KEY_READ, &mut key)
     };
     if status != ERROR_SUCCESS {
         return None;
@@ -98,5 +169,13 @@ mod tests {
     #[test]
     fn empty_serial_returns_none() {
         assert_eq!(location_from_vid_pid_serial(1, 2, ""), None);
+    }
+
+    #[test]
+    fn class_key_matches_windows_layout() {
+        assert_eq!(
+            usb_class_key(0x045E, 0x028E),
+            r"SYSTEM\CurrentControlSet\Enum\USB\VID_045E&PID_028E"
+        );
     }
 }

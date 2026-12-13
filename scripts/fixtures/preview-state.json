@@ -144,14 +144,14 @@
       "snapshot": {
         "level": null,
         "charging": null,
-        "online": false,
+        "online": true,
         "sleeping": false,
-        "link": "",
-        "source": "XInput",
-        "detail": "",
-        "status": "未连接",
-        "updated_at": 0.0,
-        "age": "未同步",
+        "link": "2.4G 连接",
+        "source": "xinput",
+        "detail": "手柄 0 · XInput 不提供电量档位",
+        "status": "在线",
+        "updated_at": 1797163200.0,
+        "age": "刚刚",
         "history": []
       }
     }

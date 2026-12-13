@@ -80,8 +80,9 @@ fn apply_port_link(reading: &mut Reading, cfg: &DeviceConfig, infos: &[HidDevice
     let Some(info) = candidate_infos(infos, cfg).into_iter().next() else {
         return;
     };
-    let Some(location) =
-        usb_port::location_from_vid_pid_serial(info.vid, info.pid, &info.serial)
+    // Xbox 兼容手柄的 HID 接口不暴露序列号，此时按 VID:PID 列注册表子键兜底。
+    let Some(location) = usb_port::location_from_vid_pid_serial(info.vid, info.pid, &info.serial)
+        .or_else(|| usb_port::location_from_vid_pid(info.vid, info.pid))
     else {
         return;
     };

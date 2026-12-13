@@ -115,6 +115,18 @@ pub fn connected_slots() -> Vec<u32> {
     slots
 }
 
+/// 读不到手柄时的统一读数。
+///
+/// 手柄闲置会自动休眠（飞智这类 2.4G 手柄拿起来才连），这跟"关机"在
+/// XInput 上无法区分，因此按休眠处理：卡片继续保留，只是没有实时读数。
+fn missing_pad(slot: Option<u32>) -> Reading {
+    let detail = match slot {
+        Some(slot) => format!("手柄 {slot} · 未连接（可能已休眠）"),
+        None => String::from("未检测到 XInput 手柄（可能已休眠）"),
+    };
+    Reading::fail_sleeping(detail)
+}
+
 /// 按槽位读电量。
 #[must_use]
 pub fn read_slot(slot: u32) -> Reading {
@@ -124,7 +136,7 @@ pub fn read_slot(slot: u32) -> Reading {
     let mut state = XInputState::default();
     // SAFETY: state 是本函数栈上的有效缓冲。
     if unsafe { (api.get_state)(slot, &mut state) } != 0 {
-        return Reading::fail("手柄未连接");
+        return missing_pad(Some(slot));
     }
     let mut info = BatteryInformation::default();
     // SAFETY: info 是本函数栈上的有效缓冲；0 = BATTERY_DEVTYPE_GAMEPAD。
@@ -144,13 +156,13 @@ pub fn reading_from_battery(slot: u32, battery_type: u8, battery_level: u8) -> R
             0,
             None,
             "xinput",
-            format!("手柄 {slot} · 有线/接收器接入，XInput 不提供电量档位"),
+            format!("手柄 {slot} · XInput 不提供电量档位（四档仅在无线时才有）"),
         );
         reading.level = None;
         return reading;
     }
     if battery_type == BATTERY_TYPE_DISCONNECTED {
-        return Reading::fail("手柄已断开");
+        return missing_pad(Some(slot));
     }
     let Some((_, percent, text)) = LEVEL_PERCENT
         .iter()
@@ -179,7 +191,7 @@ pub fn reading_from_battery(slot: u32, battery_type: u8, battery_level: u8) -> R
 pub fn read_device(slot_setting: Option<u32>, used_slots: &mut HashSet<u32>) -> Reading {
     let slots = connected_slots();
     if slots.is_empty() {
-        return Reading::fail("未检测到 XInput 手柄");
+        return missing_pad(None);
     }
     if let Some(slot) = slot_setting {
         return read_slot(slot);
@@ -225,5 +237,15 @@ mod tests {
         assert!(reading.ok);
         assert_eq!(reading.level, None);
         assert_eq!(reading.charging, Some(false));
+    }
+
+    #[test]
+    fn missing_pad_reads_as_sleeping() {
+        let reading = missing_pad(None);
+        assert!(!reading.ok);
+        assert!(reading.sleeping, "读不到手柄时按休眠处理，卡片要留下");
+        assert!(!reading.offline, "不能当成已关闭");
+        let reading = reading_from_battery(2, BATTERY_TYPE_DISCONNECTED, 0);
+        assert!(reading.sleeping);
     }
 }

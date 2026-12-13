@@ -1467,6 +1467,35 @@ mod tests {
         assert!(!ui.contains("crate::commands::move_device"), "move_device 已退役");
     }
 
+    /// 手柄链路：XInput 手柄的 HID 接口不给序列号，要靠 VID:PID 兜底查端口；
+    /// 读不到手柄时按休眠处理，卡片不能就此消失。
+    #[test]
+    fn gamepad_link_contract_is_intact() {
+        let port = include_str!("../../ph-hid/src/usb_port.rs");
+        for needle in [
+            "pub fn location_from_vid_pid",
+            "pub fn usb_class_key",
+            "RegEnumKeyW",
+        ] {
+            assert!(port.contains(needle), "端口读取缺少：{needle}");
+        }
+        let protocol = include_str!("../../ph-hid/src/protocol.rs");
+        assert!(
+            protocol.contains("usb_port::location_from_vid_pid("),
+            "没有序列号时必须回退到按 VID:PID 查端口"
+        );
+        let xinput = include_str!("../../ph-hid/src/xinput.rs");
+        assert!(
+            xinput.contains("Reading::fail_sleeping(detail)"),
+            "读不到手柄要按休眠处理，不能判成离线"
+        );
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains("level === null ? \"在线\""),
+            "没有电量、但在线的设备状态行要写「在线」而不是「正常」"
+        );
+    }
+
     /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。
     #[test]
     fn settings_page_contract_is_intact() {

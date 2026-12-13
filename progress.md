@@ -9,7 +9,7 @@
 | 项 | 值 |
 |---|---|
 | 版本 | **2.3.0**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳由单测锁死 |
-| 测试 | `cargo test --workspace` **289 项**（ph-app 92 / ph-core 41 / ph-hid 57 / ph-monitor 34 / ph-shell 65）；clippy 无警告 |
+| 测试 | `cargo test --workspace` **292 项**（ph-app 93 / ph-core 41 / ph-hid 59 / ph-monitor 34 / ph-shell 65）；clippy 无警告 |
 | 发布 | tag `v2.3.0` + GitHub Release：安装版 / 便携版 |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页设备卡可点开设备弹窗；自绘托盘菜单 |
 | 产物 | `dist/电量中枢PowerHub-v2.3.0-setup.exe`（1,298,493 字节）/ `-portable.exe`（3,481,088 字节）；v2.2.3 移入 `dist/历史版本/` |
@@ -105,7 +105,7 @@
 
 ## 六、接续要点
 
-- **跑测试**：`cd desktop` → `cargo test --workspace`（**289 项**）；静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
+- **跑测试**：`cd desktop` → `cargo test --workspace`（**292 项**）；静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
   若 `cargo` 不在 PATH 里，用装了 Rust 的那台机器上的 `cargo\bin` 绝对路径，别把本机路径写进仓库。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口。
 - **启动**：右键仓库根 `1. 一键启动预览.ps1`，或 `cargo run -p ph-app --bin powerhub`；`--main` / `--settings` 指定启动页。
@@ -182,7 +182,7 @@
 | 2 | 软件图标统一：界面两处仍用旧内联电池符号，换成新图标并删旧符号 | 已提交，待验收 | `8e1583e` |
 | 3 | 卡片密度与 24h 电量曲线（根因：`HISTORY_POINTS=20` 只记变化值、失败即清空，稳定电量凑不满两点；卡高 214 但内容仅约 140） | 已提交，待验收 | `9a392db` |
 | 4 | 卡片六点手柄拖动排序，删弹窗排序行与上下移按钮；后端改整份提交 `set_device_order`（含手柄位置、插入语义与落点预览返工） | 返工已提交，待二次验收 | `85d3da8` / `bd40fe2` / `a39751d` |
-| 5 | 手柄恢复：先诊断（`last_seen` 停在 11 月下旬 + 断连 5 分钟自动收起） | 未开始 | — |
+| 5 | 手柄恢复：XInput 无序列号导致端口判不出来、读不到时被判离线后被收起 | 已提交，待验收 | 见下 |
 | 6 | 开机自启默认改开（仅新装生效，老配置保持原选择） | 未开始 | — |
 
 **分组 1 关键口径**：
@@ -219,3 +219,10 @@
 - 排序语义从「两张卡互换」改成「插到落点、其余依次后移」，并补了虚线落点预览框：原卡让位、预览框占格，松手前就能看出会落到哪。
 - 浮起副本的抓取偏移必须在按下那一刻算；中途用当前指针重算会让副本瞬移回原格（这是返工时踩到的坑）。
 - 手柄改到左上角 `left/top 8px`、20×20 命中框内套 16px 图标，与卡片边界留出距离。返工后右拖、下拖、右下拖到左上三个方向的截图实测都按落点插入成功。
+
+**分组 5 关键口径**：
+
+- 手柄「不见了」是两个独立问题叠在一起：① 链路判不出来（HID 接口不暴露序列号，`location_from_vid_pid_serial` 直接返回空，`apply_port_link` 也就罢工）；② 手柄闲置自动休眠、XInput 读不到，被当成离线，过 5 分钟按「断连收起」清掉卡片。
+- 链路：`usb_port` 新增 `location_from_vid_pid()`，用 `RegEnumKeyW` 列 `Enum\USB\VID_045E&PID_028E` 的子键、取第一个读得到 `LocationInformation` 的实例；`apply_port_link` 在序列号为空时回退到它。实测 `ph-probe --id flydigi-apex4` 由「无线链路空」变成 `链路 wireless`。
+- 休眠：`xinput` 读不到手柄（槽位无设备 / `GetState` 失败 / 电池类型 DISCONNECTED）统一走 `missing_pad()` → `Reading::fail_sleeping`，监测层按休眠处理（保持在线、保留上次链路与历史），卡片留下来显示「休眠中」，不再被收起。
+- 状态行：没有电量但确实在线的设备写「在线」，不再写「正常」——手柄这类读不到数字的设备不会显得"一切正常却画不出数"。说明文案改成「XInput 不提供电量档位」，不再断言"有线/接收器接入"。

@@ -108,7 +108,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ```powershell
 cd desktop
 
-cargo test --workspace        # 当前 254 项
+cargo test --workspace        # 当前 258 项
 cargo clippy --workspace --all-targets -- -D warnings
 
 cargo run -p ph-app --bin powerhub              # 启动主程序
@@ -162,6 +162,7 @@ PowerHub/
 - 命名（2.2.0 起）：`电量中枢PowerHub-v<版本>-setup.exe` / `…-portable.exe`；GitHub 会自动去掉中文，线上名为 `PowerHub-v<版本>-setup.exe` 等。新更新器只识别短横线命名。
 - 2.2.0 额外上传一次 `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），供 2.1.0 旧客户端自动更新；2.2.1 起恢复只发短横线命名，不再生成下划线兼容包。
 - 发布流程：改版本 → `build.ps1`（仅 2.2.0 加 `-LegacySetup`）→ 提交并打 `v<版本>` tag → 用 `gh release create` 上传安装版、便携版（2.2.0 那次另加兼容包）；不生成 `.sha256`，哈希直接取 GitHub Release 资产的 digest。
+- 安装版判定：扫 `HKCU` / `HKLM` 的 `…\Uninstall`，`DisplayName` 含 `PowerHub` 或 `电量中枢`，且**任意一条** `InstallLocation`（去掉外层引号后）等于当前 exe 所在目录；不匹配就按便携版处理，只打开发布页。
 
 ## 已知限制
 

@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-12-13　版本：**v2.2.2**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.2.2 已发布（tag + GitHub Release）；另有 4 组界面改动已本地提交、**未发版**（版本号待定，等验收）。
+> 状态：2.2.2 已发布（tag + GitHub Release）；4 组界面改动与「安装版被误判为便携版」修复均已本地提交、**未发版**（版本号待定，等验收）。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 > 本文件是给「下一次会话」的交接单：先读第一、三、四、六节。
 
@@ -10,7 +10,7 @@
 | 项 | 值 |
 |---|---|
 | 版本 | **2.2.2**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳由单测锁死 |
-| 测试 | `cargo test --workspace` **254 项**（ph-app 78 / ph-core 40 / ph-hid 57 / ph-monitor 33 / ph-shell 46）；clippy 无警告 |
+| 测试 | `cargo test --workspace` **258 项**（ph-app 82 / ph-core 40 / ph-hid 57 / ph-monitor 33 / ph-shell 46）；clippy 无警告 |
 | 发布 | tag `v2.2.2` + GitHub Release：安装版 / 便携版 |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；六节设置页；自绘托盘菜单；原生标题栏跟随明暗 |
 | 产物 | `dist/电量中枢PowerHub-v2.2.2-setup.exe`（1,291,622 字节）/ `-portable.exe`（3,475,968 字节） |
@@ -18,6 +18,17 @@
 | 启动 | 右键 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」；中文提示；只编译调试版、不打包 |
 
 ## 二、已完成的事项
+
+### 未发布 · 安装版识别修复（2026-12-13，待验收）
+
+- **症状**：安装版 2.2.2 的「关于」页显示 **便携版**；自动更新只打开发布页，只能手动下载安装包。
+- **根因一**：扫描卸载项时只把子键名交给 `RegOpenKeyExW`，缺 `Software\Microsoft\Windows\CurrentVersion\Uninstall\`
+  前缀，实际打开的是 `HKCU\PowerHub` 这种不存在的键——所有安装记录都读不到。
+- **根因二**：NSIS 把 `InstallLocation` 原样写成带引号的 `"D:\…\PowerHub"`，未去引号就参与比较，永远不等于 exe 目录。
+- **修正**：子键补全路径；读回值统一去空白 / 外层引号 / 尾部分隔符；扫描改为**收集全部**卸载记录再逐条比对
+  （1.x 旧记录排在前面也不会误判）；自动更新的覆盖目标改用 `current_exe()`，不再信任注册表里的目录。
+- **测试**：新增 4 条（254 → **258** 项）：子键全路径、去引号、带引号形态匹配 exe 目录、多条记录任一命中。
+- **提交**：`3b6ce64` fix(update)。
 
 ### 未发布 · 界面细节（2026-12-13，待验收）
 
@@ -116,7 +127,7 @@
 
 ## 六、接续要点
 
-- **跑测试**：`cd desktop` → `cargo test --workspace`（254 项）；
+- **跑测试**：`cd desktop` → `cargo test --workspace`（258 项）；
   静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口。
 - **启动**：右键仓库根 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」（5.1 / 7 均可；

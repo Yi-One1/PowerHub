@@ -168,9 +168,9 @@ symbol { overflow: visible; }
   gap: 8px;
   height: 32px;
   padding: 0 8px;
-  border: 0;
+  border: 1px solid var(--line-strong);
   border-radius: var(--radius-ctl);
-  background: transparent;
+  background: var(--card);
   color: var(--ink-2);
   font-family: inherit;
   font-size: 14px;
@@ -178,7 +178,7 @@ symbol { overflow: visible; }
   cursor: default;
   transition: background 0.12s ease, color 0.12s ease;
 }
-.settings-entry:hover { background: var(--hover); color: var(--ink); }
+.settings-entry:hover { background: var(--btn-hover); color: var(--ink); }
 .settings-entry svg { width: 16px; height: 16px; flex: none; }
 .settings-entry.back { margin-bottom: 8px; }
 

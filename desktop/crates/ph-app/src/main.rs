@@ -887,6 +887,41 @@ mod tests {
         );
     }
 
+    /// 左栏两个入口（设置 / 返回）是白底描边按钮，设置图标用 BarWright 的齿轮。
+    #[test]
+    fn rail_entries_are_filled_and_use_reference_gear() {
+        let html = include_str!("../ui/dist/index.html");
+        assert!(
+            html.contains(
+                "<symbol id=\"ico-settings\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\""
+            ),
+            "设置图标必须是 24 格、1.8 描边的齿轮"
+        );
+        assert!(html.contains("<circle cx=\"12\" cy=\"12\" r=\"3\"/>"), "齿轮中心圆缺失");
+        assert!(
+            html.contains("M19.4 15a1.65"),
+            "齿轮齿廓必须与 BarWright / Barline 同款"
+        );
+        assert!(
+            !html.contains("M12 3.6v1.7"),
+            "设置图标不能再用太阳式刻度造型"
+        );
+        assert!(html.contains("class=\"settings-entry\" id=\"btn-open-settings\""), "设置入口类名变了");
+        assert!(html.contains("class=\"settings-entry back\" id=\"btn-back\""), "返回入口类名变了");
+
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            css.contains(
+                ".settings-entry {\n  display: inline-flex;\n  align-items: center;\n  gap: 8px;\n  height: 32px;\n  padding: 0 8px;\n  border: 1px solid var(--line-strong);\n  border-radius: var(--radius-ctl);\n  background: var(--card);"
+            ),
+            "设置 / 返回入口必须是白底 + 1px 描边"
+        );
+        assert!(
+            css.contains(".settings-entry:hover { background: var(--btn-hover); color: var(--ink); }"),
+            "入口悬停必须是浅白填充，不是半透明遮罩"
+        );
+    }
+
     /// 预览脚本由右键「使用 PowerShell 运行」启动：UTF-8 带 BOM、CRLF，5.1 / 7 都能跑。
     #[test]
     fn preview_script_is_utf8_bom_and_crlf() {

@@ -727,9 +727,7 @@ input[type="range"] {
 .btn:hover { background: var(--btn-hover); }
 .btn:active { background: var(--btn-active); }
 .btn.compact { height: 24px; padding: 0 10px; font-family: var(--font-small); font-size: 12px; line-height: 16px; }
-.btn.ghost { background: transparent; border-color: var(--line-strong); }
-.btn.ghost:hover { background: var(--hover); }
-.btn.ghost[disabled], .btn[disabled] { opacity: 0.45; pointer-events: none; }
+.btn[disabled] { opacity: 0.45; pointer-events: none; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
 .btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }

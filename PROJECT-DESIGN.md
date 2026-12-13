@@ -9,7 +9,7 @@
 | 界面范围 | 单窗口两页：设备页 + 六节设置页；另有自绘托盘菜单 |
 | 选用设计系统 | **Fluent 2 / Windows 11（WinUI 3）**，零组件库、自绘近似 |
 | 官方入口 | 排版 learn.microsoft.com/windows/apps/design/style/typography<br>几何 learn.microsoft.com/windows/apps/design/signature-experiences/geometry<br>标题栏 learn.microsoft.com/windows/apps/design/basics/titlebar-design<br>颜色 learn.microsoft.com/windows/apps/design/signature-experiences/color<br>Fluent 2 fluent2.microsoft.design |
-| 核对日期 | 2026-12-12 |
+| 核对日期 | 2026-12-13 |
 | 品牌字体 | 三档光学尺寸：正文 `"Segoe UI Variable Text"`、≤12px `"… Small"`、≥20px `"… Display"`。裸名 `"Segoe UI Variable"` 禁用（浏览器解析不到）。等宽 `Cascadia Mono` → `Consolas`；图标 `Segoe Fluent Icons` |
 | 品牌色 | 无独立品牌色。跟随系统 / 浅色 / 深色用 Win11 系统蓝（浅 `#0067c0` / 深 `#4cc2ff`）；自定义档橙 / 粉 / 绿 / 蓝 / 紫只在自定义主题生效 |
 | 负责人 | 毅One |
@@ -39,7 +39,7 @@
 | 卡片圆角 | **12px** | `OverlayCornerRadius` 8px | 按比例落在 1.4%–1.8%，与 BarWright / Barline 家族一致 |
 | 控件圆角 | **6px** | `ControlCornerRadius` 4px | 24–32px 控件上 4px 偏方（12.5%），6px 约 19–25% |
 | 开关尺寸 | **40×23**，滑块 15px、内缩 4px、位移 17px | 无官方 px | 与 Win11 设置页目测一致 |
-| 紧凑按钮高 | **24px** | 无（官方标准 32px） | 行内与 20px 文字同高 |
+| 紧凑按钮高 | **24px** | 无（官方标准 32px） | 行内动作按钮与分段控件；页头「恢复默认设置」不在此列，走 32px 标准档 |
 | 卡片阴影 | **无** | Fluent 卡片可有轻阴影 | 信息密度高，阴影造成层级噪声；靠 1px 边框分层 |
 | 托盘菜单 | 正文 **14px**、图标 **16px**、行高 **36px**、圆角 **8px** | 无官方 px | 与主界面同字号；8px 取官方 `OverlayCornerRadius` |
 | 设备卡构图 | **环形电量 + 右侧信息** | 无标准组件 | 产品唯一记忆点；环是主视觉，其余保持克制 |
@@ -76,3 +76,10 @@
 2.2.2（2026-12-13）：数据页动作收进行内、导航竖条改伪元素、布局间距回到 4px 网格、
 关于页图标 16px、状态胶囊统一 22px、滚动条改胶囊；例外表补离线 58%、紧凑控件水平内边距 10px、
 自定义主题着色底、不提供「不可用」灰态。属于 PATCH。
+
+## 六、本轮改动（未发布，版本待定）
+
+| 项 | 内容 |
+|---|---|
+| 窗口按钮 | 热区 **46×40** 与 BarWright 同口径；图形改 **16 格、1.3 描边**。原先画在 24 格再缩到 16px，实际线宽只有 0.8px，看着像没画 |
+| 恢复默认设置 | 从 24px 紧凑档回到 **32px 标准按钮**（白底 + 1px 描边），与参考项目一致 |

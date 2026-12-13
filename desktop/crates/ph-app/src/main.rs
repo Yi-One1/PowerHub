@@ -796,6 +796,45 @@ mod tests {
         }
     }
 
+    /// 窗口三按钮与「恢复默认设置」按参考项目定尺寸：热区 46×40 不变，
+    /// 图标画在 16 格、1.3 描边（24 格缩到 16px 只剩 0.8px，看着像没画）。
+    /// 重置按钮从 24px 紧凑档回到 32px 标准白底按钮。
+    #[test]
+    fn window_buttons_and_reset_match_reference_geometry() {
+        let html = include_str!("../ui/dist/index.html");
+        for id in ["ico-win-min", "ico-win-max", "ico-win-restore", "ico-win-close"] {
+            let opening = format!("<symbol id=\"{id}\" viewBox=\"0 0 16 16\"");
+            assert!(html.contains(&opening), "窗口图标必须画在 16 格上：{id}");
+        }
+        assert!(
+            html.contains("stroke-width=\"1.3\""),
+            "窗口图标线宽必须是 1.3px，与 BarWright 一致"
+        );
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            css.contains(".tb-btn {\n  width: 46px;\n  height: 100%;"),
+            "窗口按钮热区保持 46×40，不随图标改动"
+        );
+
+        assert!(
+            !html.contains("btn ghost compact"),
+            "设备页「恢复默认设置」必须是 32px 实心按钮"
+        );
+        assert!(
+            html.contains("class=\"btn\" id=\"btn-reset-devices\""),
+            "设备页重置按钮改用标准白底按钮"
+        );
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            !js.contains("btn ghost compact"),
+            "设置节「恢复默认设置」必须是 32px 实心按钮"
+        );
+        assert!(
+            js.contains("`<button class=\"btn\" data-reset-section="),
+            "设置节重置按钮改用标准白底按钮"
+        );
+    }
+
     /// 预览脚本由右键「使用 PowerShell 运行」启动：UTF-8 带 BOM、CRLF，5.1 / 7 都能跑。
     #[test]
     fn preview_script_is_utf8_bom_and_crlf() {

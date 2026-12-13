@@ -599,7 +599,7 @@ function settingsSignatureOf(sections) {
 
 function renderSection(section) {
   const reset = section.resettable
-    ? `<button class="btn ghost compact" data-reset-section="${escapeHtml(section.id)}">恢复默认设置</button>`
+    ? `<button class="btn" data-reset-section="${escapeHtml(section.id)}">恢复默认设置</button>`
     : "";
   return `
     <section class="settings-section hidden" data-section="${escapeHtml(section.id)}">

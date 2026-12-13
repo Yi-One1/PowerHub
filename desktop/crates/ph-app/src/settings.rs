@@ -869,6 +869,29 @@ mod tests {
     }
 
     #[test]
+    fn every_control_kind_is_rendered_by_the_frontend() {
+        let js = include_str!("../ui/dist/app.js");
+        let model = model_default();
+        let mut kinds: Vec<String> = Vec::new();
+        for section in &model.sections {
+            for group in &section.groups {
+                for row in &group.rows {
+                    kinds.push(row.control.kind.clone());
+                    kinds.extend(row.control.extras.iter().map(|extra| extra.kind.clone()));
+                }
+            }
+        }
+        kinds.sort();
+        kinds.dedup();
+        for kind in kinds {
+            assert!(
+                js.contains(&format!("case \"{kind}\"")),
+                "前端缺少控件分支：{kind}"
+            );
+        }
+    }
+
+    #[test]
     fn about_has_three_groups_and_version_channel() {
         let default_model = model_default();
         let about = default_model

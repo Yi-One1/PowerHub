@@ -710,6 +710,7 @@ function renderControl(control, enabled, label) {
         <button class="btn compact" id="about-update-action" data-update-action="about">检查更新</button>
       </div>`;
     default:
+      console.warn(`未知控件类型：${control.kind}`);
       return "";
   }
 }

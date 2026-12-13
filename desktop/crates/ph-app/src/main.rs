@@ -766,9 +766,19 @@ mod tests {
             ".section-nav {",
             ".nav-empty {",
             "padding: 0 17px;",
+            ".nav-item.active::before",
+            "width: 2px;",
         ] {
             assert!(css.contains(needle), "左栏样式缺少：{needle}");
         }
+        assert!(
+            !css.contains("border-left-color"),
+            "选中竖条要用伪元素，不能再用 border-left 被圆角裁切"
+        );
+        assert!(
+            !css.contains("gap: 10px"),
+            "间距必须落在 4px 网格上，10px 只允许用于控件水平内边距"
+        );
         assert!(
             !css.contains(".page-head p::after"),
             "副标题必须自带句号，不能靠伪元素补"
@@ -829,7 +839,7 @@ mod tests {
             ".update-notes",
             "max-height: 240px",
             "line-height: 20px;",
-            ".info-icon",
+            ".info-icon { width: 16px; height: 16px;",
         ] {
             assert!(css.contains(needle), "关于页/更新样式缺少：{needle}");
         }
@@ -981,6 +991,7 @@ mod tests {
             "font-size: 28px;",
             ".sparkline .area",
             ".empty-state strong",
+            ".device-card.offline { opacity: 0.58; }",
         ] {
             assert!(css.contains(needle), "设备页样式缺少：{needle}");
         }
@@ -1069,6 +1080,9 @@ mod tests {
             "grid-template-columns: 186px",
             "height: 40px;",
             "height: 32px;",
+            ".head-chip {\n  height: 22px;",
+            ".content::-webkit-scrollbar-thumb",
+            "border: 3px solid var(--bg);",
             "border-radius: var(--radius-ctl);",
             "border-radius: var(--radius-card);",
             "border-radius: var(--radius-dialog);",

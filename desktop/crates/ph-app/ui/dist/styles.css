@@ -186,7 +186,7 @@ symbol { overflow: visible; }
 .section-nav { display: flex; flex-direction: column; gap: 2px; }
 .section-nav .nav-item { padding: 0 10px; }
 .nav-empty {
-  padding: 10px;
+  padding: 8px;
   font-size: 12px;
   line-height: 16px;
   font-family: var(--font-small);
@@ -196,13 +196,13 @@ symbol { overflow: visible; }
 .nav { display: flex; flex-direction: column; gap: 2px; }
 
 .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   height: 32px;
   padding: 0 10px;
   border: 0;
-  border-left: 2px solid transparent;
   border-radius: var(--radius-ctl);
   background: transparent;
   color: var(--ink-2);
@@ -216,10 +216,18 @@ symbol { overflow: visible; }
 .nav-item:hover { background: var(--hover); color: var(--ink); }
 .nav-item.active {
   background: var(--card);
-  border-left-color: var(--accent);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.05);
+}
+.nav-item.active::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 .nav-item[aria-current="page"] svg { color: var(--accent); }
 
@@ -249,10 +257,10 @@ symbol { overflow: visible; }
 .content::-webkit-scrollbar { width: 10px; }
 .content::-webkit-scrollbar-thumb {
   background: var(--scroll-thumb);
-  border-radius: 6px;
-  border: 3px solid transparent;
-  background-clip: content-box;
+  border: 3px solid var(--bg);
+  border-radius: 999px;
 }
+.content::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
 
 .page { max-width: 720px; margin: 0 auto; }
 
@@ -275,8 +283,8 @@ symbol { overflow: visible; }
 .head-actions { display: flex; align-items: center; gap: 12px; flex: none; }
 
 .head-chip {
-  height: 24px;
-  padding: 0 10px;
+  height: 22px;
+  padding: 0 8px;
   border-radius: 999px;
   font-size: 12px;
   line-height: 16px;
@@ -339,7 +347,7 @@ symbol { overflow: visible; }
 
 .gauge.number-only .gauge-value { font-size: 28px; letter-spacing: -0.8px; }
 
-.bar-wrap { width: 88px; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.bar-wrap { width: 88px; display: flex; flex-direction: column; gap: 8px; align-items: center; }
 .bar-track { width: 88px; height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
 .bar-fill { height: 100%; border-radius: 999px; transition: width 0.5s ease, background 0.3s ease; }
 
@@ -405,7 +413,7 @@ symbol { overflow: visible; }
   align-items: center;
   gap: 8px;
   height: 32px;
-  padding: 0 10px;
+  padding: 0 8px;
   width: 220px;
   border: 1px solid var(--line);
   border-radius: var(--radius-ctl);
@@ -461,7 +469,7 @@ symbol { overflow: visible; }
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
   min-width: 168px;
   flex: none;
 }
@@ -489,7 +497,7 @@ symbol { overflow: visible; }
 .row.info-row .row-control { min-width: 0; justify-content: flex-start; }
 .info-value { font-size: 14px; color: var(--ink); line-height: 20px; overflow-wrap: anywhere; user-select: text; }
 .info-value .info-main { user-select: text; }
-.info-icon { width: 18px; height: 18px; color: var(--accent); vertical-align: -4px; margin-right: 8px; }
+.info-icon { width: 16px; height: 16px; color: var(--accent); vertical-align: -3px; margin-right: 8px; }
 .info-value .info-suffix { font-family: var(--font-text); color: var(--ink); }
 .row.update-row {
   display: grid;

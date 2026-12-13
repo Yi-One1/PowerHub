@@ -26,6 +26,9 @@ fn link_label(link: &str) -> String {
     }
 }
 
+/// 历史曲线上的一个点：`(秒级时间戳, 电量百分比)`。
+pub type HistoryPoint = (i64, u8);
+
 /// 一台设备的当前状态。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Snapshot {
@@ -43,8 +46,9 @@ pub struct Snapshot {
     pub detail: String,
     /// 最后一次读到电量的时间（秒级时间戳）。
     pub updated_at: f64,
-    /// 历史曲线（最多 [`crate::HISTORY_POINTS`] 个点）。
-    pub history: Vec<u8>,
+    /// 历史曲线：`(秒级时间戳, 电量百分比)`，只记变化值，窗口 24 小时。
+    /// 单点也保留：界面按「步进」画线，值不变就一路平到当前时刻。
+    pub history: Vec<HistoryPoint>,
     /// 是否休眠。
     pub sleeping: bool,
     /// 最后一次"看见"这台设备的时间（读成功 / 检测到 / 休眠都算）。

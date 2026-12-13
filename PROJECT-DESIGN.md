@@ -118,3 +118,5 @@
 | 关于页更新行 | `.row.update-row` 改 `align-items: center`、`.row-control` 改 flex 居中；「状态」标签、状态值、「检查更新」按钮三者文字中心共线（渲染实测同一 y） |
 | 关闭按钮悬停 | 悬停只留一条来源：`.tb-btn:not(.close):hover` 与 `.tb-btn.close:hover` 各一档，关闭按钮 `transition: none`、按钮内 svg `pointer-events: none`，消除红色反馈闪两次 |
 | 软件图标统一 | 界面三处统一用 `ui/dist/app-icon.png`（由 1024 母版降到 128px，同一枚图）：标题栏 18px、左栏品牌区 26px、关于页产品行 16px。旧的 `ico-battery` 内联符号删除，不再有第二套画法 |
+| 卡片密度 | `.device-card` 214→192（4 网格）：内容约 170，不再留 70px 空白；曲线 40px 紧接 meta 行（8 上距），detail 贴底（`margin-top: auto`）。两行四卡在 620 高窗口内不滚动 |
+| 24h 时段曲线 | 后端 `HISTORY_WINDOW_SECS = 86_400`、`HISTORY_MAX_POINTS = 1_440`；历史点改为 `(时间戳, 电量)` 且只记变化值；断连 / 休眠 / 连续失败都不再清空历史（只保留"锚"）。前端按 `now - 24h` 映射横轴、值不变平铺、末点沿到「现在」，单点也能画；轴标签「24 小时前 / 12 小时前 / 现在」；没有历史就显示「暂无电量记录」占位 |

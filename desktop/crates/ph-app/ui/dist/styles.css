@@ -308,7 +308,7 @@ symbol { overflow: visible; }
   position: relative;
   display: flex;
   flex-direction: column;
-  height: 214px;
+  height: 192px;
   padding: 20px;
   border: 1px solid var(--line);
   border-radius: var(--radius-card);
@@ -363,9 +363,21 @@ symbol { overflow: visible; }
 .meta-status.offline { color: var(--ink-3); }
 .meta-status.disabled { color: var(--ink-3); }
 
-.sparkline { width: 100%; height: 20px; margin-top: 12px; color: var(--accent); }
-.sparkline polyline { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
-.sparkline .area { fill: currentColor; stroke: none; opacity: 0.08; }
+.chart { height: 40px; margin-top: 8px; }
+.chart.empty { display: flex; align-items: center; justify-content: center; }
+.chart.empty span { font-family: var(--font-small); font-size: 12px; line-height: 16px; color: var(--ink-3); }
+.chart-line { width: 100%; height: 100%; }
+.chart-line polyline { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+.chart-line .area { fill: currentColor; stroke: none; opacity: 0.08; }
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-family: var(--font-small);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-3);
+}
 
 .device-foot { margin-top: auto; padding-top: 12px; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .device-detail { min-width: 0; font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

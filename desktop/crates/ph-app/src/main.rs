@@ -1253,6 +1253,18 @@ mod tests {
         );
     }
 
+    /// 历史曲线的前端口径：`(时间戳, 电量)` 序列化成 `[[t, level], ...]`，
+    /// 单点也要能画（值不变时一路平到当前）。
+    #[test]
+    fn history_point_serializes_as_pair() {
+        let mut snapshot = ph_monitor::Snapshot::empty("mouse");
+        snapshot.history = vec![(100_i64, 80_u8), (220, 79)];
+        assert_eq!(
+            serde_json::to_value(&snapshot.history).unwrap(),
+            serde_json::json!([[100, 80], [220, 79]])
+        );
+    }
+
     /// 设备页：卡片、三种电量样式、趋势与空态都由渲染契约锁住。
     /// 页头动作区改为「立即刷新 + 恢复默认设置」，状态胶囊退役后由副标题承担状态。
     #[test]
@@ -1299,10 +1311,17 @@ mod tests {
             "ico-type-mouse",
             "class=\"battery-track\"",
             "card-hint",
-            "function sparkline",
+            "function chart",
+            "HISTORY_WINDOW_SECONDS",
+            "24 小时前",
+            "暂无电量记录",
         ] {
             assert!(js.contains(needle), "设备渲染缺少：{needle}");
         }
+        assert!(
+            !js.contains("function sparkline"),
+            "旧的按下标画法已退役，曲线必须按 24 小时时间轴画"
+        );
         assert!(
             !js.contains("--i:"),
             "卡片错峰入场已退役，渲染里不能再写 --i"
@@ -1316,13 +1335,14 @@ mod tests {
         for needle in [
             "grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))",
             ".device-card {",
-            "height: 214px;",
+            "height: 192px;",
             ".device-name {",
             "font-size: 20px;",
             "line-height: 28px;",
             ".battery-track",
-            ".sparkline .area",
+            ".chart-line .area",
             "opacity: 0.08;",
+            ".chart-axis",
             ".device-card:focus-visible",
             ".device-card.disabled",
             ".card-hint",

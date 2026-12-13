@@ -118,6 +118,11 @@ $stateTemplate = @'
   (state.devices || []).forEach(function (device) {
     var snap = device.snapshot;
     if (snap && snap.updated_at) snap.updated_at = snap.updated_at + shift;
+    if (snap && Array.isArray(snap.history)) {
+      snap.history.forEach(function (point) {
+        if (Array.isArray(point) && typeof point[0] === "number") point[0] += shift;
+      });
+    }
   });
   window.__PH_STATE__ = state;
 })();

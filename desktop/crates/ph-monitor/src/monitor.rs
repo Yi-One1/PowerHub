@@ -6,7 +6,7 @@
 //! * 失败两次才判离线；明确"已关闭"（`offline`）立刻离线；
 //! * 休眠不是离线：保留上一次电量与链路，只把状态标成休眠；
 //! * `last_seen` 在读成功 / 检测到 / 休眠时前进，失败时保持原值；
-//! * 历史曲线最多 [`HISTORY_POINTS`] 点，只记变化值。
+//! * 历史曲线带时间戳、只记变化值，窗口 24 小时；单点也留，界面靠步进画满整段。
 
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::path::Path;
@@ -17,10 +17,13 @@ use ph_hid::info::HidDeviceInfo;
 use ph_hid::protocol::{candidate_infos, protocol_name, read_device};
 use ph_hid::Reading;
 
-use crate::model::Snapshot;
+use crate::model::{HistoryPoint, Snapshot};
 
-/// 历史曲线最多保留的点数。
-pub const HISTORY_POINTS: usize = 20;
+/// 历史曲线的保留窗口：24 小时。
+pub const HISTORY_WINDOW_SECS: i64 = 86_400;
+
+/// 历史曲线的硬上限，防止高频抖动把点数堆爆（24h × 每分钟一次）。
+pub const HISTORY_MAX_POINTS: usize = 1_440;
 
 /// 监测状态机。
 #[derive(Debug, Clone)]
@@ -29,7 +32,7 @@ pub struct Monitor {
     prefs: Preferences,
     snapshots: HashMap<String, Snapshot>,
     misses: HashMap<String, u32>,
-    history: HashMap<String, VecDeque<u8>>,
+    history: HashMap<String, VecDeque<HistoryPoint>>,
     last_seen: BTreeMap<String, f64>,
 }
 
@@ -161,15 +164,20 @@ impl Monitor {
         if reading.ok {
             self.misses.insert(device_id.clone(), 0);
             if let Some(level) = reading.level {
-                let history = self
-                    .history
-                    .entry(device_id.clone())
-                    .or_insert_with(|| VecDeque::with_capacity(HISTORY_POINTS));
-                if history.back() != Some(&level) {
-                    history.push_back(level);
-                    while history.len() > HISTORY_POINTS {
-                        history.pop_front();
-                    }
+                let at = now as i64;
+                let history = self.history.entry(device_id.clone()).or_default();
+                if history.back().map(|point| point.1) != Some(level) {
+                    history.push_back((at, level));
+                }
+                // 窗口只留 24h；值一直不变时最老的那一点是"锚"，必须保留
+                // （界面从它平铺到当前时刻，这样长期不变的电量也有曲线）。
+                while history.len() > HISTORY_MAX_POINTS
+                    || (history.len() > 1
+                        && history
+                            .front()
+                            .is_some_and(|point| point.0 < at - HISTORY_WINDOW_SECS))
+                {
+                    history.pop_front();
                 }
             }
             let history = self.history_list(&device_id);
@@ -191,12 +199,12 @@ impl Monitor {
         if reading.detected {
             // 设备在，但协议读不到电量：保持在线，只是没有数值。
             self.misses.insert(device_id.clone(), 0);
-            self.history.remove(&device_id);
             let link = if reading.link.is_empty() {
                 previous.as_ref().map_or_else(String::new, |item| item.link.clone())
             } else {
                 reading.link
             };
+            let history = self.history_list(&device_id);
             return self.store(Snapshot {
                 device_id,
                 level: None,
@@ -205,7 +213,7 @@ impl Monitor {
                 source: String::from("none"),
                 detail: reading.detail,
                 updated_at: previous.as_ref().map_or(0.0, |item| item.updated_at),
-                history: Vec::new(),
+                history,
                 sleeping: false,
                 last_seen: seen,
                 link,
@@ -215,7 +223,7 @@ impl Monitor {
         if reading.offline {
             // 明确判定为"设备已关闭"：立刻置为未连接，不走连续两次失败的去抖。
             self.misses.insert(device_id.clone(), 0);
-            self.history.remove(&device_id);
+            let history = self.history_list(&device_id);
             return self.store(Snapshot {
                 device_id,
                 level: None,
@@ -224,7 +232,7 @@ impl Monitor {
                 source: String::from("none"),
                 detail: reading.detail,
                 updated_at: previous.as_ref().map_or(0.0, |item| item.updated_at),
-                history: Vec::new(),
+                history,
                 sleeping: false,
                 last_seen: seen,
                 link: String::new(),
@@ -238,9 +246,6 @@ impl Monitor {
             && previous
                 .as_ref()
                 .is_some_and(|item| item.level.is_some());
-        if misses >= 4 {
-            self.history.remove(&device_id);
-        }
         let history = self.history_list(&device_id);
         // 失败时链路沿用上一次的判断（与 Python 一致：失败读数里的静态 link 不作数）。
         let link = previous
@@ -282,16 +287,18 @@ impl Monitor {
     }
 
     /// 取历史曲线的拷贝。
-    fn history_list(&self, device_id: &str) -> Vec<u8> {
+    fn history_list(&self, device_id: &str) -> Vec<HistoryPoint> {
         self.history
             .get(device_id)
             .map(|history| history.iter().copied().collect())
             .unwrap_or_default()
     }
 
-    /// 设备被删掉后，它的"最后出现时间"没必要一直留着。
+    /// 设备被删掉后，它的"最后出现时间"与历史曲线都没必要一直留着。
     fn prune_seen(&mut self, result: &HashMap<String, Snapshot>) {
         self.last_seen
+            .retain(|device_id, _| result.contains_key(device_id));
+        self.history
             .retain(|device_id, _| result.contains_key(device_id));
     }
 
@@ -368,7 +375,7 @@ mod tests {
         assert_eq!(snapshot.level, Some(80));
         assert_eq!(snapshot.updated_at, 100.0);
         assert_eq!(snapshot.last_seen, 100.0);
-        assert_eq!(snapshot.history, vec![80]);
+        assert_eq!(snapshot.history, vec![(100, 80)]);
         assert_eq!(snapshot.link, LINK_WIRELESS);
     }
 
@@ -379,20 +386,33 @@ mod tests {
         monitor.merge_reading(&cfg, ok(80), 100.0);
         monitor.merge_reading(&cfg, ok(80), 160.0);
         let snapshot = monitor.merge_reading(&cfg, ok(79), 220.0);
-        assert_eq!(snapshot.history, vec![80, 79]);
+        assert_eq!(snapshot.history, vec![(100, 80), (220, 79)]);
         assert_eq!(snapshot.updated_at, 220.0);
     }
 
     #[test]
-    fn history_is_capped_at_configured_points() {
+    fn history_keeps_24h_window_and_anchor() {
         let mut monitor = monitor();
         let cfg = device("mouse");
-        for (index, level) in (0..25u8).enumerate() {
-            monitor.merge_reading(&cfg, ok(60 + level), 100.0 + index as f64);
+        monitor.merge_reading(&cfg, ok(90), 1_000.0);
+        // 24 小时内电量不变：不新增点，最老的一点作为锚继续留着。
+        let snapshot = monitor.merge_reading(&cfg, ok(90), 87_000.0);
+        assert_eq!(snapshot.history, vec![(1_000, 90)]);
+        // 超过 24 小时后开始掉电：旧锚点被丢，新点接管整段。
+        let snapshot = monitor.merge_reading(&cfg, ok(88), 91_000.0);
+        assert_eq!(snapshot.history, vec![(91_000, 88)]);
+    }
+
+    #[test]
+    fn history_caps_runaway_points() {
+        let mut monitor = monitor();
+        let cfg = device("mouse");
+        for index in 0..(HISTORY_MAX_POINTS as u32 + 10) {
+            let level = 60 + u8::try_from(index % 40).unwrap();
+            monitor.merge_reading(&cfg, ok(level), 1_000.0 + f64::from(index));
         }
         let snapshot = monitor.snapshots().get("mouse").unwrap();
-        assert_eq!(snapshot.history.len(), HISTORY_POINTS);
-        assert_eq!(*snapshot.history.last().unwrap(), 84);
+        assert_eq!(snapshot.history.len(), HISTORY_MAX_POINTS);
     }
 
     #[test]
@@ -409,7 +429,7 @@ mod tests {
         assert_eq!(snapshot.updated_at, 100.0);
         assert_eq!(snapshot.last_seen, 160.0);
         assert_eq!(snapshot.link, LINK_WIRELESS);
-        assert_eq!(snapshot.history, vec![80]);
+        assert_eq!(snapshot.history, vec![(100, 80)]);
     }
 
     #[test]
@@ -425,7 +445,8 @@ mod tests {
         assert_eq!(snapshot.level, None);
         assert_eq!(snapshot.charging, Some(true));
         assert_eq!(snapshot.source, "none");
-        assert!(snapshot.history.is_empty());
+        // 读不到电量的这一轮不清历史：曲线留着，界面照常能画上一段。
+        assert_eq!(snapshot.history, vec![(100, 80)]);
         assert_eq!(snapshot.last_seen, 160.0);
     }
 
@@ -437,7 +458,7 @@ mod tests {
         let snapshot = monitor.merge_reading(&cfg, Reading::offline("已关闭"), 160.0);
         assert!(!snapshot.online);
         assert_eq!(snapshot.level, None);
-        assert!(snapshot.history.is_empty());
+        assert_eq!(snapshot.history, vec![(100, 80)]);
     }
 
     #[test]
@@ -457,7 +478,7 @@ mod tests {
     }
 
     #[test]
-    fn four_misses_clear_history() {
+    fn four_misses_keep_history_anchor() {
         let mut monitor = monitor();
         let cfg = device("mouse");
         monitor.merge_reading(&cfg, ok(80), 100.0);
@@ -465,7 +486,8 @@ mod tests {
             monitor.merge_reading(&cfg, Reading::fail("没读到"), 160.0 + index as f64);
         }
         let snapshot = monitor.snapshots().get("mouse").unwrap();
-        assert!(snapshot.history.is_empty());
+        // 连续四次失败不再清历史：设备回来时曲线能接着看，不用从零开始。
+        assert_eq!(snapshot.history, vec![(100, 80)]);
     }
 
     #[test]

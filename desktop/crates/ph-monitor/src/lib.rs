@@ -15,6 +15,6 @@ pub mod monitor;
 pub mod notify;
 pub mod presence;
 
-pub use model::Snapshot;
-pub use monitor::{Monitor, HISTORY_POINTS};
+pub use model::{HistoryPoint, Snapshot};
+pub use monitor::{Monitor, HISTORY_MAX_POINTS, HISTORY_WINDOW_SECS};
 pub use notify::{Notice, Notifier, NOTIFY_COOLDOWN};

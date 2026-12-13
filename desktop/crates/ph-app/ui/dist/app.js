@@ -1291,7 +1291,7 @@ function deviceCard(device) {
         <span class="meta-left">${escapeHtml(metaLeft)}</span>
         <span class="meta-status ${kind}"><i class="dot"></i>${escapeHtml(statusLabel)}</span>
       </div>
-      ${sparkline(snap, color)}
+      ${chart(snap, color)}
       <div class="device-foot">
         <div class="device-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>
         <span class="card-hint">打开设备设置 ›</span>
@@ -1309,18 +1309,47 @@ function typeIconFor(type) {
   }
 }
 
-function sparkline(snap, color) {
-  if (!snap || !Array.isArray(snap.history) || snap.history.length < 2) return "";
-  const points = snap.history.map((value, index) => {
-    const x = snap.history.length === 1 ? 50 : (index / (snap.history.length - 1)) * 100;
-    const y = 25 - (Math.max(0, Math.min(100, value)) / 100) * 22;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  });
+const HISTORY_WINDOW_SECONDS = 86400;
+
+/* 24 小时曲线：后端只记变化点，这里按「步进」画满整段——
+   值不变就一直平到下一个变化点，最后一个点平到当前时刻。 */
+function chart(snap, color) {
+  const now = Number(state.now) || Math.floor(Date.now() / 1000);
+  const points = chartPoints(snap, now);
+  const axis = `<div class="chart-axis"><span>24 小时前</span><span>12 小时前</span><span>现在</span></div>`;
+  if (!points.length) {
+    return `<div class="chart empty"><span>暂无电量记录</span></div>${axis}`;
+  }
+  const line = [];
+  let held = points[0].y;
+  line.push(`0,${held.toFixed(1)}`);
+  for (const point of points) {
+    line.push(`${point.x.toFixed(1)},${held.toFixed(1)}`);
+    if (point.y !== held) line.push(`${point.x.toFixed(1)},${point.y.toFixed(1)}`);
+    held = point.y;
+  }
+  line.push(`100,${held.toFixed(1)}`);
+  const area = [`0,40`, ...line, `100,40`].join(" ");
   return `
-    <svg class="sparkline" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true" style="color:${color}">
-      <polygon class="area" points="0,28 ${points.join(" ")} 100,28"></polygon>
-      <polyline points="${points.join(" ")}"></polyline>
-    </svg>`;
+    <div class="chart">
+      <svg class="chart-line" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true" style="color:${color}">
+        <polygon class="area" points="${area}"></polygon>
+        <polyline points="${line.join(" ")}"></polyline>
+      </svg>
+    </div>${axis}`;
+}
+
+function chartPoints(snap, now) {
+  const raw = snap && Array.isArray(snap.history) ? snap.history : [];
+  const start = now - HISTORY_WINDOW_SECONDS;
+  return raw
+    .filter((point) => Array.isArray(point) && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1])))
+    .map((point) => {
+      const x = Math.max(0, Math.min(100, ((Number(point[0]) - start) / HISTORY_WINDOW_SECONDS) * 100));
+      const y = 34 - (Math.max(0, Math.min(100, Number(point[1]))) / 100) * 28;
+      return { x, y };
+    })
+    .sort((left, right) => left.x - right.x);
 }
 
 /* ---------- 页内临时提示 ---------- */

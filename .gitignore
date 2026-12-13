@@ -26,3 +26,8 @@ desktop.ini
 
 # ---- 本地私有规则（只留在本机，不入库）----
 AGENTS.md
+
+# ---- 预览截图链路的临时产物（scripts/preview-shot.ps1 生成，跑完即删）----
+# 必须写在上面的 dist 反忽略之后，否则会被 !dist/** 重新纳入版本控制。
+desktop/crates/ph-app/ui/dist/__preview.html
+desktop/crates/ph-app/ui/dist/__state.js

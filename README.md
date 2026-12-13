@@ -124,6 +124,10 @@ cargo tauri build             # 产出 NSIS 安装包（原始名）
 > 预览脚本读取 `desktop\target\x86_64-pc-windows-msvc\debug\powerhub.exe`。
 > 请在 `desktop/` 目录执行 Cargo 命令；从仓库根用 `--manifest-path` 构建会绕过
 > `desktop/.cargo/config.toml`，产物落到另一个 `target` 目录，容易看到旧界面。
+>
+> 本机若出现窗口白屏（日志报「窗口 30 秒内没有就绪」），那是 WebView2 宿主起不来的环境问题，
+> 不是界面代码坏了。此时用 `pwsh -NoProfile -File scripts\preview-shot.ps1` 直接渲染 `ui/dist` 截图看界面：
+> 走 Edge 无头模式，不依赖 Tauri 运行时；示例状态在 `scripts/fixtures/preview-state.json`（非真机读数）。
 
 ### 发布打包
 

@@ -1,0 +1,145 @@
+{
+  "version": "2.2.3",
+  "product": "电量中枢 PowerHub",
+  "data_dir": "C:\\Users\\Public\\PowerHub\\data",
+  "autostart": true,
+  "prefs": {
+    "refresh_seconds": 30,
+    "low_battery_threshold": 20,
+    "notifications": true,
+    "mute_in_fullscreen": true,
+    "auto_hide_offline": true,
+    "offline_hide_seconds": 300,
+    "tray_show_percent": true,
+    "background_mode": "white",
+    "theme": "system",
+    "accent": "system",
+    "start_minimized": false,
+    "close_behavior": "hide",
+    "autostart": true,
+    "device_order": [
+      "logitech-gpx-superlight",
+      "mchose-g98pro",
+      "edifier-g3max",
+      "flydigi-apex4"
+    ],
+    "tray_hidden_devices": []
+  },
+  "update": {
+    "state": "up-to-date",
+    "current": "2.2.3",
+    "latest": null,
+    "installed": true,
+    "note": "已是最新版本",
+    "notes": null,
+    "page_url": "https://github.com/Yi-One1/PowerHub/releases",
+    "can_install": false
+  },
+  "devices": [
+    {
+      "id": "logitech-gpx-superlight",
+      "display_name": "罗技 GPW2",
+      "subtitle": "PRO X SUPERLIGHT",
+      "type_label": "鼠标",
+      "enabled": true,
+      "hidden": false,
+      "color": "#0A84FF",
+      "style": "ring",
+      "tray_visible": true,
+      "snapshot": {
+        "level": 78,
+        "charging": false,
+        "online": true,
+        "sleeping": false,
+        "link": "2.4G",
+        "source": "HID++",
+        "detail": "PRO X SUPERLIGHT · HID++ 0x1004 · 状态 0x03 充电类型 0",
+        "status": "2.4G 连接",
+        "updated_at": 1797163192,
+        "age": "刚刚同步",
+        "history": [80, 79, 78, 78, 79, 80, 79, 78, 78, 77, 78, 78, 79, 79, 78, 78, 78, 77, 78, 78]
+      }
+    },
+    {
+      "id": "mchose-g98pro",
+      "display_name": "迈从 G98 PRO",
+      "subtitle": "MCHOSE G98 PRO",
+      "type_label": "键盘",
+      "enabled": true,
+      "hidden": false,
+      "color": "#7C5CFF",
+      "style": "bar",
+      "tray_visible": true,
+      "snapshot": {
+        "level": null,
+        "charging": true,
+        "online": true,
+        "sleeping": false,
+        "link": "2.4G",
+        "source": "厂商报文",
+        "detail": "2.4G 通道 · 20B · 13 4A 01 00 02 32 10 00",
+        "status": "2.4G · 充电中",
+        "updated_at": 1797163194,
+        "age": "刚刚同步",
+        "history": [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50]
+      }
+    },
+    {
+      "id": "edifier-g3max",
+      "display_name": "漫步者 G3 MAX",
+      "subtitle": "HECATE G3 MAX",
+      "type_label": "耳机",
+      "enabled": true,
+      "hidden": false,
+      "color": "#2FC48A",
+      "style": "number",
+      "tray_visible": true,
+      "snapshot": {
+        "level": 100,
+        "charging": false,
+        "online": true,
+        "sleeping": false,
+        "link": "2.4G",
+        "source": "厂商报文",
+        "detail": "64B · D0 35 BB 0A 00 01 30 00",
+        "status": "2.4G 连接",
+        "updated_at": 1797163190,
+        "age": "刚刚同步",
+        "history": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
+      }
+    },
+    {
+      "id": "flydigi-apex4",
+      "display_name": "飞智 冰原狼 4",
+      "subtitle": "FLYDIGI DIREWOLF 4",
+      "type_label": "手柄",
+      "enabled": true,
+      "hidden": false,
+      "color": "#FF9F0A",
+      "style": "ring",
+      "tray_visible": true,
+      "snapshot": {
+        "level": null,
+        "charging": null,
+        "online": false,
+        "sleeping": false,
+        "link": "",
+        "source": "未读取",
+        "detail": "",
+        "status": "未连接",
+        "updated_at": 0.0,
+        "age": "未同步",
+        "history": []
+      }
+    }
+  ],
+  "counts": {
+    "total": 4,
+    "enabled": 4,
+    "online": 3,
+    "readable": 3,
+    "hidden": 0
+  },
+  "last_sync": 1797163192,
+  "now": 1797163200
+}

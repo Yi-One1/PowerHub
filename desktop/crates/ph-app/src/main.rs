@@ -835,6 +835,58 @@ mod tests {
         );
     }
 
+    /// 左栏每一项都要有图标：主界面首页 + 设置页六节，统一 16 格、1.5 描边。
+    /// 图标几何与 BarWright / Barline 同风格，节 id 到图标的映射不许漏键。
+    #[test]
+    fn rail_navigation_has_icons_for_every_item() {
+        let html = include_str!("../ui/dist/index.html");
+        for id in [
+            "ico-home",
+            "ico-activity",
+            "ico-devices",
+            "ico-palette",
+            "ico-power",
+            "ico-database",
+            "ico-info",
+            "ico-back",
+            "ico-search",
+        ] {
+            let opening = format!("<symbol id=\"{id}\" viewBox=\"0 0 16 16\"");
+            assert!(html.contains(&opening), "左栏图标必须画在 16 格上：{id}");
+        }
+        assert!(
+            html.contains("<svg><use href=\"#ico-home\"/></svg>"),
+            "主界面导航项必须用首页图标"
+        );
+
+        let js = include_str!("../ui/dist/app.js");
+        for (section, icon) in [
+            ("monitor", "ico-activity"),
+            ("display", "ico-palette"),
+            ("startup", "ico-power"),
+            ("devices", "ico-devices"),
+            ("data", "ico-database"),
+            ("about", "ico-info"),
+        ] {
+            let line = format!("  {section}: \"{icon}\",");
+            assert!(js.contains(&line), "节图标映射缺少：{line}");
+        }
+        assert!(
+            js.contains("<svg><use href=\"#${SECTION_ICONS[section.id]}\"/></svg>"),
+            "设置页导航项必须渲染图标"
+        );
+
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            css.contains(".nav-item svg { width: 16px; height: 16px; flex: none; opacity: 0.85; }"),
+            "导航图标必须固定 16px，未选中略淡"
+        );
+        assert!(
+            css.contains(".nav-item[aria-current=\"page\"] svg { opacity: 1; color: var(--accent); }"),
+            "选中项图标恢复不透明并取强调色"
+        );
+    }
+
     /// 预览脚本由右键「使用 PowerShell 运行」启动：UTF-8 带 BOM、CRLF，5.1 / 7 都能跑。
     #[test]
     fn preview_script_is_utf8_bom_and_crlf() {

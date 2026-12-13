@@ -17,6 +17,17 @@ const SECTION_NAMES = {
   about: "关于",
 };
 
+/* 设置页每节的小图标：16 格、1.5 描边，随文字颜色走。
+   节 id 由后端固定给出，这里缺键就等于没有图标，所以下面的契约测试会逐个核对。 */
+const SECTION_ICONS = {
+  monitor: "ico-activity",
+  display: "ico-palette",
+  startup: "ico-power",
+  devices: "ico-devices",
+  data: "ico-database",
+  about: "ico-info",
+};
+
 let state = null;
 let currentPage = "devices";
 let currentSection = "monitor";
@@ -557,7 +568,10 @@ function renderSettings() {
   if (signature !== settingsSignature || !$("#settings-body").children.length) {
     settingsSignature = signature;
     $("#section-nav").innerHTML = sections.map((section) => `
-      <button class="nav-item" data-section="${escapeHtml(section.id)}">${escapeHtml(section.title)}</button>
+      <button class="nav-item" data-section="${escapeHtml(section.id)}">
+        <svg><use href="#${SECTION_ICONS[section.id]}"/></svg>
+        <span>${escapeHtml(section.title)}</span>
+      </button>
     `).join("");
     $("#settings-body").innerHTML = sections.map(renderSection).join("");
     settingsRowElements = new Map(

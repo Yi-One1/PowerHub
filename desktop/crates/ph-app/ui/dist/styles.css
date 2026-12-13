@@ -212,7 +212,7 @@ symbol { overflow: visible; }
   cursor: default;
   transition: background 0.12s ease, color 0.12s ease;
 }
-.nav-item svg { width: 16px; height: 16px; }
+.nav-item svg { width: 16px; height: 16px; flex: none; opacity: 0.85; }
 .nav-item:hover { background: var(--hover); color: var(--ink); }
 .nav-item.active {
   background: var(--card);
@@ -229,7 +229,7 @@ symbol { overflow: visible; }
   border-radius: 2px;
   background: var(--accent);
 }
-.nav-item[aria-current="page"] svg { color: var(--accent); }
+.nav-item[aria-current="page"] svg { opacity: 1; color: var(--accent); }
 
 .side-footer {
   margin-top: auto;

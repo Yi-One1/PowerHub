@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-12-13　版本：**v2.2.2**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.2.2 已发布（tag + GitHub Release）；全量测试、打包与清理已完成。
+> 状态：2.2.2 已发布（tag + GitHub Release）；全量测试与打包完成；清理按授权跳过。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 > 本文件是给「下一次会话」的交接单：先读第一、三、四、六节。
 
@@ -35,6 +35,8 @@
 - **版本**：按 SemVer 从 `2.2.1` 升至 **`2.2.2`**（PATCH；配置、数据与设备规则不变）。
 - **测试**：`cargo test --workspace` 250 项全部通过；`cargo clippy --workspace --all-targets -- -D warnings` 零警告。
 - **发布**：tag `v2.2.2` + GitHub Release；安装版 / 便携版已上传，2.2.1 移入 `dist/历史版本/`。
+- **清理**：按用户授权跳过；保留 WebView2 缓存、构建日志与 `data/app.log`，
+  `desktop/target/` 与 `dist/历史版本/` 不动。
 
 ### 2.2.1 / 2.2.0 / 2.1.0 / 2.0.0
 

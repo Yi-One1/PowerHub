@@ -10,21 +10,7 @@ if errorlevel 1 goto build
 
 echo [1/3] Stopping running PowerHub...
 taskkill /im powerhub.exe /f >nul 2>&1
-rem Refresh the shell so stale tray icons go away.
-echo       Refreshing tray icons...
-taskkill /im explorer.exe /f >nul 2>&1
-call :wait_shell
 goto build
-
-:wait_shell
-set "TRIES=0"
-:wait_shell_loop
-timeout /t 1 /nobreak >nul
-tasklist /fi "imagename eq explorer.exe" /nh 2>nul | find /i "explorer.exe" >nul && exit /b 0
-set /a TRIES+=1
-if %TRIES% lss 6 goto :wait_shell_loop
-start "" explorer.exe
-exit /b 0
 
 :build
 rem 2) Build the latest debug binary (incremental when nothing changed).

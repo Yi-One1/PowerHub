@@ -817,6 +817,10 @@ mod tests {
         ] {
             assert!(text.contains(needle), "启动脚本缺少：{needle}");
         }
+        assert!(
+            !text.contains("explorer.exe"),
+            "启动脚本不再重启资源管理器，杀旧实例后直接启动新版本"
+        );
     }
 
     /// 关于页与标题栏更新入口：三组两列、版本通道、胶囊只在有新版本时显示。

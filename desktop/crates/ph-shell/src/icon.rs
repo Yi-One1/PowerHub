@@ -99,15 +99,20 @@ const UNLIT_ALPHA: f32 = 0.20;
 const RING_SEGMENTS: usize = 8;
 /// 环形单段长度（切向）。
 ///
-/// 45° 步进在半径 4.7 上的弧长是 `2π·4.7/8 ≈ 3.69u`，所以段长 2.8u 对应的
-/// 环向间隙约 `0.89u` —— 16px 下接近 1px，抗锯齿后几乎连成环，只留 4:30 缺口。
-const RING_SEGMENT_LEN: f32 = 2.8;
+/// 45° 步进在半径 6.6 上的弧长是 `2π·6.6/8 ≈ 5.18u`，段长 4.1u 对应环向间隙 1.08u
+/// （4.2u 时只有 0.98u，16px 下量不出 1px 缝）。
+/// 外半径 = 6.6 + 0.925 = 7.525，最外像素只被覆盖约 0.47，不会被画布切平。
+const RING_SEGMENT_LEN: f32 = 4.1;
 /// 环形单段粗细（径向）。
-const RING_SEGMENT_THICK: f32 = 1.6;
+const RING_SEGMENT_THICK: f32 = 1.85;
 /// 环形单段圆角。
-const RING_SEGMENT_RADIUS: f32 = 0.6;
+const RING_SEGMENT_RADIUS: f32 = 0.7;
 /// 环形段心半径。
-const RING_RADIUS: f32 = 4.7;
+const RING_RADIUS: f32 = 6.6;
+/// 紧邻角标的两段（22.5° / 67.5°）朝角标一端截短的长度。
+///
+/// 角标会压住 4:30 那一角，把两段的尾端先截掉 1.3u，被压住的就是段尾而不是整段。
+const RING_TRIM: f32 = 1.15;
 /// 环形起点角度；故意错开 22.5°，把 4:30 位置空给角标。
 const RING_START_DEG: f32 = -112.5;
 /// 环形步进角度。
@@ -116,45 +121,45 @@ const RING_STEP_DEG: f32 = 45.0;
 /// 环形满电标记：圆心实心点半径。
 const RING_FULL_DOT_RADIUS: f32 = 1.35;
 
-/// 条形样式的电池外壳（不填充、只描边）。
-const SHELL_X: f32 = 0.4;
-const SHELL_Y: f32 = 3.2;
-const SHELL_W: f32 = 14.05;
-const SHELL_H: f32 = 9.6;
+/// 条形样式的电池外壳（不填充、只描边，描边居中骑在路径上）。
+const SHELL_X: f32 = 1.25;
+const SHELL_Y: f32 = 2.9;
+const SHELL_W: f32 = 12.55;
+const SHELL_H: f32 = 10.4;
 /// 外壳圆角与描边宽度。
-const SHELL_RADIUS: f32 = 2.2;
-const SHELL_STROKE: f32 = 1.25;
+const SHELL_RADIUS: f32 = 2.4;
+const SHELL_STROKE: f32 = 1.3;
 /// 右侧电极：贴壳、不留缝（物理上放不下缝）。
-const TERMINAL_X: f32 = 14.45;
+const TERMINAL_X: f32 = 13.8;
 const TERMINAL_Y: f32 = 6.6;
-const TERMINAL_W: f32 = 1.15;
-const TERMINAL_H: f32 = 2.8;
-const TERMINAL_RADIUS: f32 = 0.55;
+const TERMINAL_W: f32 = 1.4;
+const TERMINAL_H: f32 = 3.0;
+const TERMINAL_RADIUS: f32 = 0.6;
 
 /// 条形段数。
 const BAR_COUNT: usize = 4;
 /// 单根条的宽度。
 const BAR_WIDTH: f32 = 2.2;
 /// 单根条的高度。
-const BAR_HEIGHT: f32 = 5.9;
+const BAR_HEIGHT: f32 = 8.0;
 /// 单根条的圆角。
-const BAR_RADIUS: f32 = 0.9;
+const BAR_RADIUS: f32 = 1.0;
 /// 条间距。
-const BAR_GAP: f32 = 0.517;
+const BAR_GAP: f32 = 0.5;
 /// 首根条的左边界。
-const BAR_X: f32 = 2.25;
+const BAR_X: f32 = 2.3;
 /// 条的上边界。
-const BAR_Y: f32 = 5.05;
+const BAR_Y: f32 = 4.1;
 
 /// 数字方徽边长。
-const NUMBER_BADGE: f32 = 14.0;
+const NUMBER_BADGE: f32 = 15.2;
 /// 数字方徽圆角。
-const NUMBER_BADGE_RADIUS: f32 = 3.4;
-/// 数字字号 = 图标边长 × 该比例（16px → 8.8px，32px → 17.6px）。
+const NUMBER_BADGE_RADIUS: f32 = 3.7;
+/// 数字字号 = 图标边长 × 该比例（16px → 11px，32px → 22px）。
 ///
-/// 0.625 时 16px 的两位数字宽约 12px，塞进 14u 方徽后两侧几乎没有余量，
-/// GDI+ 会按布局矩形把外侧笔画裁掉（只剩一位）；降到 0.55 后两侧各留约 2px。
-const NUMBER_FONT_RATIO: f32 = 0.55;
+/// 0.625 时 16px 的两位数字两侧没有余量，GDI+ 会按布局矩形裁掉外侧笔画（只剩一位），
+/// 所以布局矩形给整幅画布；0.6875 是顶满版字号，两位数字仍能在 15.2u 方徽内留边。
+const NUMBER_FONT_RATIO: f32 = 0.6875;
 /// 数字字体的候选族（Fluent 2 / Win11 基线；≤12px 用 Small 光学尺寸）。
 const NUMBER_FAMILIES: [&str; 3] = [
     "Segoe UI Variable Small",
@@ -331,27 +336,41 @@ fn draw_full_check(canvas: &mut Canvas, color: [f32; 3]) {
 }
 
 /// 八段环：顺时针点亮，读不到电量时整环留暗并画「—」。
+///
+/// 紧邻角标的两段（22.5° / 67.5°）朝角标一端各截短 [`RING_TRIM`]，
+/// 让右下角的角标压住的是段尾而不是整段；另一端保持原位。
 fn draw_ring(canvas: &mut Canvas, level: Option<u8>, base: [f32; 3]) {
     let lit = level.map_or(0, |value| lit_segments(value, RING_SEGMENTS));
     let center = DESIGN / 2.0;
     for index in 0..RING_SEGMENTS {
-        let polar = (RING_START_DEG + RING_STEP_DEG * index as f32).to_radians();
-        let x = center + RING_RADIUS * polar.cos();
-        let y = center + RING_RADIUS * polar.sin();
+        let deg = RING_START_DEG + RING_STEP_DEG * index as f32;
+        let polar = deg.to_radians();
+        // 段的长轴沿切线：极角 + 90°。
+        let tangent_angle = polar + std::f32::consts::FRAC_PI_2;
+        // 朝角标（45°）的一端被截：把段心沿切向从角标方向移开半个截短量。
+        let shorten = (deg - 22.5).abs() < 0.01 || (deg - 67.5).abs() < 0.01;
+        let (length, shift) = if shorten {
+            let toward_badge = if deg < 45.0 { -1.0 } else { 1.0 };
+            (RING_SEGMENT_LEN - RING_TRIM, toward_badge * RING_TRIM / 2.0)
+        } else {
+            (RING_SEGMENT_LEN, 0.0)
+        };
+        let shift_angle = polar + std::f32::consts::FRAC_PI_2;
+        let x = center + RING_RADIUS * polar.cos() + shift * shift_angle.cos();
+        let y = center + RING_RADIUS * polar.sin() + shift * shift_angle.sin();
         let color = if index < lit {
             [base[0], base[1], base[2], 1.0]
         } else {
             [base[0], base[1], base[2], UNLIT_ALPHA]
         };
-        // 段的长轴沿切线：极角 + 90°。
         canvas.fill_pill(
             Pill {
                 cx: x,
                 cy: y,
-                length: RING_SEGMENT_LEN,
+                length,
                 thickness: RING_SEGMENT_THICK,
                 radius: RING_SEGMENT_RADIUS,
-                angle: polar + std::f32::consts::FRAC_PI_2,
+                angle: tangent_angle,
             },
             color,
         );
@@ -529,13 +548,15 @@ fn draw_text_into(
                 StringFormatFlagsNoWrap.0 | StringFormatFlagsNoClip.0,
             );
         }
-        // 布局矩形给整幅画布：GDI+ 会按矩形裁切，给成方徽内缩框时 16px 的两位数字
-        // 两侧笔画会被切掉（只剩一位）。居中仍由 StringFormat 的 Center/Center 负责。
+        // 布局矩形要**比画布外扩一整幅**：GDI+ 会把行盒（含行高）塞进矩形，
+        // 行盒比矩形高一丝时它只排下 1 个字符（实测 fitted=1、bounds.Height=64.02 > 64），
+        // 16px 的两位数字就只剩一位。外扩后行盒永远放得下，居中仍由 Center/Center 决定。
+        let overhang = side as f32;
         let layout = RectF {
-            X: 0.0,
-            Y: 0.0,
-            Width: side as f32,
-            Height: side as f32,
+            X: -overhang,
+            Y: -overhang,
+            Width: side as f32 + 2.0 * overhang,
+            Height: side as f32 + 2.0 * overhang,
         };
         let wide = text.encode_utf16().collect::<Vec<_>>();
         // SAFETY: 全部对象在调用期间存活；wide 在本次调用内有效。
@@ -776,6 +797,9 @@ impl Canvas {
     }
 
     /// 圆角矩形描边（只画一圈，不填充）。
+    ///
+    /// 描边**居中骑在路径上**（外侧各占一半），与设计稿的描边语义一致：
+    /// 外壳 0.75/13.3 配 1.4 描边，墨迹正好覆盖 0.05..14.75。
     fn stroke_rounded_rect(
         &mut self,
         area: Area,
@@ -783,22 +807,25 @@ impl Canvas {
         width: f32,
         color: [f32; 4],
     ) {
-        let inner = (
-            area.x + width,
-            area.y + width,
-            area.w - 2.0 * width,
-            area.h - 2.0 * width,
-        );
+        let half = width / 2.0;
         self.for_each_pixel(|px, py, pixel| {
-            let outer_hit = inside_rounded_rect(px, py, area.x, area.y, area.w, area.h, radius);
+            let outer_hit = inside_rounded_rect(
+                px,
+                py,
+                area.x - half,
+                area.y - half,
+                area.w + width,
+                area.h + width,
+                radius + half,
+            );
             let inner_hit = inside_rounded_rect(
                 px,
                 py,
-                inner.0,
-                inner.1,
-                inner.2,
-                inner.3,
-                (radius - width).max(0.0),
+                area.x + half,
+                area.y + half,
+                area.w - width,
+                area.h - width,
+                (radius - half).max(0.0),
             );
             if outer_hit && !inner_hit {
                 blend(pixel, color);
@@ -926,8 +953,12 @@ fn inside_rounded_rect(
         return false;
     }
     let radius = radius.min(w / 2.0).min(h / 2.0);
-    let cx = px.clamp(x + radius, x + w - radius);
-    let cy = py.clamp(y + radius, y + h - radius);
+    // 半径正好等于半个宽高时（例如电极 1.2 宽配 0.6 圆角），`x + r` 与 `x + w - r`
+    // 在 f32 上可能差 1 ulp，clamp 会因 min > max 直接 panic；这里显式夹一次。
+    let lo_x = x + radius;
+    let lo_y = y + radius;
+    let cx = px.clamp(lo_x, (x + w - radius).max(lo_x));
+    let cy = py.clamp(lo_y, (y + h - radius).max(lo_y));
     let dx = px - cx;
     let dy = py - cy;
     dx * dx + dy * dy <= radius * radius
@@ -1273,6 +1304,161 @@ mod tests {
         );
     }
 
+    /// 整幅"实心墨迹"（alpha > 200）的外框（宽, 高）。
+    ///
+    /// 用 200 而不是 0：抗锯齿边会把外框撑到画布边缘，量出 16×16 的假象。
+    fn solid_box(rgba: &[u8], size: u32) -> (u32, u32) {
+        let (mut x0, mut x1, mut y0, mut y1) = (u32::MAX, 0u32, u32::MAX, 0u32);
+        for y in 0..size {
+            for x in 0..size {
+                if pixel(rgba, size, x, y)[3] > 200 {
+                    x0 = x0.min(x);
+                    x1 = x1.max(x);
+                    y0 = y0.min(y);
+                    y1 = y1.max(y);
+                }
+            }
+        }
+        (x1 - x0 + 1, y1 - y0 + 1)
+    }
+
+    #[test]
+    fn tray_glyphs_fill_the_canvas() {
+        // 量的是**实际交给 Windows 的 32px 位图**，再 ÷2 归一到 16 格的设计坐标：
+        // 16px 下 alpha>200 与"边缘 alpha<180"相差 0.12u、量化后互斥（量不出 14.4）。
+        // 用户反馈过三种图标都偏小（旧版环 12×12、条高只有 62%、数字 14），这条防回退。
+        let size = 32;
+        let ring = solid_box(
+            &render_battery_icon(&styled(Some(100), TrayStyle::Ring), size),
+            size,
+        );
+        let bars = solid_box(
+            &render_battery_icon(&styled(Some(100), TrayStyle::Bar), size),
+            size,
+        );
+        let number = solid_box(
+            &render_battery_icon(&styled(Some(88), TrayStyle::Number), size),
+            size,
+        );
+        let units = |value: u32| value as f32 / 2.0;
+        assert!(
+            units(ring.0) >= 14.4 && units(ring.1) >= 14.4,
+            "环的实心墨迹必须 ≥14.4×14.4 格，实测 {:.1}×{:.1}",
+            units(ring.0),
+            units(ring.1)
+        );
+        assert!(
+            units(bars.0) >= 14.0 && units(bars.1) >= 10.0,
+            "条的实心墨迹必须 ≥14.0 宽（含外壳与电极），实测 {:.1}×{:.1}",
+            units(bars.0),
+            units(bars.1)
+        );
+        assert!(
+            units(number.0) >= 14.8 && units(number.1) >= 14.8,
+            "数字方徽的实心墨迹必须 ≥14.8×14.8 格，实测 {:.1}×{:.1}",
+            units(number.0),
+            units(number.1)
+        );
+    }
+
+    #[test]
+    fn tray_glyphs_keep_a_one_pixel_margin() {
+        // alpha 逼近 255 说明形状正好压在画布边界上，视觉上就是被切平（上一版实测 223）。
+        // 留出余量后最外一圈只应被抗锯齿轻轻带到，因此锁"最外圈 alpha 最大值 < 180"。
+        let size = 16;
+        for style in [TrayStyle::Ring, TrayStyle::Bar, TrayStyle::Number] {
+            let rgba = render_battery_icon(&styled(Some(75), style), size);
+            let mut worst = 0u8;
+            let mut worst_at = (0, 0);
+            for y in 0..size {
+                for x in 0..size {
+                    let edge = x == 0 || x == size - 1 || y == 0 || y == size - 1;
+                    let alpha = pixel(&rgba, size, x, y)[3];
+                    if edge && alpha > worst {
+                        worst = alpha;
+                        worst_at = (x, y);
+                    }
+                }
+            }
+            assert!(
+                worst < 180,
+                "{style:?} 在 16px 的最外圈 alpha 达到 {worst} @ {worst_at:?}，说明形状压在边界上会被切平"
+            );
+        }
+    }
+
+    #[test]
+    fn ring_segments_keep_a_visible_gap_at_16px() {
+        let size = 16;
+        // ① 几何缝 = 弧长 − 段长，16px 下 1u 就是 1px。
+        let arc = std::f32::consts::TAU * RING_RADIUS / RING_SEGMENTS as f32;
+        let gap_units = arc - RING_SEGMENT_LEN;
+        let gap_px = gap_units * size as f32 / DESIGN;
+        assert!(
+            gap_px >= 1.0,
+            "16px 下相邻段之间的缝必须 ≥1px（否则 8 段会糊成实环，看不出还剩几段），实测 {gap_px:.2}px"
+        );
+        // ② 渲染证据：每两段之间都要能量到一个明显更淡的凹口（alpha ≤ 200）。
+        let rgba = render_battery_icon(&styled(Some(100), TrayStyle::Ring), size);
+        let mut deepest = 0u8;
+        for index in 0..RING_SEGMENTS {
+            let start = RING_START_DEG + RING_STEP_DEG * index as f32;
+            let mut dip = 255u8;
+            for step in 0..=200 {
+                let deg = start + RING_STEP_DEG * step as f32 / 200.0;
+                let angle = deg.to_radians();
+                let x = px_at(8.0 + RING_RADIUS * angle.cos(), size).min(size - 1);
+                let y = px_at(8.0 + RING_RADIUS * angle.sin(), size).min(size - 1);
+                dip = dip.min(pixel(&rgba, size, x, y)[3]);
+            }
+            deepest = deepest.max(dip);
+        }
+        assert!(
+            deepest <= 200,
+            "每两段之间必须露出可见凹口（alpha ≤ 200），实测最浅的一处仍有 {deepest}"
+        );
+    }
+
+    #[test]
+    fn ring_segments_next_to_the_badge_are_shortened() {
+        let size = 32;
+        let rgba = render_battery_icon(&styled(Some(100), TrayStyle::Ring), size);
+        // 沿半径逐段扫墨迹，换算成"弧上的设计格长度"。
+        let mut lengths = Vec::new();
+        for index in 0..RING_SEGMENTS {
+            let nominal = RING_START_DEG + RING_STEP_DEG * index as f32;
+            let mut lit = 0;
+            let steps = 200;
+            for step in 0..steps {
+                let deg = nominal - RING_STEP_DEG / 2.0
+                    + RING_STEP_DEG * step as f32 / steps as f32;
+                let angle = deg.to_radians();
+                let dx = 8.0 + RING_RADIUS * angle.cos();
+                let dy = 8.0 + RING_RADIUS * angle.sin();
+                let x = px_at(dx, size);
+                let y = px_at(dy, size);
+                if pixel(&rgba, size, x, y)[3] > 200 {
+                    lit += 1;
+                }
+            }
+            let arc_u = lit as f32 / steps as f32 * RING_STEP_DEG.to_radians() * RING_RADIUS;
+            lengths.push((nominal, arc_u));
+        }
+        let normal = lengths
+            .iter()
+            .filter(|(deg, _)| (deg - 22.5).abs() > 0.01 && (deg - 67.5).abs() > 0.01)
+            .map(|(_, len)| *len)
+            .fold(f32::MAX, f32::min);
+        for (deg, len) in &lengths {
+            if (deg - 22.5).abs() < 0.01 || (deg - 67.5).abs() < 0.01 {
+                assert!(
+                    normal - len >= 1.0,
+                    "{deg}° 段紧邻角标，必须比常规段短 ≥1u（角标只许压段尾），实测 {len:.2} vs 常规 {normal:.2}"
+                );
+            }
+        }
+    }
+
     /// 方徽里"笔迹"（近白像素）的包围盒。
     fn white_box(rgba: &[u8], size: u32) -> (u32, u32, u32, u32) {
         let (mut top, mut bottom, mut left, mut right) = (u32::MAX, 0, u32::MAX, 0);
@@ -1343,7 +1529,7 @@ mod tests {
         let size = 32;
         let rgba = render_battery_icon(&styled(Some(50), TrayStyle::Bar), size);
         // 外壳左壁中线：描边 1.25u，16px 下就是外壳边界那一条。
-        let wall = pixel(&rgba, size, out(SHELL_X + SHELL_STROKE / 2.0), out(8.0));
+        let wall = pixel(&rgba, size, out(SHELL_X), out(8.0));
         assert!(wall[3] > 150, "外壳描边必须有实心像素：{wall:?}");
         // 壳内中央必须是空的（只描边、不填充），否则会盖住内条。
         // 电极：x 14.45..15.6、y 6.6..9.4 的中心。
@@ -1352,7 +1538,7 @@ mod tests {
         // 电极与外壳之间不留缝：电极左侧紧跟外壳右壁，两者之间不许有透明列。
         let shell_right = SHELL_X + SHELL_W;
         let mut clear = 0;
-        for x in out(shell_right)..out(TERMINAL_X + 0.05) {
+        for x in out(shell_right - 0.05)..out(TERMINAL_X + 0.05) {
             if pixel(&rgba, size, x, out(8.0))[3] < 40 {
                 clear += 1;
             }
@@ -1654,6 +1840,13 @@ mod tests {
         assert_eq!(first, second, "同一参数两次渲染必须逐字节一致");
     }
 }
+
+
+
+
+
+
+
 
 
 

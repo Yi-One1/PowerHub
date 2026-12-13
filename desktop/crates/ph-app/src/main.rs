@@ -796,34 +796,20 @@ mod tests {
         }
     }
 
-    /// 启动入口分两层：bat 纯 ASCII + CRLF，中文提示与逻辑放在 UTF-8 的 ps1 里。
+    /// 预览脚本必须是 UTF-8 + CRLF，并由 pwsh 7 承载；入口用本地快捷方式。
     #[test]
-    fn preview_launcher_keeps_bat_ascii_and_ps1_utf8() {
+    fn preview_script_is_utf8_and_crlf() {
         fn lf_only(text: &str) -> usize {
             text.match_indices('\n')
                 .filter(|(index, _)| *index == 0 || text.as_bytes()[index - 1] != b'\r')
                 .count()
         }
 
-        let bat = include_bytes!("../../../../1. 一键启动预览.bat");
-        assert!(
-            bat.iter().all(|byte| *byte < 0x80),
-            "批处理必须纯 ASCII，中文会被 GBK 控制台拆成命令"
-        );
-        let bat_text = std::str::from_utf8(bat).expect("ASCII 必定是合法 UTF-8");
-        assert_eq!(lf_only(bat_text), 0, "批处理必须用 CRLF 换行");
-        for needle in ["pwsh", "preview.ps1", "-File", "pause"] {
-            assert!(bat_text.contains(needle), "启动入口缺少：{needle}");
-        }
-        assert!(
-            !bat_text.contains("cargo build"),
-            "编译逻辑必须留在 preview.ps1，bat 只做入口"
-        );
-
         let ps1 = include_bytes!("../../../../preview.ps1");
         let ps1_text = std::str::from_utf8(ps1).expect("preview.ps1 必须保存为 UTF-8");
         assert_eq!(lf_only(ps1_text), 0, "preview.ps1 必须用 CRLF 换行");
         for needle in [
+            "$PSVersionTable.PSVersion.Major -lt 7",
             "cargo build -p ph-app --bin powerhub",
             "关闭本窗口即可结束 PowerHub",
             "PowerHub 已退出",

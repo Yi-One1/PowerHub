@@ -796,6 +796,29 @@ mod tests {
         }
     }
 
+    /// 启动脚本必须是纯 ASCII + CRLF：cmd 按 GBK 解码，中文与 LF 都会被拆成命令。
+    #[test]
+    fn preview_launcher_is_ascii_and_crlf() {
+        let bytes = include_bytes!("../../../../1. 一键启动预览.bat");
+        assert!(
+            bytes.iter().all(|byte| *byte < 0x80),
+            "批处理必须纯 ASCII，中文注释会被 GBK 控制台拆成命令"
+        );
+        let text = std::str::from_utf8(bytes).expect("ASCII 必定是合法 UTF-8");
+        let lf_only = text
+            .match_indices('\n')
+            .filter(|(index, _)| *index == 0 || text.as_bytes()[index - 1] != b'\r')
+            .count();
+        assert_eq!(lf_only, 0, "批处理必须用 CRLF 换行，不能出现单独的 LF");
+        for needle in [
+            "cargo build -p ph-app --bin powerhub",
+            "taskkill /im powerhub.exe /f",
+            "pause",
+        ] {
+            assert!(text.contains(needle), "启动脚本缺少：{needle}");
+        }
+    }
+
     /// 关于页与标题栏更新入口：三组两列、版本通道、胶囊只在有新版本时显示。
     #[test]
     fn about_and_update_capsule_contract_is_intact() {

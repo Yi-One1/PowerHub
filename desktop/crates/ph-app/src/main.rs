@@ -796,20 +796,23 @@ mod tests {
         }
     }
 
-    /// 预览脚本必须是 UTF-8 + CRLF，并由 pwsh 7 承载；入口用本地快捷方式。
+    /// 预览脚本由右键「使用 PowerShell 运行」启动：UTF-8 带 BOM、CRLF，5.1 / 7 都能跑。
     #[test]
-    fn preview_script_is_utf8_and_crlf() {
+    fn preview_script_is_utf8_bom_and_crlf() {
         fn lf_only(text: &str) -> usize {
             text.match_indices('\n')
                 .filter(|(index, _)| *index == 0 || text.as_bytes()[index - 1] != b'\r')
                 .count()
         }
 
-        let ps1 = include_bytes!("../../../../preview.ps1");
-        let ps1_text = std::str::from_utf8(ps1).expect("preview.ps1 必须保存为 UTF-8");
-        assert_eq!(lf_only(ps1_text), 0, "preview.ps1 必须用 CRLF 换行");
+        let ps1 = include_bytes!("../../../../1. 一键启动预览.ps1");
+        assert!(
+            ps1.starts_with(&[0xEF, 0xBB, 0xBF]),
+            "preview 脚本必须带 UTF-8 BOM，否则 Windows PowerShell 5.1 读不出中文"
+        );
+        let ps1_text = std::str::from_utf8(ps1).expect("preview 脚本必须保存为 UTF-8");
+        assert_eq!(lf_only(ps1_text), 0, "preview 脚本必须用 CRLF 换行");
         for needle in [
-            "$PSVersionTable.PSVersion.Major -lt 7",
             "cargo build -p ph-app --bin powerhub",
             "关闭本窗口即可结束 PowerHub",
             "PowerHub 已退出",
@@ -819,12 +822,16 @@ mod tests {
             assert!(ps1_text.contains(needle), "预览脚本缺少：{needle}");
         }
         assert!(
+            !ps1_text.contains("PSVersionTable"),
+            "脚本不再拦截 PowerShell 5.1，右键「使用 PowerShell 运行」可直接启动"
+        );
+        assert!(
             !ps1_text.contains("explorer.exe"),
             "预览脚本不再重启资源管理器"
         );
         assert!(
             !ps1_text.contains("powershell.exe"),
-            "必须用 pwsh 7，不能退回 Windows PowerShell 5.1"
+            "脚本通过右键 PowerShell 运行，不自己转手到 5.1"
         );
     }
 

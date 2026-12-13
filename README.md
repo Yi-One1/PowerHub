@@ -118,7 +118,7 @@ cargo run -p ph-hid --bin ph-probe -- --enum    # 只枚举 HID 接口
 cargo tauri build             # 产出 NSIS 安装包（原始名）
 ```
 
-也可以双击仓库根的「1. 一键启动预览」快捷方式（本地生成、不入库，指向 `preview.ps1`；中文提示；会先关掉旧实例，只编译调试版，不打包）。
+也可以右键仓库根的 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」（中文提示；会先关掉旧实例，只编译调试版，不打包）。
 
 > 预览脚本读取 `desktop\target\x86_64-pc-windows-msvc\debug\powerhub.exe`。
 > 请在 `desktop/` 目录执行 Cargo 命令；从仓库根用 `--manifest-path` 构建会绕过
@@ -152,8 +152,7 @@ PowerHub/
 ├─ PROJECT-DESIGN.md            Fluent 2 选型与例外记录
 ├─ progress.md                  会话交接单
 ├─ build.ps1                    发布构建与命名
-├─ preview.ps1                  预览脚本主体（中文提示，不打包）
-└─ 1. 一键启动预览.lnk            本地快捷方式（不入库，指向 preview.ps1）
+└─ 1. 一键启动预览.ps1            调试版启动脚本（中文提示，不打包）
 ```
 
 ## 版本与发布

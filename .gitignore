@@ -13,8 +13,6 @@ data/
 *.pdb
 
 # ---- 本地状态 ----
-# 本地快捷方式（绝对路径，不入库）
-1. 一键启动预览.lnk
 .venv/
 .pytest_cache/
 .pytest-*/

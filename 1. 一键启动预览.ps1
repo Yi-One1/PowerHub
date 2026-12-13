@@ -5,12 +5,6 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $root
 
-if ($PSVersionTable.PSVersion.Major -lt 7) {
-    Write-Host '请用 PowerShell 7（pwsh）运行本脚本。' -ForegroundColor Red
-    Read-Host '按回车键关闭窗口'
-    exit 1
-}
-
 Write-Host '说明：本脚本只编译并启动调试版，不打包安装包或便携版。' -ForegroundColor DarkGray
 Write-Host ''
 

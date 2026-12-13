@@ -1084,63 +1084,48 @@ function deviceCard(device) {
   const charging = !!(snap && snap.charging);
   const online = snap ? !!snap.online : false;
   const sleeping = !!(snap && snap.sleeping);
-  const low = level !== null && level <= state.prefs.low_battery_threshold && !charging;
-  const color = level !== null && low ? "var(--danger)" : device.color;
   const offline = !snap || !online;
-  const status = snap ? snap.status : "等待首次扫描";
-  const chipClass = charging ? "charging" : low ? "low" : sleeping ? "sleeping" : "";
-  const detail = snap && snap.detail ? snap.detail : "";
-  const sub = [device.subtitle, device.type_label]
-    .find((text) => text && text !== device.display_name) || "";
+  const low = level !== null && level <= state.prefs.low_battery_threshold && !charging;
 
-  let gauge;
-  if (device.style === "bar") {
-    const width = level === null ? 0 : Math.max(3, Math.min(100, level));
-    gauge = `
-      <div class="gauge bar-wrap">
-        <div class="gauge-value" style="color:${color}">${level === null ? "—" : level}<small>${level === null ? "" : "%"}</small></div>
-        <div class="bar-track"><div class="bar-fill" style="width:${width}%;background:${charging ? "var(--ok)" : color}"></div></div>
-      </div>`;
-  } else if (device.style === "number") {
-    gauge = `
-      <div class="gauge number-only">
-        <div class="gauge-center"><div class="gauge-value" style="color:${color}">${level === null ? "—" : level}<small>${level === null ? "" : "%"}</small></div></div>
-      </div>`;
-  } else {
-    const radius = 36;
-    const circumference = 2 * Math.PI * radius;
-    const ratio = level === null ? 0 : Math.max(0, Math.min(100, level)) / 100;
-    gauge = `
-      <div class="gauge">
-        <svg class="ring" viewBox="0 0 88 88" aria-hidden="true">
-          <circle class="ring-track" cx="44" cy="44" r="${radius}"></circle>
-          <circle class="ring-fill" cx="44" cy="44" r="${radius}"
-            style="stroke:${charging ? "var(--ok)" : color};stroke-dasharray:${(circumference * ratio).toFixed(1)} ${circumference.toFixed(1)}"></circle>
-        </svg>
-        <div class="gauge-center">
-          ${level === null
-            ? `<span class="gauge-dash">—</span>`
-            : `<div class="gauge-value">${level}<small>%</small></div>`}
-        </div>
-      </div>`;
-  }
+  const kind = offline ? "offline" : charging ? "charging" : low ? "low" : sleeping ? "sleeping" : "normal";
+  const statusLabel = offline ? "未连接" : charging ? "充电中" : low ? "低电" : sleeping ? "休眠中" : "正常";
+  const color = offline ? "var(--ink-3)" : charging ? "var(--ok)" : low ? "var(--danger)" : device.color;
+
+  const link = snap && snap.link ? snap.link : "";
+  const metaLeft = [device.type_label, link].filter(Boolean).join(" · ");
+  const detail = snap && snap.detail ? snap.detail : snap && snap.source ? snap.source : "";
+  const width = level === null ? 0 : Math.max(3, Math.min(100, level));
 
   return `
-    <article class="device-card ${offline ? "offline" : ""}">
-      ${gauge}
-      <div class="device-main">
-        <div class="device-title">
-          <span class="device-name" title="${escapeHtml(device.display_name)}">${escapeHtml(device.display_name)}</span>
+    <article class="device-card ${kind}">
+      <div class="device-top">
+        <svg class="type-icon" aria-hidden="true"><use href="#${typeIconFor(device.device_type)}"/></svg>
+        <span class="device-name" title="${escapeHtml(device.display_name)}">${escapeHtml(device.display_name)}</span>
+        <div class="device-battery">
+          <div class="battery-value" style="color:${color}">${level === null ? "—" : level}<small>${level === null ? "" : "%"}</small></div>
+          <div class="battery-track"><div class="battery-fill" style="width:${width}%;background:${color}"></div></div>
         </div>
-        <div class="device-sub">${escapeHtml(sub)}</div>
-        <div class="device-line">
-          <span class="status-chip ${chipClass}">${escapeHtml(status)}</span>
-          ${snap && snap.link ? `<span class="link-tag"><i class="dot"></i>${escapeHtml(snap.link)}</span>` : ""}
-        </div>
-        ${sparkline(snap, color)}
-        ${detail ? `<div class="device-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>` : ""}
+      </div>
+      <div class="device-meta">
+        <span class="meta-left">${escapeHtml(metaLeft)}</span>
+        <span class="meta-status ${kind}"><i class="dot"></i>${escapeHtml(statusLabel)}</span>
+      </div>
+      ${sparkline(snap, color)}
+      <div class="device-foot">
+        <div class="device-detail" title="${escapeHtml(detail)}">${escapeHtml(detail)}</div>
+        <span class="card-hint">打开设备设置 ›</span>
       </div>
     </article>`;
+}
+
+function typeIconFor(type) {
+  switch (type) {
+    case "keyboard": return "ico-type-keyboard";
+    case "headset": return "ico-type-headset";
+    case "gamepad": return "ico-type-gamepad";
+    case "mouse": return "ico-type-mouse";
+    default: return "ico-devices";
+  }
 }
 
 function sparkline(snap, color) {

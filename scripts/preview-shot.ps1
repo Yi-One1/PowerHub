@@ -9,6 +9,7 @@
 # 用法：
 #   pwsh -NoProfile -File scripts\preview-shot.ps1
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -State scripts\fixtures\preview-state.json -Out .screenshots\home.png
+#   pwsh -NoProfile -File scripts\preview-shot.ps1 -Theme dark -Out .screenshots\home-dark.png
 
 [CmdletBinding()]
 param(
@@ -16,6 +17,8 @@ param(
     [string]$State,
     # 截图输出路径。
     [string]$Out,
+    # 强制主题（light / dark / custom），盖过示例文件里的 prefs.theme；留空用文件原值。
+    [string]$Theme,
     # 视口宽度（等于 Tauri 默认窗口内宽）。
     [int]$Width = 880,
     # 视口高度。
@@ -56,9 +59,18 @@ if (-not (Test-Path -LiteralPath $State)) {
 }
 
 $stateJson = Get-Content -LiteralPath $State -Raw -Encoding utf8
-try { $null = $stateJson | ConvertFrom-Json } catch {
+try {
+    $stateObj = $stateJson | ConvertFrom-Json
+} catch {
     Write-Error "状态文件不是合法 JSON：$State（$($_.Exception.Message)）"
     exit 1
+}
+if ($Theme) {
+    if (-not $stateObj.prefs) {
+        $stateObj | Add-Member -NotePropertyName prefs -NotePropertyValue ([pscustomobject]@{})
+    }
+    $stateObj.prefs.theme = $Theme
+    $stateJson = $stateObj | ConvertTo-Json -Depth 32 -Compress
 }
 
 # Tauri 桩：只盖 app.js 实际用到的面（invoke / listen / 当前窗口）。

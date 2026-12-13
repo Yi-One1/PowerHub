@@ -1186,12 +1186,11 @@ mod tests {
         let js = include_str!("../ui/dist/app.js");
         for needle in [
             "function deviceCard(device)",
-            "viewBox=\"0 0 88 88\"",
-            "const radius = 36",
-            "class=\"area\"",
-            "gauge-dash",
-            "device.style === \"bar\"",
-            "device.style === \"number\"",
+            "function typeIconFor",
+            "device.device_type",
+            "ico-type-mouse",
+            "class=\"battery-track\"",
+            "card-hint",
             "function sparkline",
         ] {
             assert!(js.contains(needle), "设备渲染缺少：{needle}");
@@ -1200,20 +1199,33 @@ mod tests {
             !js.contains("--i:"),
             "卡片错峰入场已退役，渲染里不能再写 --i"
         );
+        assert!(
+            !js.contains("gauge-dash") && !js.contains("device.style === \"bar\""),
+            "卡片环 / 条 / 数字三态已退役，样式选择只作用于托盘"
+        );
 
         let css = include_str!("../ui/dist/styles.css");
         for needle in [
             "grid-template-columns: repeat(auto-fill, minmax(300px, 1fr))",
-            "grid-template-columns: 88px minmax(0, 1fr)",
-            ".gauge { position: relative; width: 88px; height: 88px;",
-            ".gauge-value {",
-            "font-size: 28px;",
+            ".device-card {",
+            "height: 214px;",
+            ".device-name {",
+            "font-size: 20px;",
+            "line-height: 28px;",
+            ".battery-track",
             ".sparkline .area",
+            "opacity: 0.08;",
+            ".device-card:focus-visible",
+            ".card-hint",
             ".empty-state strong",
             ".device-card.offline { opacity: 0.58; }",
         ] {
             assert!(css.contains(needle), "设备页样式缺少：{needle}");
         }
+        assert!(
+            !css.contains(".gauge {"),
+            "旧 88px 环表样式已退役，不能残留 .gauge 规则"
+        );
         assert!(
             !css.contains(".device-card:hover { transform"),
             "卡片悬停不能位移，Win11 卡片不做上浮"
@@ -1351,7 +1363,8 @@ mod tests {
                 );
             }
         }
-        for size in [12, 14, 18, 20, 28] {
+        // 28/36 是 Fluent 梯度档，网页当前不使用（环表退役后无 28px 字号），只留在允许清单里备用。
+        for size in [12, 14, 18, 20] {
             assert!(sizes.contains(&size), "字号梯度缺少 {size}px");
         }
         assert!(

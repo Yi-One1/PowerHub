@@ -1,9 +1,9 @@
 # 项目进展（progress）
 
-> 更新：2026-12-13　版本：**v2.2.3**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.2.3 已发布（tag + GitHub Release）；工作区干净，无未提交改动。
+> 更新：2026-12-14 01:30　版本：**v2.2.3 已发布；2.3.0 进行中（未发布）**　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：组 1、组 2 已验收并提交；组 3（设备卡 C 方案）**代码已落、280 项测试 + clippy 全过，待用户验收**。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
-> 本文件是给「下一次会话」的交接单：先读第一、三、四、六节。
+> **交接先读第八节（8.1 进度总表 → 8.4 组 3 → 8.10 下一步）**；第一、三、四、六节是 2.2.3 的历史交接内容。
 
 ## 一、当前状态
 
@@ -16,6 +16,8 @@
 | 产物 | `dist/电量中枢PowerHub-v2.2.3-setup.exe`（1,292,260 字节）/ `-portable.exe`（3,477,504 字节） |
 | 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版，含 v2.2.2 |
 | 启动 | 右键 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」；中文提示；只编译调试版、不打包 |
+
+> 注：上表是 2.2.3 发布时的快照。**当前测试基线已到 280 项**，以第八节 8.1 为准。
 
 ## 二、本次完成（2.2.3，2026-12-13）
 
@@ -110,7 +112,7 @@
 
 ## 六、接续要点
 
-- **跑测试**：`cd desktop` → `cargo test --workspace`（258 项）；
+- **跑测试**：`cd desktop` → `cargo test --workspace`（2.2.3 时 258 项，**当前 280 项**）；
   静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口。
 - **启动**：右键仓库根 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」（5.1 / 7 均可；
@@ -127,6 +129,7 @@
   - `desktop/crates/ph-hid/src/protocol.rs`：协议分发与端口判链路；
   - `desktop/crates/ph-monitor/src/monitor.rs`：在线 / 断连 / 休眠与历史；
   - `desktop/crates/ph-shell/src/menu.rs`：自绘托盘菜单；
+  - `desktop/crates/ph-shell/src/icon.rs`：托盘三态绘制（环 / 条 / 数字）；
   - `desktop/crates/ph-shell/src/chrome.rs`：原生标题栏明暗；
   - `desktop/crates/ph-app/src/settings.rs`：设置节模型与行内附加按钮；
   - `desktop/crates/ph-app/src/main.rs`：契约测试（含预览脚本编码约束）；
@@ -161,74 +164,118 @@
 
 ## 八、2.3.0 进行中（2026-12-13 起，未发布）
 
-> 目标版本 2.3.0，**收尾组才升版**；每组独立 commit，用户逐组验收。
+> 目标版本 2.3.0，**收尾组才升版**；每组独立 commit，用户逐组验收（回「没问题」才算过）。
+> 本节是本次会话的交接单：模型用量中断时组 3 只完成选型，代码未落。
 
-| 组 | 范围 | 状态 |
-|---|---|---|
-| 1 | 托盘菜单以光标为锚；首页删除「X 台暂无电量」胶囊；「立即刷新」移到页头右上（恢复默认设置保持最右） | 已验收（`9eda2e9`） |
-| 2 | 图标体系：软件图标（9 帧带闪电）+ 托盘三态（环/条/数字，floor 点亮、真字体数字、条形加壳） | 已完成，待验收 |
-| 3 | 首页设备卡重设计（3 套方向选定后实现） | 未开始 |
-| 4 | 删设置「设备」节 + 首页卡片弹窗编辑（承接现有 5 项 + 该设备恢复默认） | 未开始 |
-| 5 | 收尾：文档、版本升 2.3.0、全量测试与 clippy | 未开始 |
+### 8.1 进度总表
 
-### 组 1 记录
+| 组 | 范围 | 状态 | 提交 |
+|---|---|---|---|
+| 1 | 托盘菜单跟随光标；删首页「X 台暂无电量」胶囊；「立即刷新」移到页头（恢复默认保持最右） | **已验收** | `9eda2e9` |
+| 工具 | 无头 Edge 页面预览截图链路 | 已完成 | `6d8749c` |
+| 2 | 图标体系：软件图标 + 托盘三态（含「图标太小」返工） | **已验收** | `ac88412` → `771e9c8` → `5aa3e55` |
+| 3 | 首页设备卡重设计（**C 设备优先**，代码已落、测试通过，待验收） | 待验收 | `0c64aaf` |
+| 4 | 删设置「设备」节 + 首页卡片弹窗 | 未开始 | — |
+| 5 | 收尾：文档、升 2.3.0、全量测试 | 未开始 | — |
 
-- **菜单定位**：`place_card` 由「吸光标所在工作区最近的角」改为「以光标为锚 → 越界翻到对侧 → 夹回工作区」，单次决策不迭代；9 情形单测（右下 / 贴右 / 贴底 / 双向翻转、任务栏遮挡、负坐标副屏、200% 缩放、工作区小于菜单）。
-- **页头**：`#chip` 与 `.head-chip` 全删（连带 22px 紧凑档与 pill 实例）；「读取中 / 没有启用的设备」改由 `#device-subtitle` 承担；「立即刷新」移到页头动作区，顺序 = 刷新（subtle）→ 恢复默认（32px 标准，保持最右）。
-- **测试**：`cargo test --workspace` 258 项（82 / 40 / 57 / 33 / 46），`clippy --workspace --all-targets -- -D warnings` 零警告。
-- **验收待办**：真机点托盘右键确认菜单位置（屏幕中部、主屏右下、副屏、150% / 200% 缩放各一次）。
+- 测试基线：`cargo test --workspace` **280 项全过**（ph-app 84 / ph-core 41 / ph-hid 57 / ph-monitor 33 / ph-shell 65），clippy 零警告。
+- 工作区：组 3 改动 + `docs/design/2.3.0-cards.md` 与 `docs/design/2.3.0-cards/{A,B,C}.png` 选型材料，验收通过后一起提交。
+- 团队：上一会话的 paused 子代理在新会话不可达，组 3 由主会话直接完成，未续派。
 
-### 排障结论：本机 WebView2 窗口白屏（环境问题，不是代码）
+### 8.2 组 1（已验收）
 
-- 现象：启动 `powerhub.exe`（含从终端 / 工具启动）窗口纯白，日志停在「配置」之后，不出现「窗口已打开」，30 秒后报「窗口 30 秒内没有就绪」。
-- 证据：`msedgewebview2.exe` 从未随启动出现；同仓库 v2.2.3 便携版同样白屏；`BarWright/progress.md` §4.3 是同一条结论（换全新 WebView2 用户数据目录也无效）；`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--disable-gpu` 强制软件渲染仍然白屏。
-- 结论：本机 WebView2 宿主创建卡住，**与本产品代码无关**；真机界面需用户自行启动查看，我这边看图走下面的链路。
+- `place_card` 由「吸最近屏幕角」改为「光标锚点 → 越界翻对侧 → 夹回工作区」，单次决策不迭代，9 情形单测。
+- 首页 `#chip` 与 `.head-chip` 全删；读取中 / 空态由 `#device-subtitle` 承担。**用户明确：不要把「台暂无电量」挪进副标题**。
+- 「立即刷新」移到页头动作区，顺序 `[立即刷新] [恢复默认设置]`，恢复默认保持最右 32px。
 
-### 页面预览截图链路（不依赖 WebView2）
+### 8.3 组 2（已验收）
 
-- 命令：`pwsh -NoProfile -File scripts\preview-shot.ps1` → `.screenshots\preview.png`。
-- 做法：用 Edge `--headless=new` 渲染**同一份** `ui/dist`，临时注入 `window.__TAURI__` 桩与
-  `scripts/fixtures/preview-state.json`（四台真机型的**示例状态，非真机读数**），跑完在 `finally` 里删掉临时文件与临时 user-data-dir。
-- 判据：低于 10 KB 视为白屏失败；本次实测 **123,835 字节**（880×620 @2x）。
-- 限制：只渲染首页（设置页缺 `settings` 模型，未做）；字体走 Edge DirectWrite，与 WebView2 一致但非像素级等同；
-  强依赖 `index.html` 里 `<script src="app.js"></script>` 这一行，改结构会明确报错退出。
+- **软件图标**：A 的形（`#0067c0` 圆角方 + 白色 270° 环 + 环内闪电）。**用户硬要求：任何尺寸闪电不能少** →
+  `icon.ico` 9 帧（16/20/24/32/40/48/64/128/256，全 PNG 帧）由同一枚 1024 母版面积平均降采样；
+  `python3 scripts/make-ico.py` 可重跑；Win32 `LoadImage` 九档可加载。
+- **托盘三态**：`IconSpec` 加 `style: TrayStyle` 与 `on_dark`，`worker.rs` 从 `prefs.style_for_device()` 取
+  （此前设置里的环 / 条 / 数字只作用于卡片，托盘永远是电池外壳）。
+- **点亮规则（用户定义）**：走完整段才亮 = `floor(level × count / 100)`；环 8 段 87→6 / 88→7 / 100→8，条 4 段 74→2 / 75→3 / 100→4。
+  旧的 `ceil` 让 100 与 88 逐像素相同（实测差 0 像素）。
+- **数字**：真字体 **Segoe UI Variable Small**（Fluent 基线；`design-system-guide` 要求字体以设计系统官方为准，手画骨架方案作废），
+  字号 = 边长 × 0.6875，`00`–`99` 两位补零，100 画勾；字体缺失回落点阵表。
+- **条形**：用户指定加电池外壳 + 右侧电极（推翻 2.2.0「去外壳」结论），外壳与电极用设备色。
+- **满电标记**：环圆心点 r1.35；数字粗圆头勾；条不加标记（用户取舍）。
+- 状态角标统一方块（4.8 / 内芯 3.4），反色外框随 `on_dark`；充电 `#2fc48a`、低电 `#c42b1c`、离线 `#767676`；硬编码色改令牌。
+- 退役「托盘图标显示电量数字」开关与 `tray_show_percent` 偏好（旧 JSON 该键被忽略、不再写回）。
+- **验收返工（图标太小）**：实测旧版墨迹只占画布 75% / 62% / 87%，不是系统缩放问题。改到「顶满但不贴边」：
+  环段心半径 6.6、段 4.1×1.85、间隙 1.08、外半径 7.525；条外壳 12.55×10.4 描边 1.3、电极 1.4×3.0（右缘 15.2）、内条 4×2.2×8.0；数字徽 15.2。
+  硬指标：最外圈 alpha ≤112 / 128（不贴边、不切平）、实心外框 环 15.0 / 条宽 14.0 / 数字 15.0、环段缝 ≥1px。
+- 踩坑：`GdipDrawString` 的布局矩形会裁切（矩形给成方徽内缩框时 16px 只剩一位数字）；`inside_rounded_rect` 在圆角 = 半宽时因 f32 ulp 差 panic。两处都已修且有断言。
 
-### 组 2 记录（已完成，待验收）
+### 8.4 组 3（进行中：已选型，代码未落）
 
-**软件图标**
+- 材料：`docs/design/2.3.0-cards.md`、`docs/design/2.3.0-cards/{A,B,C}.png`（880×620 整窗、浅深双态、四台设备覆盖正常 / 充电 / 低电 / 离线，2×2 一屏不滚动）。
+- GitHub 调研（许可实核）：tabler（MIT，改）、tremor（Apache-2.0，改，需记 NOTICE）、carbon（Apache-2.0，只借思路）、
+  shadcn-ui（MIT，只借思路）、Solaar（GPL-2.0，只借思路）、twbs/icons（MIT，4 个类型 glyph 改）。本项目仍 MIT。
+- **用户选了 C 设备优先**（24px 类型图标 + 设备名 20/28 为主角，电量退到右侧 20/28 + 72×4 细计条）。A 读数优先、B 状态优先落选。
+- C 规格要点：卡高 214、padding 20；顶行 = 图标 24 + 名称（flex:1、单行 ellipsis）+ 右侧电量块；meta 行（10 上距）「类型 · 链路｜● 状态」；
+  sparkline 20px（线 1.5、面积 8%）；detail 贴底；hover 浮出「打开设备设置 ›」并写好 `:focus-visible` 2px 环——
+  **本轮不加 tabindex、不绑 click**（组 4 才接弹窗，避免「能聚焦但点了没反应」）。
+- 已派单未完成：后端给 `state.devices[]` 加 `"device_type"`（已有字段 mouse / keyboard / headset / gamepad，仅暴露）；
+  前端按 C 改 `ui/dist/{index.html,app.js,styles.css}` + `main.rs` 契约断言 + 4 个 24 格 1.5 描边类型图标（按 twbs/icons 轮廓重描，不复制路径数据）。
+- 已知风险：长名会 ellipsis（`PRO X SUPERLIGHT` 全称在 detail 行）；电量退到右侧后横向比较比 A 慢一拍；离线仍用 `.offline` 的 58% 透明（PROJECT-DESIGN 登记的例外，未改）。
 
-- **定案**：A 的形（`#0067c0` 圆角方 + 白色 270° 环 + 环内白色闪电，缺口右下）。
-- **用户硬要求**：无论图标多大，**中间闪电不能少** → 九档尺寸全部由同一枚带闪电母版降采样，不做「无闪电特化」。
-- **生成**：`python3 scripts/make-ico.py`（确定性面积平均重采样，不走 `cargo tauri icon`）；
-  产出 `desktop/crates/ph-app/icons/icon.ico` **15,541 字节 / 9 帧**（16/20/24/32/40/48/64/128/256，全 PNG 帧），
-  Win32 `LoadImage` 九档全部可加载；旧 5 帧（16/32/48/64/256）被替换。
-- **复核图**：`docs/design/2.3.0-icons/icon-sizes.png`（16/24/48/256 × 浅 `#f3f3f3` / 深 `#202020` 两底）。
-- **已知物理下限**：16px 下闪电约 5px 高，只剩一根小白竖条；按用户要求保留。
-- **素材**：`app-icon.svg`、`app-icon-1024.png`（母版）、`app-icon-256.png`；`app-icon-16.svg` 与
-  `app-icon-check.png` 已删（无闪电特化版与新要求冲突）。许可：本项目 MIT；环/闪电比例参考
-  lucide（ISC）与 fluentui-system-icons（MIT），未复制文件。
+#### 落地记录（2026-12-14，待验收）
 
-**托盘图标（三态）**
+- **后端**：`shared.rs` 设备视图加 `"device_type"`（原字段仅暴露）；`state_has_all_devices_and_counts` 断言四类类型齐全。
+- **前端卡片**：`deviceCard()` 重写为 C 构图——顶行 24px 类型图标 + 名称 20/28 Display 600（flex:1 ellipsis）+ 右侧 72px 电量块（20/28 数字 + 72×4 细计条，6 上距）；meta 行左「类型 · 链路」右「● 状态」；sparkline 20px（线 1.5、面积 8%，12 上距）；detail 贴底；hover 浮出「打开设备设置 ›」；`:focus-visible` 用 `outline: 2px solid var(--accent)`（阴影令牌测试不许 box-shadow）；**未加 tabindex、未绑 click**。
+- **卡片三态退役**：环 / 条 / 数字不再上卡片，`device.style` 只作用于托盘；旧 `.gauge` / `.status-chip` / `.link-tag` / `.bar-*` 样式与渲染全删。
+- **类型图标**：`index.html` sprite 新增 `ico-type-mouse / keyboard / headset / gamepad`（24 格、1.5 描边、`currentColor`，按 twbs/icons MIT 轮廓重描，不复制路径）；`typeIconFor()` 映射，未知类型回落 `ico-devices`。
+- **状态推导**：前端按 offline / charging / low / sleeping / normal 推导「未连接 / 充电中 / 低电 / 休眠中 / 正常」与点色，不再直接显示后端 `status` 长句。
+- **夹具与预览**：`preview-state.json` 补 `device_type`、调成正常 68% / 充电 100% / 低电 8% / 离线四态，清掉退役的 `tray_show_percent`；`preview-shot.ps1` 加 `-Theme` 参数出深浅两版。
+- **测试**：`device_page_contract_is_intact` 重写锁定新结构；`design_tokens` 的 28px 必填改为「28/36 留梯度备用、网页当前不用」（已登记 PROJECT-DESIGN）。`cargo test --workspace` 280 项全过，clippy 零警告。
+- **验收图**：`.screenshots/preview.png`（浅）/ `preview-dark.png`（深），880×620@2x；hover 浮出与 focus 环静态图拍不到，真机或悬停时核对。
 
-- **样式真的接上了**：`IconSpec` 新增 `style: TrayStyle`（Ring/Bar/Number）与 `on_dark`，
-  `worker.rs` 从 `prefs.style_for_device()` 取值——此前设置里的「环/条/数字」只作用于卡片，托盘永远是电池外壳。
-- **点亮规则（用户定义）**：走完整段才亮，即第 k 段亮 ⟺ 电量 ≥ k×(100/段数)（整数 `floor(level*count/100)`）。
-  环 8 段：87→6、88→7、100→8；条 4 段：74→2、75→3、100→4。**此前 ceil 导致 100 与 88 逐像素相同（差 0 像素），已修**。
-- **环**：8 段、段心半径 6.6u、段宽 4.1u、段高 1.85u、间隙 1.08u；外半径 7.525，**顶满但不贴边**（最外圈 alpha ≤112）。
-- **条**：用户指定加电池外壳——外壳 12.55×10.4 / 描边 1.3（居中）/ 圆角 2.4 + 右侧电极 1.4×3.0（右缘 15.2）+ 内部 4 根 2.2×8.0；
-  外壳与电极用设备色（浅底不消失）。**这与此前"去外壳以避开系统电池图标"的结论相反，以用户要求为准**。
-- **数字**：真字体栅格化 **Segoe UI Variable Small**（Fluent 基线，≤12px 用 Small），字号 = 边长×0.55
-  （16px→8.8px）；`00`–`99` 两位补零；方徽 14×14 / 圆角 3.4。字体缺失时回落点阵表（字距下限 1.5px）。
-  **手画字模方案作废**：违反 `design-system-guide`「具体字体以设计系统官方为准」。
-- **满电标记**：环 = 圆心实心点 r1.35；数字 = 粗圆头勾（1.9u）；**条 = 不加标记**（用户取舍：100% 就是四格）。
-- **状态角标**：统一方块（外框 4.8 / 内芯 3.4），反色外框随 `on_dark` 切换；充电 `#2fc48a`、低电 `#c42b1c`、离线 `#767676`。
-- **颜色令牌**：`#0A84FF/#FF453A/#66666D` → `#0067c0/#c42b1c/#767676`，与 `theme.css` 对齐。
-- **退役设置**：「托盘图标显示电量数字」开关与 `tray_show_percent` 偏好一并删除（旧 JSON 该键被忽略、不再写回）。
-- **踩到的坑**：`GdipDrawString` 的布局矩形会裁切——矩形给成方徽内缩框时，16px 的两位数字只剩一位；
-  改成整幅画布 + `NoWrap|NoClip` + 字号 0.55 后修复，并加断言 `number_two_digits_are_both_visible`
-  （徽内按列数墨迹，必须两段且左右留边）。该断言在旧代码上确实红过。
-- **目视工具**：`cargo run -p ph-shell --example dump_tray`（`POWERHUB_ICON_DUMP` 指定输出目录）导出三态 RGBA，
-  外部拼图放大看；16px 虚点、数字被裁都是靠它发现的。
-- **测试**：`cargo test --workspace` **276 项**（ph-app 84 / ph-core 41 / ph-hid 57 / ph-monitor 33 / ph-shell 61），
-  `clippy --workspace --all-targets -- -D warnings` 零警告。
-- **验收待办**：真机看托盘三态（浅/深任务栏各一次、150%/200% 缩放各一次），确认 16px 下环"像不像加载圈"你能接受。
+### 8.5 组 4 预研结论（只读清点，未改代码）
+
+- 设置「设备」节：`settings.rs` 532–648（每台设备 1 组 5 行：启用 / 托盘显示 / 样式 / 颜色 / 排序），装配点 326，节 id `devices`、可重置。
+- 删节必改的锁死点：`settings.rs` 822–849（节数 6→5、`groups.len()==4` 与「每台五行」断言）；
+  `main.rs` 583–617 / 822–828 / 1160–1178（`btn-reset-devices` 的存在、尺寸与位置）；
+  `app.js` 843–846（`disabled = !deviceSection || deviceSection.atDefaults` —— **节一删这个按钮会永久灰掉**）；
+  `app.js` 960–962（resetCopy 文案）；空态文案 3 处（index.html:150、app.js:1077、main.rs:944）；`PROJECT-DESIGN.md` 55 与 89、`progress.md` 41。
+- **待决策**：首页「恢复默认设置」依赖设备节的 `at_defaults`。二选一：(a) 保留一个最小 `devices` 节只提供 `at_defaults`；(b) 前端改读 `state.prefs` 判四个空键。**推荐 (b)**（不留空壳节）。
+- 卡片现在完全不可点（只有 hover 换底色）；弹窗所需 5 个 action 已齐（`set_device_enabled/style/color/tray_visible`、`move_device`），缺：绝对索引的排序命令、单台设备恢复默认、停用设备后弹窗自关、卡片 role/tabindex/Enter/Space/Esc/焦点回卡片。
+
+### 8.6 工具与排障
+
+- 页面预览：`pwsh -NoProfile -File scripts\preview-shot.ps1` → `.screenshots\preview.png`（Edge 无头渲染同一份 `ui/dist`，注入 `__TAURI__` 桩与 `scripts/fixtures/preview-state.json` 示例状态；<10 KB 判白屏失败）。
+- 图标生成：`python3 scripts/make-ico.py`（九帧、全带闪电）；复核图 `docs/design/2.3.0-icons/icon-sizes.png`。
+- 托盘目视：`POWERHUB_ICON_DUMP=<目录> cargo run -p ph-shell --example dump_tray`（在 `desktop/` 下），导出三态 RGBA 后外部拼图放大看。
+- **本机 WebView2 白屏**：从终端启动 `powerhub.exe` 窗口纯白、日志停在「配置」后 30 秒报「窗口 30 秒内没有就绪」；`msedgewebview2.exe` 未被拉起；
+  同仓库 v2.2.3 便携版同样白屏；`BarWright/progress.md` §4.3 是同一条结论；`--disable-gpu` 无效。**判定为环境问题，不是代码**。
+  界面验收走预览链路，真机观感需用户自行启动查看。
+- 截图：曾误拍到用户其它窗口两次（已删除），之后改为「先置顶本窗口再抓其矩形」。用户授权范围：本会话内只截 PowerHub 自己的窗口。
+
+### 8.7 关键决策汇总（本轮新增）
+
+- 版本：收尾组统一升 2.3.0，中途不动版本号。
+- 图标：软件图标 A 九帧全带闪电；托盘 B 三态 + floor 点亮 + 真字体数字 + 条形外壳 + 顶满不贴边；角标允许压环尾（用户接受）；浅色任务栏低对比设备色不改（用户选择）。
+- 卡片：C 设备优先；可点暗示只做视觉，交互留给组 4。
+- 流程：每组测试通过 → 更新相关文档 → 本地 commit → 给验收单（步骤 / 任务清单 / 进度）→ 用户回「没问题」才进下一组。
+
+### 8.8 未完成待办
+
+1. ~~组 3 落地与验收~~：代码已落、测试通过、浅深两版预览图已出，**等用户回「没问题」后提交**。
+2. 组 4：删设置「设备」节 + 首页卡片弹窗（先定 8.5 的二选一；弹窗视觉仍要先给用户选型；弹窗范围已定：承接现有 5 项 + 该设备恢复默认）。
+3. 组 5：收尾（README / CHANGELOG / progress / PROJECT-DESIGN 同步；版本升 2.3.0 并同步 `tauri.conf.json` 与版本断言；全量测试 + clippy；最终验收）。
+4. ~~未提交文件~~：`docs/design/2.3.0-cards.md`、`docs/design/2.3.0-cards/{A,B,C}.png` 随组 3 一起提交。
+5. 历史遗留（2.2.3 起未做）：设备管理 UI、演示数据模式、干净机安装 / 卸载验证、代码签名、README 截图仍是 v2.2.0。
+
+### 8.9 阻塞项
+
+- **A（本次）**：~~模型用量中断，组 3 代码未落~~ 已解除：组 3 代码由新会话直接落地，待验收。
+- **B**：本机 WebView2 起不来 → 界面只能靠无头 Edge 预览核对；16px 环「像不像加载圈」、125% / 150% 缩放的观感需用户看真机。
+- **C**：16px 物理上限——数字 11px、环 8 段、段缝 1.08px；真字体在 16px 仍偏糊；24px 下段更细更点状（是否按尺寸分档未决）。
+- **D**：组 4 的 `btn-reset-devices` 数据源二选一未定（推荐前端读 prefs）。
+
+### 8.10 下一步（≤3 条）
+
+1. 用户验收组 3（浅深两版预览图 + 验收单），回「没问题」后本地 commit。
+2. 验收通过后进组 4：先让用户定 8.5 的二选一与弹窗范围，再出弹窗视觉方案选型（开工前先按新规则查 GitHub 现成 MIT 参考）。
+3. 组 5 收尾：升 2.3.0、同步文档与版本断言、全量测试与 clippy、最终验收。

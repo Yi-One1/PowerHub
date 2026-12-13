@@ -131,6 +131,7 @@ impl Shared {
                     "display_name": device.display_name,
                     "subtitle": device.subtitle,
                     "type_label": type_config.label,
+                    "device_type": device.device_type,
                     "enabled": device.enabled,
                     "hidden": hidden,
                     "color": prefs.color_for_device(&device.id, &device.device_type),
@@ -535,6 +536,17 @@ mod tests {
         assert_eq!(state["devices"].as_array().unwrap().len(), 4);
         assert_eq!(state["counts"]["total"], 4);
         assert!(state["product"].as_str().unwrap().contains("PowerHub"));
+        // 卡片类型图标按 device_type 选图，每台设备都必须带上类型键。
+        let types: std::collections::BTreeSet<&str> = state["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["device_type"].as_str().expect("设备视图必须带 device_type"))
+            .collect();
+        assert!(types.contains("mouse"));
+        assert!(types.contains("keyboard"));
+        assert!(types.contains("headset"));
+        assert!(types.contains("gamepad"));
     }
 
     #[test]

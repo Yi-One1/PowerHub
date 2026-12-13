@@ -749,9 +749,11 @@ function renderInfoValue(control) {
   const main = match ? match[1] : value;
   const suffix = match ? match[2] : "";
   const mono = control.mono ? " mono" : "";
-  const icon = control.icon
-    ? `<svg class="info-icon" aria-hidden="true"><use href="#ico-${escapeHtml(control.icon)}"/></svg>`
-    : "";
+  const icon = control.icon === "app"
+    ? `<img class="info-icon" src="app-icon.png" alt="">`
+    : control.icon
+      ? `<svg class="info-icon" aria-hidden="true"><use href="#ico-${escapeHtml(control.icon)}"/></svg>`
+      : "";
   return `<span class="info-value${mono}">${icon}<span class="info-main">${escapeHtml(main)}</span>${suffix ? `<span class="info-suffix">${escapeHtml(suffix)}</span>` : ""}</span>`;
 }
 

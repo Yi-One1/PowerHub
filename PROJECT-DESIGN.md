@@ -117,3 +117,4 @@
 | 刷新图标 | 16 格、1.5 描边、`currentColor`：3/4 圆弧（r 4.4）+ 实心三角箭头。原来的 24 格 1.5 描边在 16px 下等效只有 1px，且箭头是「折角」不是箭头，看着像个勾 |
 | 关于页更新行 | `.row.update-row` 改 `align-items: center`、`.row-control` 改 flex 居中；「状态」标签、状态值、「检查更新」按钮三者文字中心共线（渲染实测同一 y） |
 | 关闭按钮悬停 | 悬停只留一条来源：`.tb-btn:not(.close):hover` 与 `.tb-btn.close:hover` 各一档，关闭按钮 `transition: none`、按钮内 svg `pointer-events: none`，消除红色反馈闪两次 |
+| 软件图标统一 | 界面三处统一用 `ui/dist/app-icon.png`（由 1024 母版降到 128px，同一枚图）：标题栏 18px、左栏品牌区 26px、关于页产品行 16px。旧的 `ico-battery` 内联符号删除，不再有第二套画法 |

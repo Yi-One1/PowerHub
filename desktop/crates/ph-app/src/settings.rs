@@ -603,7 +603,7 @@ fn about_section(version: &str, installed: bool) -> Section {
             json!(ph_core::full_name()),
             Value::Null,
         )
-        .icon("battery"),
+        .icon("app"),
     )
     .at_defaults(true);
     let profile = Group::new(
@@ -747,7 +747,7 @@ mod tests {
             .iter()
             .find(|row| row.control.key == "about.product")
             .unwrap();
-        assert_eq!(product.control.icon.as_deref(), Some("battery"), "关于页必须有产品图标");
+        assert_eq!(product.control.icon.as_deref(), Some("app"), "关于页必须用新软件图标");
         let version = about.groups[0]
             .rows
             .iter()

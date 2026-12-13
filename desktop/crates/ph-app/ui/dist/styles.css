@@ -53,7 +53,8 @@ symbol { overflow: visible; }
 .app-mark {
   width: 18px;
   height: 18px;
-  color: var(--accent);
+  flex: none;
+  object-fit: contain;
 }
 
 .tb-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
@@ -179,7 +180,7 @@ symbol { overflow: visible; }
   padding: 4px 4px 16px;
 }
 
-.brand-mark { width: 26px; height: 26px; color: var(--accent); flex: none; }
+.brand-mark { width: 26px; height: 26px; flex: none; object-fit: contain; }
 .brand-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .brand-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .brand-en { font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink-2); letter-spacing: 0; }
@@ -478,7 +479,7 @@ symbol { overflow: visible; }
 .row.info-row .row-control { min-width: 0; justify-content: flex-start; }
 .info-value { font-size: 14px; color: var(--ink); line-height: 20px; overflow-wrap: anywhere; user-select: text; }
 .info-value .info-main { user-select: text; }
-.info-icon { width: 16px; height: 16px; color: var(--accent); vertical-align: -3px; margin-right: 8px; }
+.info-icon { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; margin-right: 8px; }
 .info-value .info-suffix { font-family: var(--font-text); color: var(--ink); }
 /* 更新行：状态文字、状态值与按钮三者按同一基线居中 */
 .row.update-row {

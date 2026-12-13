@@ -1144,6 +1144,46 @@ mod tests {
         );
     }
 
+    /// 软件图标统一：界面三处（标题栏 18px、左栏 26px、关于页产品行 16px）都用同一枚
+    /// `app-icon.png`，旧的 `ico-battery` 内联符号彻底删除。
+    #[test]
+    fn app_icon_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        assert!(
+            html.contains("<img class=\"app-mark\" src=\"app-icon.png\""),
+            "标题栏必须用新软件图标"
+        );
+        assert!(
+            html.contains("<img class=\"brand-mark\" src=\"app-icon.png\""),
+            "左栏品牌区必须用新软件图标"
+        );
+        assert!(
+            !html.contains("ico-battery"),
+            "旧电池图标必须彻底删除，不能留符号或引用"
+        );
+
+        let bytes = include_bytes!("../ui/dist/app-icon.png");
+        assert!(
+            bytes.starts_with(b"\x89PNG\r\n\x1a\n"),
+            "app-icon.png 必须是有效 PNG"
+        );
+        assert!(bytes.len() > 1024, "app-icon.png 体积过小，多半是空白图");
+
+        let js = include_str!("../ui/dist/app.js");
+        for needle in ["control.icon === \"app\"", "src=\"app-icon.png\""] {
+            assert!(js.contains(needle), "关于页产品图标缺少：{needle}");
+        }
+
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".app-mark {\n  width: 18px;\n  height: 18px;",
+            ".brand-mark { width: 26px; height: 26px;",
+            ".info-icon { width: 16px; height: 16px;",
+        ] {
+            assert!(css.contains(needle), "图标尺寸契约缺少：{needle}");
+        }
+    }
+
     /// 降噪：页头计数小字与侧栏「最后同步」常驻文案退役，改页内 3–5 秒临时提示；
     /// 关闭按钮悬停只留一条规则，刷新图标回到 16 格、1.5 描边。
     #[test]

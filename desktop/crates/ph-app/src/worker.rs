@@ -9,11 +9,12 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use ph_core::config::{DeviceConfig, DeviceRegistry};
-use ph_core::prefs::Preferences;
+use ph_core::prefs::{Preferences, THEME_DARK, THEME_SYSTEM};
 use ph_hid::info::enumerate_devices;
 use ph_monitor::presence;
 use ph_monitor::{Monitor, Snapshot};
-use ph_shell::icon::{render_battery_icon, IconSpec};
+use ph_shell::icon::{render_battery_icon, tray_style_from, IconSpec, TrayStyle};
+use ph_shell::menu::system_is_dark;
 use ph_shell::{fullscreen, logging};
 
 use crate::shared::Shared;
@@ -21,6 +22,19 @@ use crate::ui::{TrayItem, Window};
 
 /// 托盘图标尺寸（Windows 会按 DPI 缩放）。
 pub const TRAY_ICON_SIZE: u32 = 32;
+
+/// 任务栏是否为深色（决定状态角标外框反色）。
+///
+/// `dark` 恒真，`system` 跟随系统，其余（`light` / `custom`）一律按浅色 ——
+/// `custom` 是用户自选底色，默认按浅色任务栏处理，白框在浅底上会消失。
+#[must_use]
+pub fn tray_on_dark(theme: &str) -> bool {
+    match theme {
+        THEME_DARK => true,
+        THEME_SYSTEM => system_is_dark(),
+        _ => false,
+    }
+}
 
 /// 扫描线程的控制句柄。
 #[derive(Debug, Clone)]
@@ -167,14 +181,17 @@ pub fn tray_items(
     let visible = presence::filter_visible(&devices, snapshots, prefs, now);
     let visible = presence::tray_visible_devices(&visible, prefs);
     let ordered = presence::ordered_devices(&visible, prefs);
+    let on_dark = tray_on_dark(&prefs.theme);
 
     if ordered.is_empty() {
         let gray = IconSpec {
             level: None,
-            color: "#66666D",
+            color: "#767676",
             charging: false,
-            show_percent: false,
             offline: true,
+            // 一台设备都没有时没有"属于谁"的样式，按默认环形的「—」占位。
+            style: TrayStyle::Ring,
+            on_dark,
         };
         return vec![TrayItem {
             id: String::from("placeholder"),
@@ -188,14 +205,17 @@ pub fn tray_items(
         .into_iter()
         .map(|device| {
             let color = prefs.color_for_device(&device.id, &device.device_type);
+            // 样式：设备级覆盖 > 类型级 > 环形（口径与偏好层一致）。
+            let style = tray_style_from(&prefs.style_for_device(&device.id, &device.device_type));
             match snapshots.get(&device.id) {
                 Some(snapshot) => {
                     let spec = IconSpec {
                         level: snapshot.display_level(),
                         color: &color,
                         charging: snapshot.display_charging() == Some(true),
-                        show_percent: prefs.tray_show_percent,
                         offline: !snapshot.online,
+                        style,
+                        on_dark,
                     };
                     TrayItem {
                         id: device.id.clone(),
@@ -216,8 +236,9 @@ pub fn tray_items(
                         level: None,
                         color: &color,
                         charging: false,
-                        show_percent: prefs.tray_show_percent,
                         offline: true,
+                        style,
+                        on_dark,
                     };
                     TrayItem {
                         id: device.id.clone(),
@@ -235,9 +256,22 @@ pub fn tray_items(
 mod tests {
     use super::*;
     use ph_core::config::BUNDLED_DEVICES_JSON;
+    use ph_core::prefs::{THEME_CUSTOM, THEME_LIGHT};
+    use ph_shell::icon::TrayStyle;
+    use std::collections::BTreeMap;
 
     fn registry() -> DeviceRegistry {
         DeviceRegistry::from_json(BUNDLED_DEVICES_JSON, None)
+    }
+
+    /// 一台"刚扫过、在线、73%"的设备快照。
+    fn online_snapshot(id: &str, level: u8) -> Snapshot {
+        let mut snapshot = Snapshot::empty(id);
+        snapshot.level = Some(level);
+        snapshot.charging = Some(false);
+        snapshot.online = true;
+        snapshot.last_seen = unix_seconds();
+        snapshot
     }
 
     #[test]
@@ -273,5 +307,77 @@ mod tests {
     #[test]
     fn unix_seconds_is_reasonable() {
         assert!(unix_seconds() > 1_700_000_000.0);
+    }
+
+    #[test]
+    fn tray_on_dark_maps_every_theme() {
+        assert!(tray_on_dark(THEME_DARK), "dark 必须判为深色任务栏");
+        assert!(!tray_on_dark(THEME_LIGHT), "light 必须判为浅色");
+        assert!(
+            !tray_on_dark(THEME_CUSTOM),
+            "custom 是用户自选底色，按浅色处理（白框在浅底上会消失）"
+        );
+        assert_eq!(
+            tray_on_dark(THEME_SYSTEM),
+            system_is_dark(),
+            "system 必须问系统，不许写死"
+        );
+    }
+
+    #[test]
+    fn style_from_prefs_reaches_the_icon_spec() {
+        let registry = registry();
+        let mouse = "logitech-gpx-superlight";
+        // 类型级样式：鼠标设为 bar。主题钉成 light，避免依赖本机任务栏明暗。
+        let prefs = Preferences {
+            styles: BTreeMap::from([(String::from("mouse"), String::from("bar"))]),
+            theme: String::from(THEME_LIGHT),
+            ..Preferences::default()
+        };
+        let mut snapshots = HashMap::new();
+        snapshots.insert(String::from(mouse), online_snapshot(mouse, 73));
+
+        let items = tray_items(&registry, &prefs, &snapshots);
+        assert_eq!(items[0].id, mouse, "鼠标排在第一枚");
+
+        let color = prefs.color_for_device(mouse, "mouse");
+        let expected = IconSpec {
+            level: Some(73),
+            color: &color,
+            charging: false,
+            offline: false,
+            style: TrayStyle::Bar,
+            on_dark: false,
+        };
+        assert_eq!(
+            items[0].rgba,
+            render_battery_icon(&expected, TRAY_ICON_SIZE),
+            "prefs 里的 bar 必须真的送到 IconSpec，而不是仅存在于映射函数里"
+        );
+        let ring = IconSpec {
+            style: TrayStyle::Ring,
+            ..expected
+        };
+        assert_ne!(
+            items[0].rgba,
+            render_battery_icon(&ring, TRAY_ICON_SIZE),
+            "bar 与 ring 画出的像素必须不同，否则说明 style 没接线"
+        );
+
+        // 设备级覆盖优先于类型级：这台设备单独设成 number。
+        let overridden = Preferences {
+            device_styles: BTreeMap::from([(String::from(mouse), String::from("number"))]),
+            ..prefs
+        };
+        let items = tray_items(&registry, &overridden, &snapshots);
+        let number = IconSpec {
+            style: TrayStyle::Number,
+            ..expected
+        };
+        assert_eq!(
+            items[0].rgba,
+            render_battery_icon(&number, TRAY_ICON_SIZE),
+            "device_styles 必须盖过 styles"
+        );
     }
 }

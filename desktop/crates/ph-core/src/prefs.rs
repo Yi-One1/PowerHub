@@ -7,6 +7,7 @@
 //!   `offline_hide_seconds` 到 1~3600；
 //! * 老字段迁移：`live_glass` → `background_mode`，`offline_hide_minutes` → 秒；
 //! * `demo` 一律不认：历史残留的 `"demo": true` 不该让正式启动进演示模式；
+//! * 退役键 `tray_show_percent` 同样不认也不再写回：托盘画法改由按设备的样式决定；
 //! * 按类型/按设备的颜色与样式在读取后清洗，非法值丢弃并回落到类型默认。
 
 use std::collections::BTreeMap;
@@ -74,8 +75,6 @@ pub struct Preferences {
     pub device_styles: BTreeMap<String, String>,
     /// 刷新间隔（秒），10~600。
     pub refresh_seconds: i64,
-    /// 托盘上是否显示电量数字。
-    pub tray_show_percent: bool,
     /// 开机自启。
     pub autostart: bool,
     /// 开机自启时只留托盘。
@@ -116,7 +115,6 @@ impl Default for Preferences {
             device_colors: BTreeMap::new(),
             device_styles: BTreeMap::new(),
             refresh_seconds: 60,
-            tray_show_percent: false,
             autostart: false,
             start_minimized: true,
             close_behavior: String::from(CLOSE_HIDE),
@@ -170,9 +168,6 @@ impl Preferences {
         }
         if let Some(value) = obj.get("refresh_seconds").and_then(int_value) {
             prefs.refresh_seconds = value;
-        }
-        if let Some(value) = obj.get("tray_show_percent").and_then(Value::as_bool) {
-            prefs.tray_show_percent = value;
         }
         if let Some(value) = obj.get("autostart").and_then(Value::as_bool) {
             prefs.autostart = value;
@@ -358,10 +353,6 @@ impl Preferences {
             serde_json::to_value(&self.device_styles).unwrap_or_default(),
         );
         obj.insert("refresh_seconds".into(), Value::from(self.refresh_seconds));
-        obj.insert(
-            "tray_show_percent".into(),
-            Value::Bool(self.tray_show_percent),
-        );
         obj.insert("autostart".into(), Value::Bool(self.autostart));
         obj.insert(
             "start_minimized".into(),
@@ -513,7 +504,6 @@ mod tests {
         assert!(prefs.mute_in_fullscreen);
         assert!(prefs.auto_add);
         assert!(prefs.auto_hide_offline);
-        assert!(!prefs.tray_show_percent);
         assert!(!prefs.autostart);
         assert_eq!(prefs.background_mode, BACKGROUND_LIVE_GLASS);
         assert_eq!(prefs.theme, THEME_SYSTEM);
@@ -654,6 +644,20 @@ mod tests {
         assert!(prefs.to_json().get("demo").is_none());
     }
 
+    /// 退役的 `tray_show_percent` 开关：旧 JSON 里的键像 `demo` 一样被忽略，
+    /// 序列化也不再写回 —— 否则用户会看到自己改不了、也删不掉的旧设置被"复活"。
+    #[test]
+    fn retired_tray_show_percent_is_ignored_and_not_written_back() {
+        let reg = registry();
+        let raw = serde_json::json!({"tray_show_percent": true, "refresh_seconds": 30});
+        let prefs = Preferences::from_json(&raw, &reg);
+        assert_eq!(prefs.refresh_seconds, 30, "同文件里的其它键照常生效");
+        assert!(
+            prefs.to_json().get("tray_show_percent").is_none(),
+            "退役键不许再写回 preferences.json"
+        );
+    }
+
     #[test]
     fn last_seen_keeps_only_finite_positive_numbers() {
         let reg = registry();
@@ -706,7 +710,6 @@ mod tests {
         let path = dir.join("preferences.json");
         let mut prefs = Preferences {
             refresh_seconds: 30,
-            tray_show_percent: true,
             close_behavior: CLOSE_EXIT.to_string(),
             background_mode: BACKGROUND_WHITE.to_string(),
             device_order: vec!["b".into(), "a".into()],
@@ -717,7 +720,6 @@ mod tests {
 
         let loaded = Preferences::load(&path, &reg);
         assert_eq!(loaded.refresh_seconds, 30);
-        assert!(loaded.tray_show_percent);
         assert_eq!(loaded.close_behavior, CLOSE_EXIT);
         assert_eq!(loaded.background_mode, BACKGROUND_WHITE);
         assert_eq!(loaded.device_order, ["b", "a"]);

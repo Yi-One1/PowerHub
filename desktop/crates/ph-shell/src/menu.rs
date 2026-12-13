@@ -227,8 +227,8 @@ static GDI_TOKEN: OnceLock<Option<usize>> = OnceLock::new();
 /// 菜单窗口类是否已注册。
 static CLASS_REGISTERED: OnceLock<bool> = OnceLock::new();
 
-/// 启动 GDI+；返回进程级令牌。
-fn gdiplus_token() -> Option<usize> {
+/// 启动 GDI+；返回进程级令牌（全进程只启动一次，图标渲染共用）。
+pub(crate) fn gdiplus_token() -> Option<usize> {
     let slot = GDI_TOKEN.get_or_init(|| {
         let input = GdiplusStartupInput {
             GdiplusVersion: 1,
@@ -255,7 +255,10 @@ fn gdiplus_token() -> Option<usize> {
 }
 
 /// 当前系统是否使用深色应用主题。
-fn system_is_dark() -> bool {
+///
+/// 供托盘图标判断任务栏底色；`theme = system` 时才需要问它。
+#[must_use]
+pub fn system_is_dark() -> bool {
     let subkey = to_utf16("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
     let value = to_utf16("AppsUseLightTheme");
     let mut key = HKEY::default();
@@ -318,7 +321,7 @@ fn ensure_class() -> bool {
 }
 
 /// UTF-16 NUL 结尾缓冲。
-fn to_utf16(text: &str) -> Vec<u16> {
+pub(crate) fn to_utf16(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
@@ -604,7 +607,7 @@ impl Drop for Fonts {
 }
 
 /// 创建字体族，按候选名逐级回退。
-fn create_family(candidates: &[&str]) -> Option<*mut GpFontFamily> {
+pub(crate) fn create_family(candidates: &[&str]) -> Option<*mut GpFontFamily> {
     for name in candidates {
         let wide = to_utf16(name);
         let mut family = std::ptr::null_mut();

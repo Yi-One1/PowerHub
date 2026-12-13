@@ -429,17 +429,6 @@ fn display_section(prefs: &Preferences, defaults: &Preferences) -> Section {
     } else {
         ACCENT_SYSTEM
     };
-    let tray = Group::new(
-        "tray",
-        "托盘",
-        vec![Row::new(
-            "tray_show_percent",
-            "托盘图标显示电量数字",
-            "关闭后使用电池外壳画法",
-            toggle("tray_show_percent", prefs.tray_show_percent),
-        )
-        .at_defaults(prefs.tray_show_percent == defaults.tray_show_percent)],
-    );
     let theme_row = Row::new(
         "theme",
         "主题",
@@ -461,9 +450,9 @@ fn display_section(prefs: &Preferences, defaults: &Preferences) -> Section {
     Section::new(
         "display",
         "显示与主题",
-        "托盘数字与窗口主题。",
+        "窗口明暗与主题色。",
         true,
-        vec![tray, theme],
+        vec![theme],
     )
 }
 
@@ -953,7 +942,11 @@ mod tests {
             .expect("显示节");
         assert_eq!(display.title, "显示与主题");
         let titles: Vec<&str> = display.groups.iter().map(|group| group.title.as_str()).collect();
-        assert_eq!(titles, ["托盘", "主题"], "托盘和主题必须单独成组");
+        assert_eq!(
+            titles,
+            ["主题"],
+            "托盘数字开关已随三态样式退役，显示节只剩主题组"
+        );
         assert!(
             !display
                 .groups
@@ -963,7 +956,7 @@ mod tests {
             "柔光玻璃/纯白背景必须从设置页退役"
         );
 
-        let theme = display.groups[1]
+        let theme = display.groups[0]
             .rows
             .iter()
             .find(|row| row.id == "theme")
@@ -979,7 +972,7 @@ mod tests {
             .collect();
         assert_eq!(theme_values, ["system", "light", "dark", "custom"]);
 
-        let accent = display.groups[1]
+        let accent = display.groups[0]
             .rows
             .iter()
             .find(|row| row.id == "accent")
@@ -996,7 +989,7 @@ mod tests {
             ..Preferences::default()
         };
         let custom_model = model(&registry(), &custom, "data", false, "2.0.0", false);
-        let custom_accent = custom_model.sections[1].groups[1]
+        let custom_accent = custom_model.sections[1].groups[0]
             .rows
             .iter()
             .find(|row| row.id == "accent")
@@ -1118,7 +1111,7 @@ mod tests {
     fn changed_prefs_clear_at_defaults() {
         let prefs = Preferences {
             refresh_seconds: 30,
-            tray_show_percent: true,
+            theme: ph_core::prefs::THEME_DARK.to_string(),
             start_minimized: false,
             device_order: vec!["edifier-g3max".into()],
             ..Preferences::default()

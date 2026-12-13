@@ -200,7 +200,6 @@ impl Shared {
             "notifications" => prefs.notifications = bool_value(value, key)?,
             "mute_in_fullscreen" => prefs.mute_in_fullscreen = bool_value(value, key)?,
             "auto_hide_offline" => prefs.auto_hide_offline = bool_value(value, key)?,
-            "tray_show_percent" => prefs.tray_show_percent = bool_value(value, key)?,
             "start_minimized" => prefs.start_minimized = bool_value(value, key)?,
             "close_behavior" => {
                 let behavior = value
@@ -417,7 +416,6 @@ impl Shared {
                     prefs.offline_hide_seconds = 600;
                 }
                 "display" => {
-                    prefs.tray_show_percent = false;
                     prefs.background_mode = BACKGROUND_LIVE_GLASS.to_string();
                     prefs.theme = THEME_SYSTEM.to_string();
                     prefs.accent = ACCENT_SYSTEM.to_string();
@@ -469,7 +467,6 @@ fn prefs_view(prefs: &Preferences) -> Value {
         "mute_in_fullscreen": prefs.mute_in_fullscreen,
         "auto_hide_offline": prefs.auto_hide_offline,
         "offline_hide_seconds": prefs.offline_hide_seconds,
-        "tray_show_percent": prefs.tray_show_percent,
         "background_mode": prefs.background_mode,
         "theme": prefs.theme,
         "accent": prefs.accent,

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- PowerHub 2.3.0 软件图标（方向 A 刻度环），256 网格 ×4 精确放大 -->
+  <!-- 圆角方：256 网格 rx=58 → 232；底色 #0067c0；圆角方以外透明 -->
+  <rect x="0" y="0" width="1024" height="1024" rx="232" fill="#0067C0"/>
+  <!-- 270° 环：r=74×4=296、描边 26×4=104、圆头端点；缺口在右下 90°（角标位） -->
+  <path d="M512 808A296 296 0 1 1 808 512" fill="none" stroke="#FFFFFF" stroke-width="104" stroke-linecap="round"/>
+  <!-- 环内闪电：icon.rs bolt_points(cx=128, cy=128, size=86) 顶点等比 ×4 -->
+  <polygon points="546.4,340 417.4,529.2 508.56,529.2 469,684 615.2,484.48 520.6,484.48" fill="#FFFFFF"/>
+</svg>

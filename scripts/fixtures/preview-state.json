@@ -1,5 +1,5 @@
 {
-  "version": "2.2.3",
+  "version": "2.3.0",
   "product": "电量中枢 PowerHub",
   "data_dir": "C:\\Users\\Public\\PowerHub\\data",
   "autostart": true,
@@ -28,7 +28,7 @@
   },
   "update": {
     "state": "up-to-date",
-    "current": "2.2.3",
+    "current": "2.3.0",
     "latest": null,
     "installed": true,
     "note": "已是最新版本",
@@ -682,7 +682,7 @@
                 "visibleWhen": null,
                 "control": {
                   "kind": "value",
-                  "value": "v2.2.3（便携版）",
+                  "value": "v2.3.0（便携版）",
                   "key": "about.version",
                   "action": null,
                   "mono": true

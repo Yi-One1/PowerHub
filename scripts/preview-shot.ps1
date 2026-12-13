@@ -10,6 +10,7 @@
 #   pwsh -NoProfile -File scripts\preview-shot.ps1
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -State scripts\fixtures\preview-state.json -Out .screenshots\home.png
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -Theme dark -Out .screenshots\home-dark.png
+#   pwsh -NoProfile -File scripts\preview-shot.ps1 -Page settings -Click "#section-nav .nav-item[data-section=\"about\"]" -Out .screenshots\about.png
 
 [CmdletBinding()]
 param(
@@ -24,7 +25,11 @@ param(
     # 视口高度。
     [int]$Height = 620,
     # 设备像素比；2 等于 HiDPI，文字边缘才够清楚。
-    [int]$Scale = 2
+    [int]$Scale = 2,
+    # 启动页（devices / settings），等价于 Tauri 注入的 __POWERHUB_START_PAGE__。
+    [string]$Page,
+    # 页面加载后自动点击的选择器，用来截设置分节或设备弹窗。
+    [string]$Click
 )
 
 $ErrorActionPreference = 'Stop'
@@ -135,7 +140,12 @@ try {
     }
     $inject =
         '<script>' + "`n" + $stubTemplate + "`n" + '</script>' + "`n" +
+        $(if ($Page) { '  <script>window.__POWERHUB_START_PAGE__ = ' + ($Page | ConvertTo-Json) + ';</script>' + "`n" } else { '' }) +
         '  <script src="__state.js"></script>' + "`n" +
+        $(if ($Click) {
+            '  <script>window.addEventListener("load", function () { setTimeout(function () {' +
+            'var el = document.querySelector(' + ($Click | ConvertTo-Json) + '); if (el) el.click(); }, 1200); });</script>' + "`n"
+        } else { '' }) +
         '  ' + $needle
     $html = $html.Replace($needle, $inject)
 

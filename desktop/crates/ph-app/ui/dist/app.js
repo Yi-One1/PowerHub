@@ -75,7 +75,6 @@ async function init() {
   } catch (error) {
     flashError(`读取状态失败：${error}`);
   }
-  window.setInterval(updateSyncLine, 5000);
 }
 
 /* ---------- 窗口与导航 ---------- */
@@ -1232,8 +1231,6 @@ function render(next) {
   syncDeviceModal();
   syncUpdateUI();
   syncCloseBehavior();
-  renderCounts();
-  updateSyncLine();
 }
 
 function syncCloseBehavior() {
@@ -1324,24 +1321,22 @@ function sparkline(snap, color) {
     </svg>`;
 }
 
-function renderCounts() {
-  const counts = state.counts || {};
-  const subtitle = counts.total === 0
-    ? "没有启用的设备"
-    : `${counts.total} 台设备 · ${counts.online} 台在线 · ${counts.readable} 台可读电量${counts.hidden ? ` · ${counts.hidden} 台已收起` : ""}`;
-  $("#device-subtitle").textContent = `${subtitle}。`;
+/* ---------- 页内临时提示 ---------- */
+
+function showToast(message, kind) {
+  const toast = $("#toast");
+  if (!toast) return;
+  toast.textContent = message;
+  toast.className = `toast ${kind || "info"}`;
+  window.clearTimeout(errorTimer);
+  errorTimer = window.setTimeout(hideToast, kind === "error" ? 5000 : 3000);
 }
 
-function updateSyncLine() {
-  if (!state) return;
-  const line = $("#sync-line");
-  if (!state.last_sync) {
-    line.textContent = "等待首次同步…";
-    return;
-  }
-  const elapsed = Math.max(0, Math.floor(Date.now() / 1000 - state.last_sync));
-  const age = elapsed < 10 ? "刚刚" : elapsed < 60 ? `${elapsed} 秒前` : `${Math.floor(elapsed / 60)} 分钟前`;
-  line.textContent = `最后同步 ${age} · 每 ${state.prefs.refresh_seconds} 秒刷新`;
+function hideToast() {
+  const toast = $("#toast");
+  if (!toast) return;
+  window.clearTimeout(errorTimer);
+  toast.className = "toast hidden";
 }
 
 /* ---------- 杂项 ---------- */
@@ -1363,31 +1358,15 @@ async function act(run) {
 }
 
 function flashError(message) {
-  const line = $("#sync-line");
-  line.textContent = message;
-  line.style.color = "var(--danger)";
-  window.clearTimeout(errorTimer);
-  errorTimer = window.setTimeout(() => {
-    line.style.color = "";
-    updateSyncLine();
-  }, 5000);
+  showToast(message, "error");
 }
 
 function flashInfo(message) {
-  const line = $("#sync-line");
-  line.textContent = message;
-  line.style.color = "var(--accent-ink)";
-  window.clearTimeout(errorTimer);
-  errorTimer = window.setTimeout(() => {
-    line.style.color = "";
-    updateSyncLine();
-  }, 5000);
+  showToast(message, "info");
 }
 
 function clearFlash() {
-  const line = $("#sync-line");
-  line.style.color = "";
-  window.clearTimeout(errorTimer);
+  hideToast();
 }
 
 function escapeHtml(value) {

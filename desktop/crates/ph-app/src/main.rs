@@ -1144,6 +1144,75 @@ mod tests {
         );
     }
 
+    /// 降噪：页头计数小字与侧栏「最后同步」常驻文案退役，改页内 3–5 秒临时提示；
+    /// 关闭按钮悬停只留一条规则，刷新图标回到 16 格、1.5 描边。
+    #[test]
+    fn header_noise_and_titlebar_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        for needle in [
+            "id=\"toast\"",
+            "role=\"status\"",
+            "id=\"ico-refresh\" viewBox=\"0 0 16 16\"",
+        ] {
+            assert!(html.contains(needle), "界面缺少：{needle}");
+        }
+        for banned in [
+            "id=\"sync-line\"",
+            "id=\"device-subtitle\"",
+            "最后同步",
+            "台在线",
+            "台可读电量",
+        ] {
+            assert!(!html.contains(banned), "常驻小字已删除，不能残留：{banned}");
+        }
+
+        let js = include_str!("../ui/dist/app.js");
+        for needle in ["function showToast", "function hideToast", "kind === \"error\" ? 5000"] {
+            assert!(js.contains(needle), "临时提示脚本缺少：{needle}");
+        }
+        for banned in [
+            "sync-line",
+            "device-subtitle",
+            "最后同步",
+            "function updateSyncLine",
+            "function renderCounts",
+            "setInterval(updateSyncLine",
+        ] {
+            assert!(!js.contains(banned), "常驻小字脚本已删除，不能残留：{banned}");
+        }
+
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".toast {",
+            "top: 48px;",
+            ".tb-btn:not(.close):hover",
+            ".tb-btn.close { transition: none; }",
+            ".tb-btn svg { width: 16px; height: 16px; pointer-events: none; }",
+        ] {
+            assert!(css.contains(needle), "样式缺少：{needle}");
+        }
+        assert_eq!(
+            css.matches(".tb-btn.close:hover").count(),
+            1,
+            "关闭按钮悬停只能有一条规则，避免两条叠着闪两次"
+        );
+        assert!(
+            !css.contains(".tb-btn:hover {"),
+            "关闭与普通按钮的悬停不能再共用同一条规则"
+        );
+        assert!(
+            !css.contains(".sync {"),
+            "「最后同步」样式已随常驻行退役"
+        );
+
+        let update_at = css.find(".row.update-row {").expect("更新行样式必须存在");
+        let update_end = update_at + css[update_at..].find('}').expect("更新行样式必须闭合");
+        assert!(
+            css[update_at..update_end].contains("align-items: center;"),
+            "关于页更新行：状态、状态值与按钮必须垂直居中"
+        );
+    }
+
     /// 设备页：卡片、三种电量样式、趋势与空态都由渲染契约锁住。
     /// 页头动作区改为「立即刷新 + 恢复默认设置」，状态胶囊退役后由副标题承担状态。
     #[test]
@@ -1174,7 +1243,7 @@ mod tests {
         );
         assert!(
             !html.contains("id=\"chip\""),
-            "「X 台暂无电量」胶囊已删除，读取中/无电量状态改由 #device-subtitle 承担"
+            "「X 台暂无电量」胶囊与页头计数小字都已删除，状态只靠设备卡表达"
         );
         assert_eq!(
             html.matches("id=\"btn-refresh\"").count(),

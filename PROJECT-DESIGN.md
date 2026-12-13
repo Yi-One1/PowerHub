@@ -107,3 +107,13 @@
 | 设备弹窗（组 4，方案 A） | 480px 居中 + 暗遮罩，复用 `.modal` 基建；标题 = 类型图标 + 设备名 + 关闭，副标题 = 型号 · 类型 · 链路；五行沿用设置行模型（`enabledWhen` 按 id 解析 `state.devices`）；底部左「恢复默认」（走二次确认）右「完成」。行为对齐 radix dialog（MIT，只借规范）：焦点进弹窗、Tab 圈禁、Esc / 遮罩 / 关闭 / 完成都关、关后焦点回卡片；停用后弹窗自关 |
 | 停用设备留首页 | 删设置设备节后停用设备仍显示为灰卡（`已停用`，opacity 0.58），可点开弹窗重新启用；否则没有启用入口 |
 | 设置节数 | 六节减为五节（监测 / 显示 / 启动 / 数据 / 关于）；`reset_section("devices")` 后端保留，服务首页「恢复默认设置」 |
+
+## 八、2.4.0（进行中）
+
+| 项 | 内容 |
+|---|---|
+| 页头与侧栏降噪 | 删首页「N 台设备 · N 台在线 · N 台可读电量」计数小字与侧栏「最后同步 N 秒前 · 每 N 秒刷新」；页头只留标题，`.page-head` 改 `align-items: center`、`h1` 去下边距；侧栏底部只留「设置」按钮。状态一律靠设备卡表达，不再有常驻汇总文案 |
+| 页内临时提示 | 新增 `.toast`：固定 `top: 48px`、水平居中、`max-width: 560px`、内边距 12/16、圆角 `--radius-ctl`、`--shadow-overlay`、14/20 Text；错误 5 秒、信息 3 秒自动消失，`pointer-events: none` 不挡操作。原 `flashError` / `flashInfo` 的出口从常驻「最后同步」行改到这里 |
+| 刷新图标 | 16 格、1.5 描边、`currentColor`：3/4 圆弧（r 4.4）+ 实心三角箭头。原来的 24 格 1.5 描边在 16px 下等效只有 1px，且箭头是「折角」不是箭头，看着像个勾 |
+| 关于页更新行 | `.row.update-row` 改 `align-items: center`、`.row-control` 改 flex 居中；「状态」标签、状态值、「检查更新」按钮三者文字中心共线（渲染实测同一 y） |
+| 关闭按钮悬停 | 悬停只留一条来源：`.tb-btn:not(.close):hover` 与 `.tb-btn.close:hover` 各一档，关闭按钮 `transition: none`、按钮内 svg `pointer-events: none`，消除红色反馈闪两次 |

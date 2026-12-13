@@ -922,6 +922,30 @@ mod tests {
         );
     }
 
+    /// 主界面导航与页头统一叫「首页」；设置里那一节仍叫「设备」，别被顺手改掉。
+    #[test]
+    fn main_page_is_named_home_in_nav_and_heading() {
+        let html = include_str!("../ui/dist/index.html");
+        assert!(
+            html.contains("<svg><use href=\"#ico-home\"/></svg><span>首页</span>"),
+            "主界面导航项必须叫「首页」"
+        );
+        assert!(html.contains("<h1>首页</h1>"), "页头大标题必须叫「首页」");
+        assert!(!html.contains("<span>设备</span>"), "导航项里不能再出现「设备」");
+        assert!(!html.contains("<h1>设备</h1>"), "页头里不能再出现「设备」");
+
+        // 设置页的节标题来自后端；前端这份只是排序兜底，不能跟着一起改名。
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains("  devices: \"设备\","),
+            "设置页「设备」节必须保持原名"
+        );
+        assert!(
+            html.contains("在「设置 → 设备」里启用至少一台外设"),
+            "空态仍应指向「设置 → 设备」"
+        );
+    }
+
     /// 预览脚本由右键「使用 PowerShell 运行」启动：UTF-8 带 BOM、CRLF，5.1 / 7 都能跑。
     #[test]
     fn preview_script_is_utf8_bom_and_crlf() {

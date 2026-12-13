@@ -39,7 +39,7 @@ impl Shared {
     /// 构造。
     #[must_use]
     pub fn new(registry: DeviceRegistry, prefs: Preferences, data_dir: PathBuf) -> Self {
-        let installed = crate::update::is_installed(&crate::update::POLICY);
+        let installed = crate::update::is_installed();
         Self {
             registry: Mutex::new(registry),
             prefs: Mutex::new(prefs),

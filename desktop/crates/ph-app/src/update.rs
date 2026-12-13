@@ -11,8 +11,9 @@
 //! # 安装版怎么认
 //!
 //! 扫描 `HKCU` / `HKLM` 的 `...\Uninstall` 项，找 `DisplayName` 属于本产品的
-//! 安装记录；只有当前 exe 所在目录与 `InstallLocation` 相同才算安装版。
-//! 不依赖安装器私有键，2.0 与旧 1.x 的卸载项都能识别。
+//! 安装记录；**任意一条**记录的 `InstallLocation` 与当前 exe 所在目录相同就算安装版。
+//! 注册表里的路径常带引号（NSIS 原样写入），比较前先去掉；同一种产品也可能留下
+//! 多条记录（1.x 与 2.x 目录不同），所以不能只认第一条。
 //!
 //! # "无感替换"怎么做到
 //!
@@ -393,9 +394,10 @@ impl UpdateManager {
         }
         let result = (|| {
             let setup = stage(&POLICY, &status)?;
-            let target = install_dir(&POLICY)
-                .map(|dir| dir.join(POLICY.exe_name))
-                .ok_or_else(|| String::from("找不到安装目录，无法自动更新"))?;
+            // 安装版要覆盖的就是正在运行的这份 exe；用注册表里的目录反而可能装上
+            // 一条过期记录指向的旧位置。
+            let target =
+                std::env::current_exe().map_err(|e| format!("取当前 exe 失败：{e}"))?;
             spawn_helper(&POLICY, &setup, &target)
         })();
         match result {
@@ -835,8 +837,18 @@ pub fn parse_version(text: &str) -> Option<(u64, u64, u64)> {
 
 /// 本进程是不是安装版。
 #[must_use]
-pub fn is_installed(policy: &Policy) -> bool {
-    is_installed_in(current_exe_dir().as_deref(), install_dir(policy).as_deref())
+pub fn is_installed() -> bool {
+    has_matching_dir(current_exe_dir().as_deref(), &uninstall_locations())
+}
+
+/// 判据：卸载记录里**任意一条**指向当前 exe 所在目录。
+///
+/// 单独抽出来是为了能在不读真实注册表的前提下，用"旧记录在前、正确记录在后"
+/// 这种最容易被写错的形态做单测。
+#[must_use]
+pub fn has_matching_dir(exe_dir: Option<&Path>, dirs: &[PathBuf]) -> bool {
+    dirs.iter()
+        .any(|dir| is_installed_in(exe_dir, Some(dir.as_path())))
 }
 
 /// 纯判据：exe 目录与注册表记录的安装目录是否同一个。
@@ -1026,39 +1038,56 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// 读注册表里的安装目录。
-fn install_dir(policy: &Policy) -> Option<PathBuf> {
+/// 卸载项子键的完整路径。
+///
+/// 父键只枚举到 `Uninstall`，子键名必须带上前缀才打得开——早先只传子键名，
+/// 实际打开的是 `HKCU\PowerHub` 这种不存在的键，安装版因此全被当成便携版。
+fn uninstall_subkey(child: &str) -> String {
+    format!("{UNINSTALL_KEY}\\{child}")
+}
+
+/// 去掉注册表路径外层的引号与尾部反斜杠。
+///
+/// NSIS 会把 `InstallLocation` 原样写成 `"D:\...\PowerHub"`；带引号的字符串
+/// 与 exe 目录永远比不相等，所以必须先洗一遍再进判据。
+fn clean_location(raw: &str) -> Option<PathBuf> {
+    let trimmed = raw.trim().trim_matches('"').trim();
+    let path = trimmed.trim_end_matches(['\\', '/']);
+    if path.is_empty() {
+        None
+    } else {
+        Some(PathBuf::from(path))
+    }
+}
+
+/// 读注册表里的全部安装目录。
+///
+/// 同一种产品可能留下多条卸载记录（1.x 与 2.x 的目录不同）；只取第一条时，
+/// 正确记录排在后面就会被判成便携版，所以这里全部收回来再逐条比对。
+fn uninstall_locations() -> Vec<PathBuf> {
     // 单测绝不读真实注册表：测试机是否装过产品与判据无关。
     #[cfg(test)]
     {
-        let _ = policy;
-        None
+        Vec::new()
     }
     #[cfg(not(test))]
     {
-        let _ = policy;
-        scan_uninstall_locations()
-    }
-}
-
-#[cfg(not(test))]
-fn scan_uninstall_locations() -> Option<PathBuf> {
-    for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
-        if let Some(location) = scan_uninstall_root(root) {
-            return Some(PathBuf::from(location));
+        let mut found = Vec::new();
+        for root in [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE] {
+            collect_uninstall_root(root, &mut found);
         }
+        found
     }
-    None
 }
 
 #[cfg(not(test))]
-fn scan_uninstall_root(root: usize) -> Option<String> {
+fn collect_uninstall_root(root: usize, out: &mut Vec<PathBuf>) {
     let sub = wide(UNINSTALL_KEY);
     let mut parent = 0usize;
     // SAFETY: 只读打开卸载项父键；失败时 parent 保持 0，不会关闭无效句柄。
     let opened = unsafe { RegOpenKeyExW(root, sub.as_ptr(), 0, KEY_READ, &mut parent) };
     if opened != ERROR_SUCCESS || parent == 0 {
-        return None;
+        return;
     }
     let mut index = 0u32;
     loop {
@@ -1083,42 +1112,39 @@ fn scan_uninstall_root(root: usize) -> Option<String> {
         if rc == ERROR_SUCCESS {
             let child = String::from_utf16_lossy(&name[..len as usize]);
             if let Some(location) = install_location(root, &child) {
-                // SAFETY: parent 由 RegOpenKeyExW 打开，只关闭一次。
-                unsafe { RegCloseKey(parent) };
-                return Some(location);
+                out.push(location);
             }
         }
         index += 1;
     }
     // SAFETY: parent 由 RegOpenKeyExW 打开，只关闭一次。
     unsafe { RegCloseKey(parent) };
-    None
 }
 
 #[cfg(not(test))]
-fn install_location(root: usize, child: &str) -> Option<String> {
+fn install_location(root: usize, child: &str) -> Option<PathBuf> {
     let mut key = 0usize;
+    let sub = uninstall_subkey(child);
     // SAFETY: 只读打开卸载项子键；失败时 key 保持 0。
-    let opened = unsafe {
-        RegOpenKeyExW(root, wide(child).as_ptr(), 0, KEY_READ, &mut key)
-    };
+    let opened = unsafe { RegOpenKeyExW(root, wide(&sub).as_ptr(), 0, KEY_READ, &mut key) };
     if opened != ERROR_SUCCESS || key == 0 {
         return None;
     }
     let display = read_reg_value(key, "DisplayName");
-    let location = read_reg_value(key, "InstallLocation").or_else(|| {
-        let icon = read_reg_value(key, "DisplayIcon")?;
-        let icon = icon.trim_matches('"');
-        let icon = icon.split(',').next().unwrap_or(icon);
-        Path::new(icon).parent().map(|path| path.display().to_string())
-    });
+    let location = read_reg_value(key, "InstallLocation")
+        .and_then(|raw| clean_location(&raw))
+        .or_else(|| {
+            let icon = read_reg_value(key, "DisplayIcon")?;
+            let icon = icon.split(',').next()?;
+            clean_location(icon)?.parent().map(Path::to_path_buf)
+        });
     // SAFETY: key 由 RegOpenKeyExW 打开，只关闭一次。
     unsafe { RegCloseKey(key) };
     let display = display?;
     if !display.contains("PowerHub") && !display.contains("电量中枢") {
         return None;
     }
-    location.filter(|path| !path.trim().is_empty())
+    location
 }
 
 #[cfg(not(test))]
@@ -1422,6 +1448,60 @@ mod tests {
         assert!(!is_installed_in(Some(exe), Some(Path::new(r"D:\Portable"))));
         assert!(!is_installed_in(Some(exe), None));
         assert!(!is_installed_in(None, Some(reg)));
+    }
+
+    /// 卸载项子键必须带 `...\Uninstall` 前缀，否则永远打不开。
+    #[test]
+    fn uninstall_subkey_carries_the_full_path() {
+        assert_eq!(
+            uninstall_subkey("PowerHub"),
+            r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PowerHub"
+        );
+    }
+
+    /// NSIS 写入的 InstallLocation 带引号，读回来必须洗掉才能比较。
+    #[test]
+    fn registry_paths_lose_their_quotes() {
+        assert_eq!(
+            clean_location(r#""D:\10_Apps\Installed\电量中枢PowerHub\PowerHub""#),
+            Some(PathBuf::from(
+                r"D:\10_Apps\Installed\电量中枢PowerHub\PowerHub"
+            ))
+        );
+        assert_eq!(
+            clean_location(r#"  "D:\Temp\PowerHub\"  "#),
+            Some(PathBuf::from(r"D:\Temp\PowerHub"))
+        );
+        assert_eq!(clean_location("  "), None);
+        assert_eq!(clean_location("\"\""), None);
+    }
+
+    /// 带引号的原始值本身比不相等；洗完引号后必须相等——本机踩到的正是这个形态。
+    #[test]
+    fn quoted_registry_location_matches_the_exe_dir() {
+        let exe = Path::new(r"D:\10_Apps\Installed\电量中枢PowerHub\PowerHub");
+        let raw = r#""D:\10_Apps\Installed\电量中枢PowerHub\PowerHub""#;
+        assert!(
+            !is_installed_in(Some(exe), Some(Path::new(raw))),
+            "带引号的原始值不应直接判为安装版"
+        );
+        assert!(
+            is_installed_in(Some(exe), clean_location(raw).as_deref()),
+            "洗掉引号后必须判为安装版"
+        );
+    }
+
+    /// 多条卸载记录里只要有一条指向当前 exe 就算安装版，旧记录排在前面也不例外。
+    #[test]
+    fn any_uninstall_record_can_mark_installed() {
+        let exe = Path::new(r"D:\Apps\PowerHub");
+        let dirs = vec![
+            PathBuf::from(r"D:\Old\PowerHub"),
+            PathBuf::from(r"D:\Apps\PowerHub"),
+        ];
+        assert!(has_matching_dir(Some(exe), &dirs));
+        assert!(!has_matching_dir(Some(exe), &dirs[..1]));
+        assert!(!has_matching_dir(None, &dirs));
     }
 
     /// 检查成功后在 10 分钟内不再打网络。

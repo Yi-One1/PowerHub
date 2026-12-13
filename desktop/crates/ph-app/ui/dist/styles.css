@@ -323,14 +323,13 @@ symbol { overflow: visible; }
 .device-card.disabled:hover { background: var(--card); border-color: var(--line); }
 .device-card[role="button"] { cursor: pointer; }
 
-/* 六点手柄：绝对定位在左侧内边距里，不吃卡片内容宽度；只有它按下才进入拖动。 */
+/* 六点手柄：卡片左上角，离边界留 8px；只有它按下才进入拖动。 */
 .drag-handle {
   position: absolute;
-  left: 3px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 16px;
-  height: 40px;
+  left: 8px;
+  top: 8px;
+  width: 20px;
+  height: 20px;
   display: grid;
   place-items: center;
   color: var(--ink-3);
@@ -342,8 +341,21 @@ symbol { overflow: visible; }
 .drag-handle svg { width: 16px; height: 16px; pointer-events: none; }
 .device-card:hover .drag-handle { opacity: 1; }
 .drag-handle:hover { color: var(--ink-2); }
-.device-card.dragging { opacity: 0.7; border-color: var(--accent); }
-.device-card.dragging .drag-handle { color: var(--accent); cursor: grabbing; }
+/* 拖动中：原卡留在格子里占位（不可见），浮起的副本跟手。
+   副本装在铺满窗口、overflow: hidden 的层里，拖动时不会撑出滚动条把网格挤成一列。 */
+.device-card.drag-origin { visibility: hidden; }
+#drag-layer { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; }
+.drag-ghost {
+  position: absolute;
+  left: 0;
+  top: 0;
+  margin: 0;
+  pointer-events: none;
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-overlay);
+  background: var(--card);
+  will-change: transform;
+}
 
 .device-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .type-icon { width: 24px; height: 24px; flex: none; color: var(--ink-2); }

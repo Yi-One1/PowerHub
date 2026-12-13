@@ -11,7 +11,7 @@
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -State scripts\fixtures\preview-state.json -Out .screenshots\home.png
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -Theme dark -Out .screenshots\home-dark.png
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -Page settings -Click "#section-nav .nav-item[data-section=\"about\"]" -Out .screenshots\about.png
-#   pwsh -NoProfile -File scripts\preview-shot.ps1 -Drag "logitech-gpx-superlight,0,220" -Out .screenshots\drag.png
+#   pwsh -NoProfile -File scripts\preview-shot.ps1 -Width 920 -Height 640 -Drag "logitech-gpx-superlight,0,220" -Out .screenshots\drag.png
 
 [CmdletBinding()]
 param(
@@ -31,7 +31,8 @@ param(
     [string]$Page,
     # 页面加载后自动点击的选择器，用来截设置分节或设备弹窗。
     [string]$Click,
-    # 模拟拖动某张设备卡的六点手柄：设备 id,dx,dy（像素）；dy 默认一张卡高 + 间距。
+    # 模拟拖动某张设备卡的六点手柄：设备 id,dx,dy（像素）；配 -Width 920 以上更稳
+    # （无头模式若冒出滚动条会把网格挤成一列，落点判定就失真）。
     [string]$Drag
 )
 
@@ -135,7 +136,6 @@ $dragTemplate = @'
 /* 由 scripts/preview-shot.ps1 生成，勿提交。用合成 PointerEvent 走一遍手柄拖动。 */
 window.addEventListener("load", function () {
   setTimeout(function () {
-    Element.prototype.setPointerCapture = function () {};
     var id = __ID__;
     var dx = __DX__;
     var dy = __DY__;
@@ -157,7 +157,7 @@ window.addEventListener("load", function () {
     fire("pointermove", x + dx, y + dy / 2);
     fire("pointermove", x + dx, y + dy);
     fire("pointerup", x + dx, y + dy);
-  }, 1400);
+  }, 3000);
 });
 '@
 
@@ -211,7 +211,7 @@ try {
         '--hide-scrollbars',
         "--force-device-scale-factor=$Scale",
         "--window-size=$Width,$Height",
-        '--virtual-time-budget=4000',
+        '--virtual-time-budget=6000',
         "--user-data-dir=$profileDir",
         "--screenshot=$outAbs",
         $url

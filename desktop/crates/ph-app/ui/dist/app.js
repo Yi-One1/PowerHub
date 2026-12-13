@@ -1015,8 +1015,13 @@ function closeConfirm() {
 
 /* ---------- 设备弹窗（首页卡片点开） ---------- */
 
-/* 拖动排序：只有按住六点手柄才进入拖动，卡片本体的点击仍然打开弹窗。 */
-const dragState = { id: null, pointerId: null, startX: 0, startY: 0, moved: false, suppressClick: false };
+/* 拖动排序：只有按住左上角六点手柄才进入拖动，卡片本体的点击仍然打开弹窗。
+   拖动时原卡留在格子里做占位（隐藏），一张浮起副本跟手；落点按指针落在哪一格来算，
+   只有跨格才动 DOM，避免两列网格里边动边换位造成的来回跳。 */
+const dragState = {
+  id: null, pointerId: null, startX: 0, startY: 0,
+  grabX: 0, grabY: 0, moved: false, suppressClick: false, ghost: null, slots: [],
+};
 
 function bindDeviceGrid() {
   const grid = $("#device-grid");
@@ -1043,15 +1048,19 @@ function bindDeviceGrid() {
     const card = handle.closest(".device-card[data-device-id]");
     if (!card) return;
     event.preventDefault();
+    const rect = card.getBoundingClientRect();
     dragState.id = card.dataset.deviceId;
     dragState.pointerId = event.pointerId;
     dragState.startX = event.clientX;
     dragState.startY = event.clientY;
+    dragState.grabX = event.clientX - rect.left;
+    dragState.grabY = event.clientY - rect.top;
     dragState.moved = false;
-    handle.setPointerCapture(event.pointerId);
+    cacheSlots(grid);
   });
 
-  grid.addEventListener("pointermove", (event) => {
+  // 挂在 window 上：指针跑到网格外也照样跟手（不依赖 pointer capture 的命中测试）。
+  window.addEventListener("pointermove", (event) => {
     if (!dragState.id || event.pointerId !== dragState.pointerId) return;
     const card = grid.querySelector(`.device-card[data-device-id="${dragState.id}"]`);
     if (!card) return;
@@ -1059,17 +1068,14 @@ function bindDeviceGrid() {
       const far = Math.abs(event.clientY - dragState.startY) > 4 || Math.abs(event.clientX - dragState.startX) > 4;
       if (!far) return;
       dragState.moved = true;
-      card.classList.add("dragging");
+      card.classList.add("drag-origin");
+      startGhost(card, event);
     }
-    const over = $$(".device-card[data-device-id]", grid).find((item) => {
-      if (item === card) return false;
-      const rect = item.getBoundingClientRect();
-      return event.clientX >= rect.left && event.clientX <= rect.right
-        && event.clientY >= rect.top && event.clientY <= rect.bottom;
-    });
-    if (!over) return;
-    const rect = over.getBoundingClientRect();
-    grid.insertBefore(card, event.clientY < rect.top + rect.height / 2 ? over : over.nextSibling);
+    placeGhost(event.clientX, event.clientY);
+    const slot = slotForPointer(event.clientX, event.clientY, card);
+    const all = $$(".device-card[data-device-id]", grid);
+    const target = slot < 0 ? null : all[slot];
+    if (target && target !== card) swapCards(card, target);
   });
 
   const endDrag = (event) => {
@@ -1079,15 +1085,87 @@ function bindDeviceGrid() {
     dragState.id = null;
     dragState.pointerId = null;
     dragState.moved = false;
-    if (card) card.classList.remove("dragging");
+    dragState.slots = [];
+    stopGhost();
+    if (card) card.classList.remove("drag-origin");
     if (!moved) return;
     dragState.suppressClick = true;
     setTimeout(() => { dragState.suppressClick = false; }, 0);
     const order = $$(".device-card[data-device-id]", grid).map((item) => item.dataset.deviceId);
     act(() => invokeAction({ command: "set_device_order" }, order));
   };
-  grid.addEventListener("pointerup", endDrag);
-  grid.addEventListener("pointercancel", endDrag);
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+}
+
+/* 按下手柄时缓存每格的矩形：拖动过程中窗口若冒出滚动条或网格重排，
+   落点判定仍然按“按下那一刻的格子”算，不会中途变形。 */
+function cacheSlots(grid) {
+  dragState.slots = $$(".device-card[data-device-id]", grid).map((item) => item.getBoundingClientRect());
+}
+
+/* 落点：还在自己这一格里就不动（含 4px 容差），否则取离指针最近的那一格。 */
+function slotForPointer(x, y, card) {
+  const own = card.getBoundingClientRect();
+  if (x >= own.left - 4 && x <= own.right + 4 && y >= own.top - 4 && y <= own.bottom + 4) return -1;
+  let best = -1;
+  let bestDist = Infinity;
+  dragState.slots.forEach((rect, index) => {
+    const dx = x < rect.left ? rect.left - x : x > rect.right ? x - rect.right : 0;
+    const dy = y < rect.top ? rect.top - y : y > rect.bottom ? y - rect.bottom : 0;
+    const distance = dx * dx + dy * dy;
+    if (distance < bestDist) {
+      bestDist = distance;
+      best = index;
+    }
+  });
+  return best;
+}
+
+/* 两张卡直接换位置：拖动的那张落到目标格里，其余卡的相对顺序不变。 */
+function swapCards(a, b) {
+  if (!a.parentNode || a.parentNode !== b.parentNode) return;
+  const marker = document.createElement("span");
+  marker.style.display = "none";
+  a.parentNode.insertBefore(marker, a);
+  a.parentNode.insertBefore(a, b);
+  a.parentNode.insertBefore(b, marker);
+  marker.remove();
+}
+
+function startGhost(card, event) {
+  const rect = card.getBoundingClientRect();
+  let layer = document.getElementById("drag-layer");
+  if (!layer) {
+    layer = document.createElement("div");
+    layer.id = "drag-layer";
+    layer.setAttribute("aria-hidden", "true");
+    document.body.appendChild(layer);
+  }
+  const ghost = card.cloneNode(true);
+  ghost.classList.add("drag-ghost");
+  ghost.removeAttribute("data-device-id");
+  ghost.style.width = `${rect.width}px`;
+  ghost.style.height = `${rect.height}px`;
+  dragState.ghost = ghost;
+  dragState.grabX = event.clientX - rect.left;
+  dragState.grabY = event.clientY - rect.top;
+  layer.appendChild(ghost);
+  placeGhost(event.clientX, event.clientY);
+}
+
+function placeGhost(x, y) {
+  if (!dragState.ghost) return;
+  dragState.ghost.style.transform = `translate(${x - dragState.grabX}px, ${y - dragState.grabY}px)`;
+}
+
+function stopGhost() {
+  if (dragState.ghost) {
+    dragState.ghost.remove();
+    dragState.ghost = null;
+  }
+  const layer = document.getElementById("drag-layer");
+  if (layer) layer.remove();
 }
 
 function bindDeviceModal() {

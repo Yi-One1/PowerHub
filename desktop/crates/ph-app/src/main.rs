@@ -1424,7 +1424,11 @@ mod tests {
             "function bindDeviceGrid",
             "pointerdown",
             "pointermove",
-            "setPointerCapture",
+            "function slotForPointer",
+            "function swapCards",
+            "function cacheSlots",
+            "drag-layer",
+            "drag-origin",
             "command: \"set_device_order\"",
             "set_device_order\", { order: value }",
             "insertBefore",
@@ -1443,6 +1447,8 @@ mod tests {
         );
         let css = include_str!("../ui/dist/styles.css");
         assert!(css.contains(".drag-handle {"), "缺少手柄样式");
+        assert!(css.contains(".drag-ghost {"), "缺少拖动副本样式");
+        assert!(css.contains(".device-card.drag-origin {"), "缺少占位隐藏样式");
         assert!(
             !css.contains(".move-group"),
             "排序按钮组的样式已退役，不能残留"

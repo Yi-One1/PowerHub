@@ -796,30 +796,49 @@ mod tests {
         }
     }
 
-    /// 启动脚本必须是纯 ASCII + CRLF：cmd 按 GBK 解码，中文与 LF 都会被拆成命令。
+    /// 启动入口分两层：bat 纯 ASCII + CRLF，中文提示与逻辑放在 UTF-8 的 ps1 里。
     #[test]
-    fn preview_launcher_is_ascii_and_crlf() {
-        let bytes = include_bytes!("../../../../1. 一键启动预览.bat");
+    fn preview_launcher_keeps_bat_ascii_and_ps1_utf8() {
+        fn lf_only(text: &str) -> usize {
+            text.match_indices('\n')
+                .filter(|(index, _)| *index == 0 || text.as_bytes()[index - 1] != b'\r')
+                .count()
+        }
+
+        let bat = include_bytes!("../../../../1. 一键启动预览.bat");
         assert!(
-            bytes.iter().all(|byte| *byte < 0x80),
-            "批处理必须纯 ASCII，中文注释会被 GBK 控制台拆成命令"
+            bat.iter().all(|byte| *byte < 0x80),
+            "批处理必须纯 ASCII，中文会被 GBK 控制台拆成命令"
         );
-        let text = std::str::from_utf8(bytes).expect("ASCII 必定是合法 UTF-8");
-        let lf_only = text
-            .match_indices('\n')
-            .filter(|(index, _)| *index == 0 || text.as_bytes()[index - 1] != b'\r')
-            .count();
-        assert_eq!(lf_only, 0, "批处理必须用 CRLF 换行，不能出现单独的 LF");
-        for needle in [
-            "cargo build -p ph-app --bin powerhub",
-            "taskkill /im powerhub.exe /f",
-            "pause",
-        ] {
-            assert!(text.contains(needle), "启动脚本缺少：{needle}");
+        let bat_text = std::str::from_utf8(bat).expect("ASCII 必定是合法 UTF-8");
+        assert_eq!(lf_only(bat_text), 0, "批处理必须用 CRLF 换行");
+        for needle in ["pwsh", "preview.ps1", "-File", "pause"] {
+            assert!(bat_text.contains(needle), "启动入口缺少：{needle}");
         }
         assert!(
-            !text.contains("explorer.exe"),
-            "启动脚本不再重启资源管理器，杀旧实例后直接启动新版本"
+            !bat_text.contains("cargo build"),
+            "编译逻辑必须留在 preview.ps1，bat 只做入口"
+        );
+
+        let ps1 = include_bytes!("../../../../preview.ps1");
+        let ps1_text = std::str::from_utf8(ps1).expect("preview.ps1 必须保存为 UTF-8");
+        assert_eq!(lf_only(ps1_text), 0, "preview.ps1 必须用 CRLF 换行");
+        for needle in [
+            "cargo build -p ph-app --bin powerhub",
+            "关闭本窗口即可结束 PowerHub",
+            "PowerHub 已退出",
+            "不打包安装包或便携版",
+            "Read-Host",
+        ] {
+            assert!(ps1_text.contains(needle), "预览脚本缺少：{needle}");
+        }
+        assert!(
+            !ps1_text.contains("explorer.exe"),
+            "预览脚本不再重启资源管理器"
+        );
+        assert!(
+            !ps1_text.contains("powershell.exe"),
+            "必须用 pwsh 7，不能退回 Windows PowerShell 5.1"
         );
     }
 

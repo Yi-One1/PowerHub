@@ -123,8 +123,9 @@
 - **跑测试**：`cd desktop` → `cargo test --workspace`（248 项）；
   静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口。
-- **启动**：仓库根 `1. 一键启动预览.bat`（关旧实例、增量构建后前台启动；
-  不重启资源管理器；关闭 cmd 窗口即结束程序），或 `cargo run -p ph-app --bin powerhub`；
+- **启动**：仓库根 `1. 一键启动预览.bat`（纯 ASCII 入口，调用 `preview.ps1` 输出中文提示；
+  关旧实例、增量构建后前台启动；不重启资源管理器；只编译调试版、不打包；关闭 cmd 窗口即结束程序），
+  或 `cargo run -p ph-app --bin powerhub`；
   `--main` / `--settings` 指定启动页。
 - **打包**：仓库根 `pwsh -NoProfile -File build.ps1`（全量测试 + 构建 + 改名进 `dist/`）；
   `-LegacySetup` 仅 2.2.0 用，2.2.1 不需要。原始 NSIS 产物在

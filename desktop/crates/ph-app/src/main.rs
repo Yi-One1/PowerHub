@@ -1424,9 +1424,11 @@ mod tests {
             "function bindDeviceGrid",
             "pointerdown",
             "pointermove",
-            "function slotForPointer",
-            "function swapCards",
+            "function nearestSlot",
+            "function startSlotBox",
+            "function applyDropPreview",
             "function cacheSlots",
+            "drop-slot",
             "drag-layer",
             "drag-origin",
             "command: \"set_device_order\"",
@@ -1436,8 +1438,8 @@ mod tests {
             assert!(js.contains(needle), "拖动排序脚本缺少：{needle}");
         }
         assert!(
-            !js.contains("move_device") && !js.contains("data-order"),
-            "上移 / 下移按钮与 move_device 已退役，不能残留"
+            !js.contains("move_device") && !js.contains("data-order") && !js.contains("swapCards"),
+            "上移 / 下移按钮、move_device 与两张卡互换的旧逻辑都已退役，不能残留"
         );
         let html = include_str!("../ui/dist/index.html");
         assert!(html.contains("id=\"ico-grip\""), "缺少六点手柄图标");
@@ -1448,7 +1450,8 @@ mod tests {
         let css = include_str!("../ui/dist/styles.css");
         assert!(css.contains(".drag-handle {"), "缺少手柄样式");
         assert!(css.contains(".drag-ghost {"), "缺少拖动副本样式");
-        assert!(css.contains(".device-card.drag-origin {"), "缺少占位隐藏样式");
+        assert!(css.contains(".device-card.drag-origin {"), "缺少占位让开样式");
+        assert!(css.contains(".drop-slot {"), "缺少落点预览框样式");
         assert!(
             !css.contains(".move-group"),
             "排序按钮组的样式已退役，不能残留"

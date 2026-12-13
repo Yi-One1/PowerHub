@@ -341,9 +341,15 @@ symbol { overflow: visible; }
 .drag-handle svg { width: 16px; height: 16px; pointer-events: none; }
 .device-card:hover .drag-handle { opacity: 1; }
 .drag-handle:hover { color: var(--ink-2); }
-/* 拖动中：原卡留在格子里占位（不可见），浮起的副本跟手。
+/* 拖动中：原卡从布局里让开（display: none，格子交给预览框），浮起的副本跟手。
    副本装在铺满窗口、overflow: hidden 的层里，拖动时不会撑出滚动条把网格挤成一列。 */
-.device-card.drag-origin { visibility: hidden; }
+.device-card.drag-origin { display: none; }
+/* 落点预览框：虚线格位，随指针跳到松手后这张卡会占据的位置。 */
+.drop-slot {
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-card);
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
+}
 #drag-layer { position: fixed; inset: 0; z-index: 40; overflow: hidden; pointer-events: none; }
 .drag-ghost {
   position: absolute;

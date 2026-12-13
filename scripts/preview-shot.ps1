@@ -12,6 +12,7 @@
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -Theme dark -Out .screenshots\home-dark.png
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -Page settings -Click "#section-nav .nav-item[data-section=\"about\"]" -Out .screenshots\about.png
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -Width 920 -Height 640 -Drag "logitech-gpx-superlight,0,220" -Out .screenshots\drag.png
+#   pwsh -NoProfile -File scripts\preview-shot.ps1 -Width 920 -Height 640 -Drag "logitech-gpx-superlight,430,0" -Hold -Out .screenshots\drag-hold.png
 
 [CmdletBinding()]
 param(
@@ -33,7 +34,9 @@ param(
     [string]$Click,
     # 模拟拖动某张设备卡的六点手柄：设备 id,dx,dy（像素）；配 -Width 920 以上更稳
     # （无头模式若冒出滚动条会把网格挤成一列，落点判定就失真）。
-    [string]$Drag
+    [string]$Drag,
+    # 配合 -Drag：只拖不松手，用来截「拖动中」的落点预览框。
+    [switch]$Hold
 )
 
 $ErrorActionPreference = 'Stop'
@@ -156,7 +159,7 @@ window.addEventListener("load", function () {
     fire("pointerdown", x, y);
     fire("pointermove", x + dx, y + dy / 2);
     fire("pointermove", x + dx, y + dy);
-    fire("pointerup", x + dx, y + dy);
+    if (__RELEASE__) fire("pointerup", x + dx, y + dy);
   }, 3000);
 });
 '@
@@ -189,7 +192,7 @@ try {
             $dragId = $dragParts[0]
             $dragDx = if ($dragParts.Length -gt 1) { $dragParts[1] } else { '0' }
             $dragDy = if ($dragParts.Length -gt 2) { $dragParts[2] } else { '220' }
-            '  <script>' + "`n" + $dragTemplate.Replace('__ID__', ($dragId | ConvertTo-Json)).Replace('__DX__', $dragDx).Replace('__DY__', $dragDy) + '</script>' + "`n"
+            '  <script>' + "`n" + $dragTemplate.Replace('__ID__', ($dragId | ConvertTo-Json)).Replace('__DX__', $dragDx).Replace('__DY__', $dragDy).Replace('__RELEASE__', $(if ($Hold) { 'false' } else { 'true' })) + '</script>' + "`n"
         } else { '' }) +
         '  ' + $needle
     $html = $html.Replace($needle, $inject)

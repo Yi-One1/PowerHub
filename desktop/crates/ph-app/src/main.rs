@@ -665,6 +665,7 @@ mod tests {
             ".toggle:focus-visible",
             ".seg:has(button:focus-visible)",
             ".row.path-row",
+            ".row.path-row .path",
             "outline-offset: -2px",
             "width: 40px",
             "height: 23px",
@@ -1020,6 +1021,14 @@ mod tests {
             !js.contains(".device-setting, .about-row"),
             "搜索选择器还在引用已删除的行类型"
         );
+        assert!(
+            js.contains("control.extras"),
+            "路径行与缓存行的附加按钮必须在同一行内渲染"
+        );
+        assert!(
+            css.contains(".row.update-row .row-label span { color: var(--ink-3); font-weight: 400; font-size: 12px;"),
+            "关于页更新行的 key 必须是 12/16 Small"
+        );
 
         let settings = include_str!("settings.rs");
         for needle in [
@@ -1056,6 +1065,7 @@ mod tests {
             "font-size: 14px;\n  line-height: 20px;",
             "font-family: var(--font-display);",
             "font-size: 20px;\n  line-height: 28px;",
+            "cursor: default;",
             "grid-template-columns: 186px",
             "height: 40px;",
             "height: 32px;",

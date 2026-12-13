@@ -95,6 +95,9 @@ pub struct Control {
     /// 按钮文字；只有 `button` 控件用。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// 行内主控件右侧的附加按钮（路径行的「复制 / 更改」、缓存行的「清空」）。
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub extras: Vec<Control>,
 }
 
 /// 分段 / 磁贴的一个选项。
@@ -121,6 +124,7 @@ impl Control {
             icon: None,
             enabled: None,
             text: None,
+            extras: Vec::new(),
         }
     }
 
@@ -165,6 +169,11 @@ impl Control {
 
     fn button(key: &str, text: &str, action: Value) -> Self {
         Self::new("button", key, Value::Null, action).text(text)
+    }
+
+    fn extras(mut self, extras: Vec<Control>) -> Self {
+        self.extras = extras;
+        self
     }
 }
 
@@ -615,6 +624,7 @@ fn devices_section(registry: &DeviceRegistry, prefs: &Preferences) -> Section {
                         icon: None,
                         enabled: None,
                         text: None,
+                        extras: Vec::new(),
                     },
                 )
                 .at_defaults(prefs.device_order.is_empty())
@@ -651,52 +661,29 @@ fn data_section(data_dir: &str) -> Section {
                 "data_dir",
                 "数据目录",
                 if has_override {
-                    "当前使用外部覆盖目录；更改后重启生效"
+                    "当前使用外部覆盖目录；点击路径打开，更改后重启生效"
                 } else {
-                    "默认在程序同级 data 文件夹；配置与日志都在这里"
+                    "默认在程序同级 data 文件夹；点击路径打开"
                 },
-                Control::new("path", "data_dir", json!(data_dir), open_data_action()),
+                Control::new("path", "data_dir", json!(data_dir), open_data_action()).extras(vec![
+                    Control::button("data.copy", "复制路径", copy_data_action()),
+                    Control::button("data.change", "更改", choose_data_action()),
+                ]),
             )
             .at_defaults(!has_override),
             Row::new(
-                "data_copy",
-                "复制数据目录",
-                "把当前路径复制到剪贴板",
-                Control::button("data.copy", "复制路径", copy_data_action()),
-            )
-            .at_defaults(true),
-            Row::new(
-                "data_change",
-                "更改数据目录",
-                "选择文件夹后写入外部覆盖文件，重启生效",
-                Control::button("data.change", "更改", choose_data_action()),
-            )
-            .at_defaults(true),
-            Row::new(
-                "data_reset",
-                "恢复默认目录",
-                "删除覆盖文件，重启后回到程序同级 data",
-                Control::button("data.reset", "恢复默认", reset_data_action())
-                    .enabled(has_override),
-            )
-            .at_defaults(true),
-            Row::new(
                 "data_cache",
                 "缓存占用",
-                "日志与归档占用",
+                "日志与归档占用；清空只删日志，不动配置",
                 Control::new(
                     "value",
                     "data.cache",
                     json!(format_bytes(cache)),
                     Value::Null,
-                ),
-            )
-            .at_defaults(true),
-            Row::new(
-                "data_clear",
-                "清空缓存",
-                "删除归档日志并清空当前日志",
-                Control::button("data.clear", "清空", clear_cache_action()).enabled(cache > 0),
+                )
+                .extras(vec![
+                    Control::button("data.clear", "清空", clear_cache_action()).enabled(cache > 0),
+                ]),
             )
             .at_defaults(true),
         ],
@@ -712,10 +699,6 @@ fn data_section(data_dir: &str) -> Section {
 
 fn choose_data_action() -> Value {
     json!({ "command": "choose_data_dir" })
-}
-
-fn reset_data_action() -> Value {
-    json!({ "command": "reset_data_dir" })
 }
 
 fn copy_data_action() -> Value {
@@ -867,13 +850,16 @@ mod tests {
 
     #[test]
     fn control_kinds_are_exhaustive() {
-        let kinds: Vec<String> = model_default()
-            .sections
-            .iter()
-            .flat_map(|section| section.groups.iter())
-            .flat_map(|group| group.rows.iter())
-            .map(|row| row.control.kind.clone())
-            .collect();
+        let model = model_default();
+        let mut kinds: Vec<String> = Vec::new();
+        for section in &model.sections {
+            for group in &section.groups {
+                for row in &group.rows {
+                    kinds.push(row.control.kind.clone());
+                    kinds.extend(row.control.extras.iter().map(|extra| extra.kind.clone()));
+                }
+            }
+        }
         for kind in [
             "toggle", "range", "segment", "tiles", "swatches", "color", "order", "path", "value",
             "update", "button",
@@ -1060,7 +1046,7 @@ mod tests {
     }
 
     #[test]
-    fn data_section_lists_path_actions_and_cache() {
+    fn data_section_keeps_actions_on_the_row() {
         let model = model_default();
         let data = model
             .sections
@@ -1075,31 +1061,25 @@ mod tests {
             .iter()
             .map(|row| row.label.as_str())
             .collect();
-        assert_eq!(
-            labels,
-            [
-                "数据目录",
-                "复制数据目录",
-                "更改数据目录",
-                "恢复默认目录",
-                "缓存占用",
-                "清空缓存"
-            ]
-        );
-        let copy = &data.groups[0].rows[1].control;
-        assert_eq!(copy.action["command"], "copy_data_dir");
-        let change = &data.groups[0].rows[2].control;
-        assert_eq!(change.kind, "button");
-        assert_eq!(change.text.as_deref(), Some("更改"));
-        assert_eq!(change.action["command"], "choose_data_dir");
-        let reset = &data.groups[0].rows[3].control;
-        assert_eq!(reset.action["command"], "reset_data_dir");
-        assert_eq!(reset.enabled, Some(false), "默认目录时不能点恢复");
-        let cache = &data.groups[0].rows[4].control;
+        assert_eq!(labels, ["数据目录", "缓存占用"], "单个动作不能独占整行");
+
+        let path = &data.groups[0].rows[0].control;
+        assert_eq!(path.kind, "path");
+        assert_eq!(path.action["command"], "open_data_dir");
+        let path_extras: Vec<&str> = path
+            .extras
+            .iter()
+            .map(|extra| extra.action["command"].as_str().unwrap())
+            .collect();
+        assert_eq!(path_extras, ["copy_data_dir", "choose_data_dir"]);
+        assert!(path.extras.iter().all(|extra| extra.kind == "button"));
+
+        let cache = &data.groups[0].rows[1].control;
         assert_eq!(cache.kind, "value");
-        assert!(cache.value.as_str().unwrap().ends_with("B"));
-        let clear = &data.groups[0].rows[5].control;
-        assert_eq!(clear.action["command"], "clear_cache");
+        assert!(cache.value.as_str().unwrap().ends_with('B'));
+        assert_eq!(cache.extras.len(), 1);
+        assert_eq!(cache.extras[0].action["command"], "clear_cache");
+        assert_eq!(cache.extras[0].enabled, Some(false), "没有缓存时不能点清空");
     }
 
     #[test]

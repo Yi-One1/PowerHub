@@ -12,6 +12,7 @@ html, body {
   color: var(--ink);
   background: var(--bg);
   user-select: none;
+  cursor: default;
 }
 
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
@@ -419,6 +420,8 @@ symbol { overflow: visible; }
   font-family: inherit;
   font-size: 14px;
   color: var(--ink);
+  user-select: text;
+  cursor: text;
 }
 .search input::placeholder { color: var(--ink-3); }
 
@@ -473,6 +476,8 @@ symbol { overflow: visible; }
   min-width: 0;
   justify-content: flex-start;
 }
+.row.path-row .row-control { gap: 8px; }
+.row.path-row .path { flex: 1 1 auto; min-width: 0; }
 .row.tiles-row .row-control { width: 100%; }
 .row.info-row {
   display: grid;
@@ -492,7 +497,7 @@ symbol { overflow: visible; }
   gap: 16px;
   align-items: flex-start;
 }
-.row.update-row .row-label span { color: var(--ink-3); font-weight: 400; font-size: 14px; }
+.row.update-row .row-label span { color: var(--ink-3); font-weight: 400; font-size: 12px; line-height: 16px; font-family: var(--font-small); }
 .row.update-row .row-control { min-width: 0; width: 100%; display: block; }
 .update-line { display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; }
 .update-status { flex: 1; min-width: 0; font-size: 14px; line-height: 20px; color: var(--ink-2); }

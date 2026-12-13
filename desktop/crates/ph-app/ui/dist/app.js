@@ -588,6 +588,8 @@ function settingsSignatureOf(sections) {
         row.description,
         row.hideLabel,
         row.control.kind,
+        row.control.enabled,
+        (row.control.extras || []).map((extra) => [extra.key, extra.enabled, extra.text]),
         (row.control.choices || []).map((choice) => choice.value),
         row.control.action && row.control.action.command,
       ]),
@@ -646,6 +648,9 @@ function renderControl(control, enabled, label) {
   const action = control.action ? escapeHtml(JSON.stringify(control.action)) : "";
   const key = escapeHtml(control.key);
   const disabled = enabled && control.enabled !== false ? "" : " disabled";
+  const extras = (control.extras || [])
+    .map((extra) => renderControl(extra, enabled && control.enabled !== false, label))
+    .join("");
   switch (control.kind) {
     case "toggle":
       return `<button class="toggle" role="switch" aria-checked="${!!control.value}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}></button>`;
@@ -694,11 +699,11 @@ function renderControl(control, enabled, label) {
         <button class="icon-btn" data-order="1" data-control-key="${key}" data-action="${action}" aria-label="下移"${disabled || Number(control.value) >= Number(control.max) ? " disabled" : ""}><svg><use href="#ico-down"/></svg></button>
       </div>`;
     case "path":
-      return `<button class="path" data-control-key="${key}" data-action="${action}" title="${escapeHtml(control.value)}"${disabled}>${escapeHtml(control.value)}</button>`;
+      return `<button class="path" data-control-key="${key}" data-action="${action}" title="${escapeHtml(control.value)}"${disabled}>${escapeHtml(control.value)}</button>${extras}`;
     case "button":
-      return `<button type="button" class="btn compact" data-control-key="${key}" data-action="${action}"${disabled}>${escapeHtml(control.text || "执行")}</button>`;
+      return `<button type="button" class="btn compact" data-control-key="${key}" data-action="${action}"${control.enabled === false ? ' data-enabled="false"' : ""}${disabled}>${escapeHtml(control.text || "执行")}</button>`;
     case "value":
-      return renderInfoValue(control);
+      return `${renderInfoValue(control)}${extras}`;
     case "update":
       return `<div class="update-line" data-update-row="about">
         <span class="update-status" id="about-update-status">尚未检查更新</span>
@@ -812,7 +817,7 @@ function syncSettings(sections) {
       path.title = control.value;
     }
     $$("button.btn[data-action]", element).forEach((button) => {
-      button.disabled = !enabled || control.enabled === false;
+      button.disabled = !enabled || button.dataset.enabled === "false";
     });
     const info = element.querySelector(".info-value");
     if (info && control.kind === "value") info.outerHTML = renderInfoValue(control);

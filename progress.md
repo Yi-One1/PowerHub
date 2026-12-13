@@ -226,7 +226,7 @@
 - **后端**：`shared.rs` 设备视图加 `"device_type"`（原字段仅暴露）；`state_has_all_devices_and_counts` 断言四类类型齐全。
 - **前端卡片**：`deviceCard()` 重写为 C 构图——顶行 24px 类型图标 + 名称 20/28 Display 600（flex:1 ellipsis）+ 右侧 72px 电量块（20/28 数字 + 72×4 细计条，6 上距）；meta 行左「类型 · 链路」右「● 状态」；sparkline 20px（线 1.5、面积 8%，12 上距）；detail 贴底；hover 浮出「打开设备设置 ›」；`:focus-visible` 用 `outline: 2px solid var(--accent)`（阴影令牌测试不许 box-shadow）；**未加 tabindex、未绑 click**。
 - **卡片三态退役**：环 / 条 / 数字不再上卡片，`device.style` 只作用于托盘；旧 `.gauge` / `.status-chip` / `.link-tag` / `.bar-*` 样式与渲染全删。
-- **类型图标**：`index.html` sprite 新增 `ico-type-mouse / keyboard / headset / gamepad`（24 格、1.5 描边、`currentColor`，按 twbs/icons MIT 轮廓重描，不复制路径）；`typeIconFor()` 映射，未知类型回落 `ico-devices`。鼠标（窄胶囊 + 滚轮短线）与手柄（短胶囊 + 十字键 + 两实心点）后按用户参考图微调过比例。
+- **类型图标**：`index.html` sprite 新增 `ico-type-mouse / keyboard / headset / gamepad`（24 格、1.5 描边、`currentColor`，按 twbs/icons MIT 轮廓重描，不复制路径）；`typeIconFor()` 映射，未知类型回落 `ico-devices`。鼠标（胶囊 3:5，滚轮短线接顶、占高 1/3）、键盘（四键线等长且整体水平居中）、手柄（宽:高≈1.8:1，左 1/3 十字键、右 2/3 空心圆，垂直居中）后按用户参考图与规格微调。
 - **状态推导**：前端按 offline / charging / low / sleeping / normal 推导「未连接 / 充电中 / 低电 / 休眠中 / 正常」与点色，不再直接显示后端 `status` 长句。
 - **夹具与预览**：`preview-state.json` 补 `device_type`、调成正常 68% / 充电 100% / 低电 8% / 离线四态，清掉退役的 `tray_show_percent`；`preview-shot.ps1` 加 `-Theme` 参数出深浅两版。
 - **测试**：`device_page_contract_is_intact` 重写锁定新结构；`design_tokens` 的 28px 必填改为「28/36 留梯度备用、网页当前不用」（已登记 PROJECT-DESIGN）。`cargo test --workspace` 280 项全过，clippy 零警告。

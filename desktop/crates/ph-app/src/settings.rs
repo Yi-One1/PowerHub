@@ -302,7 +302,7 @@ fn accent_choices() -> Vec<(Value, &'static str)> {
         .collect()
 }
 
-/// 构造完整设置模型。设备五项（启用 / 托盘 / 样式 / 颜色 / 排序）已移入首页卡片弹窗，不再占设置节。
+/// 构造完整设置模型。设备四项（启用 / 托盘 / 样式 / 颜色）已移入首页卡片弹窗，排序改在卡片手柄拖动，设置页不再有设备节。
 #[must_use]
 pub fn model(
     prefs: &Preferences,

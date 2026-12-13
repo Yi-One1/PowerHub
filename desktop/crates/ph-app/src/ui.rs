@@ -95,7 +95,7 @@ pub fn open(
                     crate::commands::set_device_color,
                     crate::commands::set_device_style,
                     crate::commands::set_device_tray_visible,
-                    crate::commands::move_device,
+                    crate::commands::set_device_order,
                     crate::commands::reset_device,
                     crate::commands::refresh_now,
                     crate::commands::set_autostart,

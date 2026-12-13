@@ -11,6 +11,7 @@
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -State scripts\fixtures\preview-state.json -Out .screenshots\home.png
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -Theme dark -Out .screenshots\home-dark.png
 #   pwsh -NoProfile -File scripts\preview-shot.ps1 -Page settings -Click "#section-nav .nav-item[data-section=\"about\"]" -Out .screenshots\about.png
+#   pwsh -NoProfile -File scripts\preview-shot.ps1 -Drag "logitech-gpx-superlight,0,220" -Out .screenshots\drag.png
 
 [CmdletBinding()]
 param(
@@ -29,7 +30,9 @@ param(
     # 启动页（devices / settings），等价于 Tauri 注入的 __POWERHUB_START_PAGE__。
     [string]$Page,
     # 页面加载后自动点击的选择器，用来截设置分节或设备弹窗。
-    [string]$Click
+    [string]$Click,
+    # 模拟拖动某张设备卡的六点手柄：设备 id,dx,dy（像素）；dy 默认一张卡高 + 间距。
+    [string]$Drag
 )
 
 $ErrorActionPreference = 'Stop'
@@ -128,6 +131,36 @@ $stateTemplate = @'
 })();
 '@
 
+$dragTemplate = @'
+/* 由 scripts/preview-shot.ps1 生成，勿提交。用合成 PointerEvent 走一遍手柄拖动。 */
+window.addEventListener("load", function () {
+  setTimeout(function () {
+    Element.prototype.setPointerCapture = function () {};
+    var id = __ID__;
+    var dx = __DX__;
+    var dy = __DY__;
+    var card = document.querySelector('.device-card[data-device-id="' + id + '"]');
+    if (!card) return;
+    var handle = card.querySelector(".drag-handle");
+    if (!handle) return;
+    var rect = card.getBoundingClientRect();
+    var x = rect.left + 8;
+    var y = rect.top + rect.height / 2;
+    function fire(type, px, py) {
+      handle.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 1, isPrimary: true,
+        pointerType: "mouse", button: 0, buttons: type === "pointerup" ? 0 : 1,
+        clientX: px, clientY: py
+      }));
+    }
+    fire("pointerdown", x, y);
+    fire("pointermove", x + dx, y + dy / 2);
+    fire("pointermove", x + dx, y + dy);
+    fire("pointerup", x + dx, y + dy);
+  }, 1400);
+});
+'@
+
 $previewPath = Join-Path $dist '__preview.html'
 $statePath = Join-Path $dist '__state.js'
 $profileDir = Join-Path ([System.IO.Path]::GetTempPath()) ('powerhub-preview-' + [guid]::NewGuid().ToString('N'))
@@ -150,6 +183,13 @@ try {
         $(if ($Click) {
             '  <script>window.addEventListener("load", function () { setTimeout(function () {' +
             'var el = document.querySelector(' + ($Click | ConvertTo-Json) + '); if (el) el.click(); }, 1200); });</script>' + "`n"
+        } else { '' }) +
+        $(if ($Drag) {
+            $dragParts = $Drag.Split(',')
+            $dragId = $dragParts[0]
+            $dragDx = if ($dragParts.Length -gt 1) { $dragParts[1] } else { '0' }
+            $dragDy = if ($dragParts.Length -gt 2) { $dragParts[2] } else { '220' }
+            '  <script>' + "`n" + $dragTemplate.Replace('__ID__', ($dragId | ConvertTo-Json)).Replace('__DX__', $dragDx).Replace('__DY__', $dragDy) + '</script>' + "`n"
         } else { '' }) +
         '  ' + $needle
     $html = $html.Replace($needle, $inject)

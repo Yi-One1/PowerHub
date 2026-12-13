@@ -368,13 +368,6 @@ function bindRowControls(body) {
       return;
     }
 
-    const order = event.target.closest("[data-order]");
-    if (order && !order.disabled) {
-      const row = order.closest("[data-row-key]");
-      act(() => invokeAction(readAction(order), Number(order.dataset.order)));
-      return;
-    }
-
     const dataAction = event.target.closest("button.btn[data-action]");
     if (dataAction && !dataAction.disabled) {
       const action = readAction(dataAction);
@@ -504,8 +497,8 @@ async function invokeAction(action, value) {
       return invoke("set_device_style", { id: action.id, style: value });
     case "set_device_color":
       return invoke("set_device_color", { id: action.id, color: value });
-    case "move_device":
-      return invoke("move_device", { id: action.id, delta: value });
+    case "set_device_order":
+      return invoke("set_device_order", { order: value });
     case "reset_device":
       return invoke("reset_device", { id: action.id });
     case "set_autostart":
@@ -721,11 +714,6 @@ function renderControl(control, enabled, label) {
         }).join("")}
       </div>`;
     }
-    case "order":
-      return `<div class="move-group">
-        <button class="icon-btn" data-order="-1" data-control-key="${key}" data-action="${action}" aria-label="上移"${disabled || Number(control.value) <= Number(control.min) ? " disabled" : ""}><svg><use href="#ico-up"/></svg></button>
-        <button class="icon-btn" data-order="1" data-control-key="${key}" data-action="${action}" aria-label="下移"${disabled || Number(control.value) >= Number(control.max) ? " disabled" : ""}><svg><use href="#ico-down"/></svg></button>
-      </div>`;
     case "path":
       return `<button class="path" data-control-key="${key}" data-action="${action}" title="${escapeHtml(control.value)}"${disabled}>${escapeHtml(control.value)}</button>${extras}`;
     case "button":
@@ -853,14 +841,6 @@ function syncRowControl(element, control, enabled) {
       if (value) value.textContent = control.value;
     }
     color.disabled = !enabled;
-  }
-  const order = element.querySelector(".move-group");
-  if (order) {
-    $$("button", order).forEach((button) => {
-      const delta = Number(button.dataset.order);
-      const atEdge = delta < 0 ? Number(control.value) <= Number(control.min) : Number(control.value) >= Number(control.max);
-      button.disabled = !enabled || atEdge;
-    });
   }
   const path = element.querySelector(".path");
   if (path) {
@@ -1035,9 +1015,17 @@ function closeConfirm() {
 
 /* ---------- 设备弹窗（首页卡片点开） ---------- */
 
+/* 拖动排序：只有按住六点手柄才进入拖动，卡片本体的点击仍然打开弹窗。 */
+const dragState = { id: null, pointerId: null, startX: 0, startY: 0, moved: false, suppressClick: false };
+
 function bindDeviceGrid() {
   const grid = $("#device-grid");
   grid.addEventListener("click", (event) => {
+    if (event.target.closest(".drag-handle")) return;
+    if (dragState.suppressClick) {
+      dragState.suppressClick = false;
+      return;
+    }
     const card = event.target.closest(".device-card[data-device-id]");
     if (card) openDeviceModal(card.dataset.deviceId, card);
   });
@@ -1048,6 +1036,58 @@ function bindDeviceGrid() {
     event.preventDefault();
     openDeviceModal(card.dataset.deviceId, card);
   });
+
+  grid.addEventListener("pointerdown", (event) => {
+    const handle = event.target.closest(".drag-handle");
+    if (!handle || event.button !== 0 || !event.isPrimary) return;
+    const card = handle.closest(".device-card[data-device-id]");
+    if (!card) return;
+    event.preventDefault();
+    dragState.id = card.dataset.deviceId;
+    dragState.pointerId = event.pointerId;
+    dragState.startX = event.clientX;
+    dragState.startY = event.clientY;
+    dragState.moved = false;
+    handle.setPointerCapture(event.pointerId);
+  });
+
+  grid.addEventListener("pointermove", (event) => {
+    if (!dragState.id || event.pointerId !== dragState.pointerId) return;
+    const card = grid.querySelector(`.device-card[data-device-id="${dragState.id}"]`);
+    if (!card) return;
+    if (!dragState.moved) {
+      const far = Math.abs(event.clientY - dragState.startY) > 4 || Math.abs(event.clientX - dragState.startX) > 4;
+      if (!far) return;
+      dragState.moved = true;
+      card.classList.add("dragging");
+    }
+    const over = $$(".device-card[data-device-id]", grid).find((item) => {
+      if (item === card) return false;
+      const rect = item.getBoundingClientRect();
+      return event.clientX >= rect.left && event.clientX <= rect.right
+        && event.clientY >= rect.top && event.clientY <= rect.bottom;
+    });
+    if (!over) return;
+    const rect = over.getBoundingClientRect();
+    grid.insertBefore(card, event.clientY < rect.top + rect.height / 2 ? over : over.nextSibling);
+  });
+
+  const endDrag = (event) => {
+    if (!dragState.id || event.pointerId !== dragState.pointerId) return;
+    const card = grid.querySelector(`.device-card[data-device-id="${dragState.id}"]`);
+    const moved = dragState.moved;
+    dragState.id = null;
+    dragState.pointerId = null;
+    dragState.moved = false;
+    if (card) card.classList.remove("dragging");
+    if (!moved) return;
+    dragState.suppressClick = true;
+    setTimeout(() => { dragState.suppressClick = false; }, 0);
+    const order = $$(".device-card[data-device-id]", grid).map((item) => item.dataset.deviceId);
+    act(() => invokeAction({ command: "set_device_order" }, order));
+  };
+  grid.addEventListener("pointerup", endDrag);
+  grid.addEventListener("pointercancel", endDrag);
 }
 
 function bindDeviceModal() {
@@ -1076,10 +1116,10 @@ function bindDeviceModal() {
   });
 }
 
-/* 弹窗五行沿用设置页的行模型：enabledWhen 走 state.devices 数组按 id 解析。 */
+/* 弹窗四行沿用设置页的行模型：enabledWhen 走 state.devices 数组按 id 解析。
+   排序已移到首页卡片的手柄拖动，这里不再有排序行。 */
 function deviceDialogRows(device) {
   const id = device.id;
-  const index = state.devices.findIndex((item) => item.id === id);
   const enabledWhen = { path: `devices.${id}.enabled`, equals: true };
   const row = (key, label, control, needsEnabled) => ({
     id: key,
@@ -1098,7 +1138,6 @@ function deviceDialogRows(device) {
     row("tray_visible", "显示托盘图标", { kind: "toggle", value: device.tray_visible, key: `devices.${id}.tray_visible`, action: action("set_device_tray_visible"), choices: [], extras: [] }, true),
     row("style", "托盘样式", { kind: "segment", value: device.style, key: `devices.${id}.style`, action: action("set_device_style"), choices: [{ value: "ring", label: "环" }, { value: "bar", label: "条" }, { value: "number", label: "数字" }], extras: [] }, true),
     row("color", "设备颜色", { kind: "color", value: device.color, key: `devices.${id}.color`, action: action("set_device_color"), choices: [], extras: [] }, true),
-    row("order", "排序", { kind: "order", value: index, min: 0, max: state.devices.length - 1, key: `devices.${id}.order`, action: action("move_device"), choices: [], extras: [] }, true),
   ];
 }
 
@@ -1140,8 +1179,7 @@ function syncDeviceModal() {
   const overridden = !device.enabled
     || (prefs.device_colors || {})[device.id]
     || (prefs.device_styles || {})[device.id]
-    || (prefs.tray_hidden_devices || []).includes(device.id)
-    || (prefs.device_order || []).length > 0;
+    || (prefs.tray_hidden_devices || []).includes(device.id);
   $("#device-modal-reset").disabled = !overridden;
 }
 
@@ -1168,7 +1206,7 @@ function openDeviceResetConfirm() {
   pendingChoice = null;
   pendingDevice = device.id;
   $("#modal-title").textContent = `恢复「${device.display_name}」的默认设置`;
-  $("#modal-text").textContent = "会清除这台设备的颜色、样式、排序与托盘显示，并重新启用它。";
+  $("#modal-text").textContent = "会清除这台设备的颜色、样式与托盘显示，并重新启用它。";
   $("#modal-ok").className = "btn primary";
   $("#modal-ok").textContent = "恢复默认";
   $("#modal").classList.remove("hidden");
@@ -1244,6 +1282,7 @@ function syncCloseBehavior() {
 }
 
 function renderDevices() {
+  if (dragState.id) return;
   const grid = $("#device-grid");
   // 停用的设备也留在首页（变灰），否则删掉设置设备节后就没有重新启用的入口。
   const devices = state.devices.filter((device) => !device.hidden);
@@ -1279,6 +1318,7 @@ function deviceCard(device) {
 
   return `
     <article class="device-card ${kind}" role="button" tabindex="0" data-device-id="${escapeHtml(device.id)}" aria-haspopup="dialog" aria-label="${escapeHtml(device.display_name)}，打开设备设置">
+      <span class="drag-handle" title="按住拖动调整顺序" aria-hidden="true"><svg><use href="#ico-grip"/></svg></span>
       <div class="device-top">
         <svg class="type-icon" aria-hidden="true"><use href="#${typeIconFor(device.device_type)}"/></svg>
         <span class="device-name" title="${escapeHtml(device.display_name)}">${escapeHtml(device.display_name)}</span>

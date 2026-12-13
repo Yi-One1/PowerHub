@@ -90,14 +90,13 @@ pub fn set_device_tray_visible(
     Ok(shared.state())
 }
 
-/// 调整设备顺序（`delta` = -1 上移，1 下移）。
+/// 整份提交设备顺序（首页卡片拖动排序）。
 #[tauri::command]
-pub fn move_device(
-    id: String,
-    delta: i32,
+pub fn set_device_order(
+    order: Vec<String>,
     shared: State<'_, Arc<Shared>>,
 ) -> Result<Value, String> {
-    shared.move_device(&id, delta)?;
+    shared.set_device_order(order)?;
     shared.trigger_refresh();
     Ok(shared.state())
 }

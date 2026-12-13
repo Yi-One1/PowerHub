@@ -1365,7 +1365,7 @@ mod tests {
         );
     }
 
-    /// 设备弹窗：卡片可点、五行设置 + 单台恢复默认、焦点圈禁与 Esc / 遮罩关闭。
+    /// 设备弹窗：卡片可点、四行设置 + 单台恢复默认、焦点圈禁与 Esc / 遮罩关闭。
     #[test]
     fn device_dialog_contract_is_intact() {
         let html = include_str!("../ui/dist/index.html");
@@ -1399,6 +1399,11 @@ mod tests {
             !js.contains("deviceSection"),
             "设备节已删除，首页重置按钮不能再找 deviceSection"
         );
+        // 排序已搬到首页卡片手柄，弹窗里不能再留排序行。
+        assert!(
+            !js.contains("\"order\", \"排序\""),
+            "设备弹窗的排序行应已删除"
+        );
         let css = include_str!("../ui/dist/styles.css");
         for needle in [".device-modal { width: 480px; }", ".device-modal-foot", ".device-card[role=\"button\"]"] {
             assert!(css.contains(needle), "设备弹窗样式缺少：{needle}");
@@ -1407,6 +1412,50 @@ mod tests {
         assert!(commands.contains("pub fn reset_device"), "缺少单台恢复默认命令");
         let ui = include_str!("ui.rs");
         assert!(ui.contains("crate::commands::reset_device"), "reset_device 必须注册进 invoke_handler");
+    }
+
+    /// 拖动排序：卡片左缘六点手柄按住才拖动，顺序整份提交；旧的上移 / 下移按钮彻底退役。
+    #[test]
+    fn device_drag_order_contract_is_intact() {
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "class=\"drag-handle\"",
+            "#ico-grip",
+            "function bindDeviceGrid",
+            "pointerdown",
+            "pointermove",
+            "setPointerCapture",
+            "command: \"set_device_order\"",
+            "set_device_order\", { order: value }",
+            "insertBefore",
+        ] {
+            assert!(js.contains(needle), "拖动排序脚本缺少：{needle}");
+        }
+        assert!(
+            !js.contains("move_device") && !js.contains("data-order"),
+            "上移 / 下移按钮与 move_device 已退役，不能残留"
+        );
+        let html = include_str!("../ui/dist/index.html");
+        assert!(html.contains("id=\"ico-grip\""), "缺少六点手柄图标");
+        assert!(
+            !html.contains("id=\"ico-up\"") && !html.contains("id=\"ico-down\""),
+            "上移 / 下移图标已退役，不能残留"
+        );
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(css.contains(".drag-handle {"), "缺少手柄样式");
+        assert!(
+            !css.contains(".move-group"),
+            "排序按钮组的样式已退役，不能残留"
+        );
+        let shared = include_str!("shared.rs");
+        assert!(shared.contains("pub fn set_device_order"), "缺少整份写入顺序的方法");
+        assert!(!shared.contains("pub fn move_device"), "move_device 已退役");
+        let ui = include_str!("ui.rs");
+        assert!(
+            ui.contains("crate::commands::set_device_order"),
+            "set_device_order 必须注册进 invoke_handler"
+        );
+        assert!(!ui.contains("crate::commands::move_device"), "move_device 已退役");
     }
 
     /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。

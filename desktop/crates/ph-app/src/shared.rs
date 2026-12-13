@@ -324,39 +324,36 @@ impl Shared {
         Ok(())
     }
 
-    /// 在设备顺序里上移 / 下移一格。
-    pub fn move_device(&self, device_id: &str, delta: i32) -> Result<(), String> {
+    /// 整份写入设备顺序（首页卡片拖动排序）：只认清单里的设备，重复去掉，
+    /// 没提交的补在末尾；结果与清单自然顺序一致时按「未自定义」处理，清空记录。
+    pub fn set_device_order(&self, order: Vec<String>) -> Result<(), String> {
         let registry = self.registry_snapshot();
-        let prefs = self.prefs_snapshot();
-        let mut order: Vec<String> = registry
+        let known: Vec<String> = registry
             .devices()
             .iter()
             .map(|device| device.id.clone())
             .collect();
-        // 先把已有自定义顺序排到前面。
-        if !prefs.device_order.is_empty() {
-            order.sort_by_key(|id| {
-                prefs
-                    .device_order
-                    .iter()
-                    .position(|item| item == id)
-                    .unwrap_or(usize::MAX)
-            });
+        let mut next: Vec<String> = Vec::with_capacity(known.len());
+        for id in order {
+            if known.contains(&id) && !next.contains(&id) {
+                next.push(id);
+            }
         }
-        let Some(index) = order.iter().position(|id| id == device_id) else {
-            return Err(format!("设备不存在：{device_id}"));
-        };
-        let target = index as i32 + delta;
-        if target < 0 || target as usize >= order.len() {
-            return Ok(());
+        for id in &known {
+            if !next.contains(id) {
+                next.push(id.clone());
+            }
         }
-        order.swap(index, target as usize);
+        let stored = if next == known { Vec::new() } else { next };
         {
             let mut prefs = self
                 .prefs
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            prefs.device_order = order;
+            if prefs.device_order == stored {
+                return Ok(());
+            }
+            prefs.device_order = stored;
         }
         if !self.save_prefs() {
             return Err(String::from("偏好保存失败"));
@@ -691,15 +688,40 @@ mod tests {
     }
 
     #[test]
-    fn move_device_changes_order() {
+    fn set_device_order_pins_known_ids_and_appends_the_rest() {
         let shared = shared();
-        shared.move_device("edifier-g3max", -1).unwrap();
-        let order = shared.prefs_snapshot().device_order;
-        let index = order
-            .iter()
-            .position(|id| id == "edifier-g3max")
+        shared
+            .set_device_order(vec![
+                String::from("edifier-g3max"),
+                String::from("ghost-device"),
+                String::from("edifier-g3max"),
+                String::from("logitech-gpx-superlight"),
+            ])
             .unwrap();
-        assert!(index < 3);
+        let order = shared.prefs_snapshot().device_order;
+        assert_eq!(order[0], "edifier-g3max");
+        assert_eq!(order[1], "logitech-gpx-superlight");
+        assert_eq!(order.len(), 4);
+        assert!(!order.contains(&String::from("ghost-device")));
+        let state = shared.state();
+        assert_eq!(state["devices"][0]["id"], "edifier-g3max");
+    }
+
+    #[test]
+    fn set_device_order_back_to_natural_clears_the_pin() {
+        let shared = shared();
+        let natural: Vec<String> = shared
+            .registry_snapshot()
+            .devices()
+            .iter()
+            .map(|device| device.id.clone())
+            .collect();
+        shared
+            .set_device_order(vec![natural[1].clone(), natural[0].clone()])
+            .unwrap();
+        assert!(!shared.prefs_snapshot().device_order.is_empty());
+        shared.set_device_order(natural).unwrap();
+        assert!(shared.prefs_snapshot().device_order.is_empty());
     }
 
     #[test]
@@ -710,7 +732,7 @@ mod tests {
         shared.set_device_color(id, "#123456").unwrap();
         shared.set_device_style(id, "bar").unwrap();
         shared.set_device_tray_visible(id, false).unwrap();
-        shared.move_device(id, 1).unwrap();
+        shared.set_device_order(vec![String::from(id)]).unwrap();
         shared.reset_device(id).unwrap();
         let prefs = shared.prefs_snapshot();
         assert!(!prefs.device_colors.contains_key(id));

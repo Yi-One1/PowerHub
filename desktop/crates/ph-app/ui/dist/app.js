@@ -1163,18 +1163,6 @@ function renderCounts() {
     ? "没有启用的设备"
     : `${counts.total} 台设备 · ${counts.online} 台在线 · ${counts.readable} 台可读电量${counts.hidden ? ` · ${counts.hidden} 台已收起` : ""}`;
   $("#device-subtitle").textContent = `${subtitle}。`;
-
-  const chip = $("#chip");
-  chip.classList.remove("ok", "warn");
-  if (!counts.total) {
-    chip.textContent = "没有启用的设备";
-  } else if (counts.readable < counts.total) {
-    chip.textContent = `${counts.total - counts.readable} 台暂无电量`;
-    chip.classList.add("warn");
-  } else {
-    chip.textContent = "全部已连接";
-    chip.classList.add("ok");
-  }
 }
 
 function updateSyncLine() {

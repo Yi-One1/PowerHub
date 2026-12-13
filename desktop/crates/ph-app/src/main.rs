@@ -1146,12 +1146,42 @@ mod tests {
     }
 
     /// 设备页：卡片、三种电量样式、趋势与空态都由渲染契约锁住。
+    /// 页头动作区改为「立即刷新 + 恢复默认设置」，状态胶囊退役后由副标题承担状态。
     #[test]
     fn device_page_contract_is_intact() {
         let html = include_str!("../ui/dist/index.html");
-        for needle in ["id=\"device-grid\"", "id=\"devices-empty\"", "id=\"chip\""] {
+        for needle in ["id=\"device-grid\"", "id=\"devices-empty\""] {
             assert!(html.contains(needle), "设备页缺少：{needle}");
         }
+
+        // 页头动作区：刷新在左，恢复默认设置固定最右，用户明确要求它优先。
+        let actions_at = html
+            .find("class=\"head-actions\"")
+            .expect("首页页头必须有 .head-actions 动作区");
+        let actions_end = actions_at
+            + html[actions_at..]
+                .find("</div>")
+                .expect("head-actions 必须正常闭合");
+        let actions = &html[actions_at..actions_end];
+        let refresh_at = actions
+            .find("id=\"btn-refresh\"")
+            .expect("「立即刷新」必须从侧栏底部移到页头动作区");
+        let reset_at = actions
+            .find("id=\"btn-reset-devices\"")
+            .expect("「恢复默认设置」必须留在页头动作区");
+        assert!(
+            refresh_at < reset_at,
+            "刷新按钮必须在「恢复默认设置」左侧，恢复默认设置固定最右"
+        );
+        assert!(
+            !html.contains("id=\"chip\""),
+            "「X 台暂无电量」胶囊已删除，读取中/无电量状态改由 #device-subtitle 承担"
+        );
+        assert_eq!(
+            html.matches("id=\"btn-refresh\"").count(),
+            1,
+            "「立即刷新」只能有一处：已从侧栏底部移到页头，不能两边都在"
+        );
 
         let js = include_str!("../ui/dist/app.js");
         for needle in [
@@ -1187,6 +1217,10 @@ mod tests {
         assert!(
             !css.contains(".device-card:hover { transform"),
             "卡片悬停不能位移，Win11 卡片不做上浮"
+        );
+        assert!(
+            !css.contains("head-chip"),
+            "页头状态胶囊样式已删除，不能残留 .head-chip 规则"
         );
     }
 
@@ -1269,7 +1303,6 @@ mod tests {
             "grid-template-columns: 186px",
             "height: 40px;",
             "height: 32px;",
-            ".head-chip {\n  height: 22px;",
             ".content::-webkit-scrollbar-thumb",
             "border: 3px solid var(--bg);",
             "border-radius: var(--radius-ctl);",

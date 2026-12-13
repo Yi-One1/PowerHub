@@ -191,16 +191,6 @@ struct ScreenRect {
     bottom: i32,
 }
 
-impl ScreenRect {
-    fn width(self) -> i32 {
-        self.right - self.left
-    }
-
-    fn height(self) -> i32 {
-        self.bottom - self.top
-    }
-}
-
 /// 一行在卡片内的纵向位置。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RowRect {
@@ -379,50 +369,39 @@ fn fit(value: i32, min: i32, max: i32) -> i32 {
     }
 }
 
-/// 在可用区内选一个完整放得下的角（纯函数）。
+/// 以光标为锚点摆放卡片（纯函数），返回卡片左上角的屏幕坐标。
 ///
-/// 优先贴在托盘那一侧：托盘在底部就优先右下 / 左下，在顶部就优先右上 / 左上；
-/// 其次再向外侧翻转。四角都放不下时夹进可用区。
+/// 遵循 Windows 原生菜单惯例，三级决策、每级只看一次，绝不迭代：
+/// 1. 右下展开：卡片左上角 = 光标 + [`EDGE_GAP`]，两个方向各自独立判断；
+/// 2. 该方向放不下就翻到对侧：横向贴光标左侧，纵向贴光标上方；
+/// 3. 翻转后仍越界就夹进可用区，四边各留 [`EDGE_GAP`]。
+///
+/// 横向与纵向互不影响：右边放不下只翻转横向，纵向仍向下展开。
+/// 决策只走一遍，因此在屏幕边缘不会来回振荡（浮层安全的「翻转必有终态」）。
 fn place_card(work: ScreenRect, card_w: i32, card_h: i32, cursor: POINT) -> (i32, i32) {
     let gap = EDGE_GAP.round() as i32;
-    let right = work.right - gap - card_w;
-    let left = work.left + gap;
-    let bottom = work.bottom - gap - card_h;
-    let top = work.top + gap;
-    let prefer_bottom = cursor.y >= work.bottom || cursor.y >= work.top + work.height() / 2;
-    let prefer_right = cursor.x >= work.left + work.width() / 2;
-    let vertical = if prefer_bottom {
-        [bottom, top]
+    let min_x = work.left + gap;
+    let max_x = work.right - gap - card_w;
+    let min_y = work.top + gap;
+    let max_y = work.bottom - gap - card_h;
+    // 向右下展开：左 / 上边贴光标 + 间距。
+    let open_x = cursor.x + gap;
+    let open_y = cursor.y + gap;
+    // 翻转到光标左侧 / 上方：右 / 下边贴光标 - 间距。
+    let flip_x = cursor.x - gap - card_w;
+    let flip_y = cursor.y - gap - card_h;
+    // 展开侧完整落在可用区内才用它；否则翻到对侧，仍越界则夹取（fit 处理区间非法）。
+    let x = if open_x >= min_x && open_x <= max_x {
+        open_x
     } else {
-        [top, bottom]
+        fit(flip_x, min_x, max_x)
     };
-    let horizontal = if prefer_right {
-        [right, left]
+    let y = if open_y >= min_y && open_y <= max_y {
+        open_y
     } else {
-        [left, right]
+        fit(flip_y, min_y, max_y)
     };
-    let mut ordered = [(0, 0); 4];
-    let mut i = 0;
-    for y in vertical {
-        for x in horizontal {
-            ordered[i] = (x, y);
-            i += 1;
-        }
-    }
-    for (x, y) in ordered {
-        if x >= work.left + gap
-            && x + card_w <= work.right - gap
-            && y >= work.top + gap
-            && y + card_h <= work.bottom - gap
-        {
-            return (x, y);
-        }
-    }
-    // 角上都放不下时夹进可用区：贴屏幕边 + 贴任务栏上沿。
-    (
-        fit(right, work.left + gap, work.right - gap),
-        fit(bottom, work.top + gap, work.bottom - gap),
-    )
+    (x, y)
 }
 
 /// 取鼠标所在显示器的可用区。
@@ -1700,6 +1679,7 @@ fn run_menu(owner: isize, spec: MenuSpec) {
     metrics.card_w = card_width_for(longest, scale);
     let work = work_area_for(cursor);
     let (card_x, card_y) = place_card(work, metrics.card_w, metrics.card_h, cursor);
+    // 菜单落在光标上方时（纵向翻转），入场动画从光标一侧滑开，反之亦然。
     let from_below = cursor.y >= card_y + metrics.card_h / 2;
     let shadow = (SHADOW * scale) as i32;
     let final_x = card_x - shadow;
@@ -1881,37 +1861,117 @@ mod tests {
         assert_eq!(card_width_for(500.0, 1.5), 480);
     }
 
-    #[test]
-    fn placement_prefers_near_tray_corner() {
-        let work = ScreenRect {
+    /// 1920×1040 的可用区（1080 屏减去任务栏），用于多数定位断言。
+    fn work_1080p() -> ScreenRect {
+        ScreenRect {
             left: 0,
             top: 0,
             right: 1920,
             bottom: 1040,
-        };
-        let bottom_right = POINT { x: 1900, y: 1060 };
-        assert_eq!(
-            place_card(work, 240, 196, bottom_right),
-            (1920 - 4 - 240, 1040 - 4 - 196)
-        );
-        let top_right = POINT { x: 1900, y: -20 };
-        assert_eq!(place_card(work, 240, 196, top_right), (1920 - 4 - 240, 4));
-        let top_left = POINT { x: -20, y: -20 };
-        assert_eq!(place_card(work, 240, 196, top_left), (4, 4));
+        }
     }
 
     #[test]
-    fn placement_clamps_when_no_corner_fits() {
-        let work = ScreenRect {
+    fn placement_follows_cursor_and_flips_at_edges() {
+        let work = work_1080p();
+        let card_w = 240;
+        let card_h = 196;
+
+        // 情形 1：光标在屏幕中部，向右下展开 —— 左上角 = 光标 + 4px；
+        // 菜单跟随光标，不再吸到最近的屏幕角。
+        let middle = POINT { x: 400, y: 300 };
+        assert_eq!(
+            place_card(work, card_w, card_h, middle),
+            (404, 304),
+            "右下两侧都放得下时必须从光标右下方展开，不许吸角"
+        );
+
+        // 情形 2：光标贴右边缘，右侧放不下 —— 横向翻到光标左侧（右边缘 = 光标 - 4px），
+        // 纵向仍向下展开，两个方向互不影响。
+        let near_right = POINT { x: 1700, y: 300 };
+        assert_eq!(
+            place_card(work, card_w, card_h, near_right),
+            (1700 - 4 - 240, 304),
+            "右侧放不下时只翻转横向，菜单右边缘贴光标左侧 4px"
+        );
+
+        // 情形 3：光标贴下边缘，下方放不下 —— 纵向上翻（下边缘 = 光标 - 4px），
+        // 横向不翻转。
+        let near_bottom = POINT { x: 400, y: 900 };
+        assert_eq!(
+            place_card(work, card_w, card_h, near_bottom),
+            (404, 900 - 4 - 196),
+            "底部放不下时只翻转纵向，菜单下边缘贴光标上方 4px"
+        );
+
+        // 情形 4：光标在右下角 —— 横向纵向同时翻转，卡片完整落在光标左上方。
+        let near_corner = POINT { x: 1700, y: 900 };
+        assert_eq!(
+            place_card(work, card_w, card_h, near_corner),
+            (1700 - 4 - 240, 900 - 4 - 196),
+            "右下都放不下时两个方向各自翻转，不许只翻一个方向就溢出"
+        );
+
+        // 情形 5：托盘图标的光标通常已在任务栏上（y 超出可用区）——
+        // 翻转后仍越过下边界，必须夹到离下沿 4px，不许画到任务栏上去。
+        let on_taskbar = POINT { x: 1900, y: 1060 };
+        assert_eq!(
+            place_card(work, card_w, card_h, on_taskbar),
+            (1900 - 4 - 240, 1040 - 4 - 196),
+            "光标落在任务栏上时要夹回可用区，菜单底边留 4px"
+        );
+
+        // 情形 6：副屏在主屏左侧（工作区 left 为负）—— 换算全部基于传入的 work，
+        // 不另起一套屏幕原点。
+        let left_monitor = ScreenRect {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1040,
+        };
+        let second_screen = POINT { x: -400, y: 300 };
+        assert_eq!(
+            place_card(left_monitor, card_w, card_h, second_screen),
+            (-400 + 4, 304),
+            "负坐标副屏也要按同一套偏移展开，不能假定原点是 (0,0)"
+        );
+    }
+
+    #[test]
+    fn placement_clamps_into_work_area() {
+        // 情形 7：可用区比菜单还小 —— 两侧都放不下时夹到左上角 + 4px，
+        // 不许返回负坐标或让区间反过来（fit 在区间非法时取低端）。
+        let tiny = ScreenRect {
             left: 0,
             top: 0,
             right: 200,
             bottom: 120,
         };
         let cursor = POINT { x: 190, y: 130 };
-        let (x, y) = place_card(work, 240, 196, cursor);
-        assert_eq!(x, 4);
-        assert_eq!(y, 4);
+        let (x, y) = place_card(tiny, 240, 196, cursor);
+        assert_eq!(
+            (x, y),
+            (4, 4),
+            "菜单比可用区还大时只能夹进可用区左上角，保留 4px 边距"
+        );
+
+        // 情形 8：光标跑到可用区左上之外（多屏切换瞬间可能出现）——
+        // 展开侧会越出左 / 上边界，必须翻到对侧再夹回，结果仍是 +4px。
+        let outside = POINT { x: -20, y: -20 };
+        assert_eq!(
+            place_card(work_1080p(), 240, 196, outside),
+            (4, 4),
+            "光标在可用区外时要夹回左上角 4px，不许把菜单画到屏幕外"
+        );
+
+        // 情形 9：200% 缩放下卡片是 480×392 —— 尺寸只认传入值，
+        // 大片卡片在 1080p 上横向放不下就翻转，纵向仍向下展开。
+        let hidpi_cursor = POINT { x: 1500, y: 200 };
+        assert_eq!(
+            place_card(work_1080p(), 480, 392, hidpi_cursor),
+            (1500 - 4 - 480, 204),
+            "高 DPI 大卡片必须按传入尺寸判断能否放下，不许写死宽高"
+        );
     }
 
     #[test]

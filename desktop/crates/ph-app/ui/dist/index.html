@@ -110,9 +110,6 @@
             </button>
           </nav>
           <div class="side-footer">
-            <button class="btn subtle" id="btn-refresh">
-              <svg><use href="#ico-refresh"/></svg><span>立即刷新</span>
-            </button>
             <span class="sync" id="sync-line">等待首次同步…</span>
             <button class="settings-entry" id="btn-open-settings">
               <svg><use href="#ico-settings"/></svg><span>设置</span>
@@ -141,8 +138,10 @@
               <p id="device-subtitle">正在读取设备…</p>
             </div>
             <div class="head-actions">
+              <button class="btn subtle" id="btn-refresh">
+                <svg><use href="#ico-refresh"/></svg><span>立即刷新</span>
+              </button>
               <button class="btn" id="btn-reset-devices" disabled>恢复默认设置</button>
-              <div class="head-chip" id="chip">读取中</div>
             </div>
           </div>
           <div class="device-grid" id="device-grid"></div>

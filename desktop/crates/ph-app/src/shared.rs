@@ -160,7 +160,6 @@ impl Shared {
             "data_dir": data_dir.clone(),
             "autostart": autostart,
             "settings": crate::settings::model(
-                &registry,
                 &prefs,
                 &data_dir,
                 autostart,
@@ -365,6 +364,37 @@ impl Shared {
         Ok(())
     }
 
+    /// 恢复单台设备的默认：清掉颜色 / 样式 / 托盘隐藏 / 排序记录，并重新启用。
+    pub fn reset_device(&self, device_id: &str) -> Result<(), String> {
+        let exists = {
+            let mut registry = self
+                .registry
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            registry.set_enabled(device_id, true)
+        };
+        if !exists {
+            return Err(format!("设备不存在：{device_id}"));
+        }
+        {
+            let mut prefs = self
+                .prefs
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            prefs.device_colors.remove(device_id);
+            prefs.device_styles.remove(device_id);
+            prefs.tray_hidden_devices.retain(|id| id != device_id);
+            prefs.device_order.retain(|id| id != device_id);
+        }
+        if !self.save_prefs() {
+            return Err(String::from("偏好保存失败"));
+        }
+        if !self.save_registry() {
+            return Err(String::from("设备清单保存失败"));
+        }
+        Ok(())
+    }
+
     /// 开启 / 关闭开机自启（写注册表 + 落盘偏好）。
     pub fn set_autostart(&self, enabled: bool) -> Result<(), String> {
         if !ph_shell::autostart::apply(enabled) {
@@ -476,6 +506,8 @@ fn prefs_view(prefs: &Preferences) -> Value {
         "autostart": prefs.autostart,
         "device_order": prefs.device_order,
         "tray_hidden_devices": prefs.tray_hidden_devices,
+        "device_styles": prefs.device_styles,
+        "device_colors": prefs.device_colors,
     })
 }
 
@@ -632,7 +664,7 @@ mod tests {
         let shared = shared();
         let state = shared.state();
         let sections = state["settings"]["sections"].as_array().unwrap();
-        assert_eq!(sections.len(), 6);
+        assert_eq!(sections.len(), 5);
         assert_eq!(sections[0]["id"], "monitor");
         assert_eq!(sections[0]["atDefaults"], true);
 
@@ -668,6 +700,39 @@ mod tests {
             .position(|id| id == "edifier-g3max")
             .unwrap();
         assert!(index < 3);
+    }
+
+    #[test]
+    fn reset_device_clears_overrides_and_reenables() {
+        let shared = shared();
+        let id = "logitech-gpx-superlight";
+        shared.set_device_enabled(id, false).unwrap();
+        shared.set_device_color(id, "#123456").unwrap();
+        shared.set_device_style(id, "bar").unwrap();
+        shared.set_device_tray_visible(id, false).unwrap();
+        shared.move_device(id, 1).unwrap();
+        shared.reset_device(id).unwrap();
+        let prefs = shared.prefs_snapshot();
+        assert!(!prefs.device_colors.contains_key(id));
+        assert!(!prefs.device_styles.contains_key(id));
+        assert!(!prefs.tray_hidden_devices.contains(&id.to_string()));
+        assert!(!prefs.device_order.contains(&id.to_string()));
+        assert!(shared.registry_snapshot().get(id).unwrap().enabled);
+        assert!(shared.reset_device("no-such-device").is_err());
+    }
+
+    #[test]
+    fn prefs_view_exposes_device_override_maps() {
+        let shared = shared();
+        shared
+            .set_device_color("logitech-gpx-superlight", "#123456")
+            .unwrap();
+        let state = shared.state();
+        assert_eq!(
+            state["prefs"]["device_colors"]["logitech-gpx-superlight"],
+            "#123456"
+        );
+        assert!(state["prefs"]["device_styles"].is_object());
     }
 
     #[test]

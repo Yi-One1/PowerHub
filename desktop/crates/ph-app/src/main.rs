@@ -864,7 +864,6 @@ mod tests {
             ("monitor", "ico-activity"),
             ("display", "ico-palette"),
             ("startup", "ico-power"),
-            ("devices", "ico-devices"),
             ("data", "ico-database"),
             ("about", "ico-info"),
         ] {
@@ -922,7 +921,7 @@ mod tests {
         );
     }
 
-    /// 主界面导航与页头统一叫「首页」；设置里那一节仍叫「设备」，别被顺手改掉。
+    /// 主界面导航与页头统一叫「首页」；首页重置确认仍用「设备」名，别被顺手改掉。
     #[test]
     fn main_page_is_named_home_in_nav_and_heading() {
         let html = include_str!("../ui/dist/index.html");
@@ -934,15 +933,15 @@ mod tests {
         assert!(!html.contains("<span>设备</span>"), "导航项里不能再出现「设备」");
         assert!(!html.contains("<h1>设备</h1>"), "页头里不能再出现「设备」");
 
-        // 设置页的节标题来自后端；前端这份只是排序兜底，不能跟着一起改名。
+        // 设置设备节已退役；SECTION_NAMES.devices 只服务首页「恢复默认设置」的确认标题。
         let js = include_str!("../ui/dist/app.js");
         assert!(
             js.contains("  devices: \"设备\","),
-            "设置页「设备」节必须保持原名"
+            "首页重置确认仍要用「设备」名"
         );
         assert!(
-            html.contains("在「设置 → 设备」里启用至少一台外设"),
-            "空态仍应指向「设置 → 设备」"
+            html.contains("设备清单为空，请检查数据目录里的 devices.json"),
+            "空态不能再指向已删除的「设置 → 设备」"
         );
     }
 
@@ -1216,6 +1215,7 @@ mod tests {
             ".sparkline .area",
             "opacity: 0.08;",
             ".device-card:focus-visible",
+            ".device-card.disabled",
             ".card-hint",
             ".empty-state strong",
             ".device-card.offline { opacity: 0.58; }",
@@ -1234,6 +1234,50 @@ mod tests {
             !css.contains("head-chip"),
             "页头状态胶囊样式已删除，不能残留 .head-chip 规则"
         );
+    }
+
+    /// 设备弹窗：卡片可点、五行设置 + 单台恢复默认、焦点圈禁与 Esc / 遮罩关闭。
+    #[test]
+    fn device_dialog_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        for needle in [
+            "id=\"device-modal\"",
+            "id=\"device-modal-rows\"",
+            "id=\"device-modal-reset\"",
+            "id=\"device-modal-done\"",
+            "id=\"device-modal-close\"",
+            "aria-labelledby=\"device-modal-title\"",
+        ] {
+            assert!(html.contains(needle), "设备弹窗缺少：{needle}");
+        }
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "function openDeviceModal",
+            "function closeDeviceModal",
+            "function syncDeviceModal",
+            "function deviceDialogRows",
+            "function bindRowControls",
+            "function hasDeviceOverrides",
+            "reset_device",
+            "role=\"button\" tabindex=\"0\" data-device-id=",
+            "aria-haspopup=\"dialog\"",
+            "set_device_enabled\" && !next",
+        ] {
+            assert!(js.contains(needle), "设备弹窗脚本缺少：{needle}");
+        }
+        // 首页「恢复默认设置」改读 prefs 四个覆盖键，不再依赖设置设备节。
+        assert!(
+            !js.contains("deviceSection"),
+            "设备节已删除，首页重置按钮不能再找 deviceSection"
+        );
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [".device-modal { width: 480px; }", ".device-modal-foot", ".device-card[role=\"button\"]"] {
+            assert!(css.contains(needle), "设备弹窗样式缺少：{needle}");
+        }
+        let commands = include_str!("commands.rs");
+        assert!(commands.contains("pub fn reset_device"), "缺少单台恢复默认命令");
+        let ui = include_str!("ui.rs");
+        assert!(ui.contains("crate::commands::reset_device"), "reset_device 必须注册进 invoke_handler");
     }
 
     /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。

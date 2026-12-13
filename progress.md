@@ -1,9 +1,9 @@
 # 项目进展（progress）
 
 > 更新：2026-12-14 01:30　版本：**v2.2.3 已发布；2.3.0 进行中（未发布）**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：组 1、组 2、组 3 已验收并提交；组 4（删设备节 + 卡片弹窗）进行中。
+> 状态：组 1、组 2、组 3 已验收并提交；组 4（删设备节 + 卡片弹窗）**代码已落、283 项测试 + clippy 全过，待用户验收**。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
-> **交接先读第八节（8.1 进度总表 → 8.4 组 3 → 8.10 下一步）**；第一、三、四、六节是 2.2.3 的历史交接内容。
+> **交接先读第八节（8.1 进度总表 → 8.5 组 4 → 8.10 下一步）**；第一、三、四、六节是 2.2.3 的历史交接内容。
 
 ## 一、当前状态
 
@@ -175,11 +175,11 @@
 | 工具 | 无头 Edge 页面预览截图链路 | 已完成 | `6d8749c` |
 | 2 | 图标体系：软件图标 + 托盘三态（含「图标太小」返工） | **已验收** | `ac88412` → `771e9c8` → `5aa3e55` |
 | 3 | 首页设备卡重设计（**C 设备优先**，含图标三轮规格微调） | **已验收** | `e6b3c52` → `62daa1e` → `558488c` → `675e4bc` → `a4359d0` |
-| 4 | 删设置「设备」节 + 首页卡片弹窗 | 进行中 | — |
+| 4 | 删设置「设备」节 + 首页卡片弹窗（方案 A + 数据源 b） | 待验收 | 见 8.5 |
 | 5 | 收尾：文档、升 2.3.0、全量测试 | 未开始 | — |
 
-- 测试基线：`cargo test --workspace` **280 项全过**（ph-app 84 / ph-core 41 / ph-hid 57 / ph-monitor 33 / ph-shell 65），clippy 零警告。
-- 工作区：组 3 改动 + `docs/design/2.3.0-cards.md` 与 `docs/design/2.3.0-cards/{A,B,C}.png` 选型材料，验收通过后一起提交。
+- 测试基线：`cargo test --workspace` **283 项全过**（ph-app 87 / ph-core 41 / ph-hid 57 / ph-monitor 33 / ph-shell 65），clippy 零警告。
+- 工作区：组 4 改动 + `docs/design/2.3.0-dialog.md` 与 `docs/design/2.3.0-dialog/{A,B,C}.png` 选型材料，验收通过后一起提交。
 - 团队：上一会话的 paused 子代理在新会话不可达，组 3 由主会话直接完成，未续派。
 
 ### 8.2 组 1（已验收）
@@ -208,7 +208,7 @@
   硬指标：最外圈 alpha ≤112 / 128（不贴边、不切平）、实心外框 环 15.0 / 条宽 14.0 / 数字 15.0、环段缝 ≥1px。
 - 踩坑：`GdipDrawString` 的布局矩形会裁切（矩形给成方徽内缩框时 16px 只剩一位数字）；`inside_rounded_rect` 在圆角 = 半宽时因 f32 ulp 差 panic。两处都已修且有断言。
 
-### 8.4 组 3（进行中：已选型，代码未落）
+### 8.4 组 3（已验收）
 
 - 材料：`docs/design/2.3.0-cards.md`、`docs/design/2.3.0-cards/{A,B,C}.png`（880×620 整窗、浅深双态、四台设备覆盖正常 / 充电 / 低电 / 离线，2×2 一屏不滚动）。
 - GitHub 调研（许可实核）：tabler（MIT，改）、tremor（Apache-2.0，改，需记 NOTICE）、carbon（Apache-2.0，只借思路）、
@@ -221,7 +221,7 @@
   前端按 C 改 `ui/dist/{index.html,app.js,styles.css}` + `main.rs` 契约断言 + 4 个 24 格 1.5 描边类型图标（按 twbs/icons 轮廓重描，不复制路径数据）。
 - 已知风险：长名会 ellipsis（`PRO X SUPERLIGHT` 全称在 detail 行）；电量退到右侧后横向比较比 A 慢一拍；离线仍用 `.offline` 的 58% 透明（PROJECT-DESIGN 登记的例外，未改）。
 
-#### 落地记录（2026-12-14，待验收）
+#### 落地记录（2026-12-14，已验收）
 
 - **后端**：`shared.rs` 设备视图加 `"device_type"`（原字段仅暴露）；`state_has_all_devices_and_counts` 断言四类类型齐全。
 - **前端卡片**：`deviceCard()` 重写为 C 构图——顶行 24px 类型图标 + 名称 20/28 Display 600（flex:1 ellipsis）+ 右侧 72px 电量块（20/28 数字 + 72×4 细计条，6 上距）；meta 行左「类型 · 链路」右「● 状态」；sparkline 20px（线 1.5、面积 8%，12 上距）；detail 贴底；hover 浮出「打开设备设置 ›」；`:focus-visible` 用 `outline: 2px solid var(--accent)`（阴影令牌测试不许 box-shadow）；**未加 tabindex、未绑 click**。
@@ -232,15 +232,28 @@
 - **测试**：`device_page_contract_is_intact` 重写锁定新结构；`design_tokens` 的 28px 必填改为「28/36 留梯度备用、网页当前不用」（已登记 PROJECT-DESIGN）。`cargo test --workspace` 280 项全过，clippy 零警告。
 - **验收图**：`.screenshots/preview.png`（浅）/ `preview-dark.png`（深），880×620@2x；hover 浮出与 focus 环静态图拍不到，真机或悬停时核对。
 
-### 8.5 组 4 预研结论（只读清点，未改代码）
+### 8.5 组 4（待验收：方案 A + 数据源 b）
+
+**预研结论（历史）**：
 
 - 设置「设备」节：`settings.rs` 532–648（每台设备 1 组 5 行：启用 / 托盘显示 / 样式 / 颜色 / 排序），装配点 326，节 id `devices`、可重置。
 - 删节必改的锁死点：`settings.rs` 822–849（节数 6→5、`groups.len()==4` 与「每台五行」断言）；
   `main.rs` 583–617 / 822–828 / 1160–1178（`btn-reset-devices` 的存在、尺寸与位置）；
   `app.js` 843–846（`disabled = !deviceSection || deviceSection.atDefaults` —— **节一删这个按钮会永久灰掉**）；
   `app.js` 960–962（resetCopy 文案）；空态文案 3 处（index.html:150、app.js:1077、main.rs:944）；`PROJECT-DESIGN.md` 55 与 89、`progress.md` 41。
-- **待决策**：首页「恢复默认设置」依赖设备节的 `at_defaults`。二选一：(a) 保留一个最小 `devices` 节只提供 `at_defaults`；(b) 前端改读 `state.prefs` 判四个空键。**推荐 (b)**（不留空壳节）。
+- **已决策（2026-12-14）**：弹窗形态选 **A 居中对话框**；首页重置数据源选 **(b) 前端读 prefs**。选型材料 `docs/design/2.3.0-dialog.md` + `{A,B,C}.png`。
 - 卡片现在完全不可点（只有 hover 换底色）；弹窗所需 5 个 action 已齐（`set_device_enabled/style/color/tray_visible`、`move_device`），缺：绝对索引的排序命令、单台设备恢复默认、停用设备后弹窗自关、卡片 role/tabindex/Enter/Space/Esc/焦点回卡片。
+
+#### 落地记录（2026-12-14，待验收）
+
+- GitHub 先行：shadcn/ui dialog/sheet（MIT）、radix-ui/primitives dialog/popover（MIT）许可实核；原生 JS 不引 React 依赖，只借 radix 行为规范（焦点圈禁 / Esc / 焦点回卡片），容器复用现有 `.modal` 基建。排序沿用 `move_device` delta，不新增绝对索引命令（精简）。
+- **后端**：`settings.rs` 删 `devices_section` 与 `registry` 参数，六节减五节；`shared.rs` 新增 `reset_device`（清四键覆盖 + 重新启用）、`prefs_view` 补 `device_styles` / `device_colors`；`commands.rs` + `ui.rs` 注册 `reset_device`。`reset_section("devices")` 保留服务首页重置。
+- **前端**：卡片 `role="button"` + `tabindex="0"` + `data-device-id`，点击 / Enter / Space 开弹窗；`bindSettings` 拆出 `bindRowControls` 与 `syncRowControl` 供设置页与弹窗共用；弹窗五行由 `deviceDialogRows()` 按设置行模型构造（`enabledWhen` 走 `readPath` 按 id 解析数组）；单台恢复默认走现有二次确认（`modalMode="reset-device"`）；首页重置按钮改 `hasDeviceOverrides()` 判四个 prefs 键。
+- **停用设备留首页变灰**（`已停用`、opacity 0.58）：删设备节后否则没有重新启用入口；停用后弹窗自关（用户既定决策）。空态文案不再指向「设置 → 设备」。
+- **契约测试**：新增 `device_dialog_contract_is_intact`、`devices_section_is_retired_to_the_card_dialog`、`reset_device_clears_overrides_and_reenables`、`prefs_view_exposes_device_override_maps`；更新节数 6→5、rail 图标对、空态断言、控件种类清单（color/order 转弹窗专用）。
+- **夹具与预览**：`preview-state.json` 补真实 `settings` 模型（临时测试导出后删）+ `device_styles` / `device_colors`；验收图 `.screenshots/{dialog,settings}{,-dark}.png`（注入 opener 脚本截弹窗打开态与设置页）。
+- **踩坑**：`gap: 10px` 违反 4px 网格契约 → 改 8px；会话内旧文件视图缓存导致键名误判（`offline_hide_days` 实为 `offline_hide_seconds`），以 HEAD 与磁盘实测为准。
+- **测试**：283 项全过，clippy 零警告。hover 浮出、focus 环、Tab 圈禁静态图拍不到，需真机或悬停核对。
 
 ### 8.6 工具与排障
 
@@ -261,8 +274,8 @@
 
 ### 8.8 未完成待办
 
-1. ~~组 3 落地与验收~~：代码已落、测试通过、浅深两版预览图已出，**等用户回「没问题」后提交**。
-2. 组 4：删设置「设备」节 + 首页卡片弹窗（先定 8.5 的二选一；弹窗视觉仍要先给用户选型；弹窗范围已定：承接现有 5 项 + 该设备恢复默认）。
+1. ~~组 3 落地与验收~~：已验收并提交（`e6b3c52` → `a4359d0`）。
+2. 组 4：代码已落、283 项测试 + clippy 全过、验收图已出，**等用户回「没问题」后提交**。
 3. 组 5：收尾（README / CHANGELOG / progress / PROJECT-DESIGN 同步；版本升 2.3.0 并同步 `tauri.conf.json` 与版本断言；全量测试 + clippy；最终验收）。
 4. ~~未提交文件~~：`docs/design/2.3.0-cards.md`、`docs/design/2.3.0-cards/{A,B,C}.png` 随组 3 一起提交。
 5. 历史遗留（2.2.3 起未做）：设备管理 UI、演示数据模式、干净机安装 / 卸载验证、代码签名、README 截图仍是 v2.2.0。
@@ -272,10 +285,10 @@
 - **A（本次）**：~~模型用量中断，组 3 代码未落~~ 已解除：组 3 代码由新会话直接落地，待验收。
 - **B**：本机 WebView2 起不来 → 界面只能靠无头 Edge 预览核对；16px 环「像不像加载圈」、125% / 150% 缩放的观感需用户看真机。
 - **C**：16px 物理上限——数字 11px、环 8 段、段缝 1.08px；真字体在 16px 仍偏糊；24px 下段更细更点状（是否按尺寸分档未决）。
-- **D**：组 4 的 `btn-reset-devices` 数据源二选一未定（推荐前端读 prefs）。
+- **D**：~~组 4 的 `btn-reset-devices` 数据源二选一未定~~ 已定：前端读 prefs（方案 b）。
 
 ### 8.10 下一步（≤3 条）
 
-1. 用户验收组 3（浅深两版预览图 + 验收单），回「没问题」后本地 commit。
-2. 验收通过后进组 4：先让用户定 8.5 的二选一与弹窗范围，再出弹窗视觉方案选型（开工前先按新规则查 GitHub 现成 MIT 参考）。
-3. 组 5 收尾：升 2.3.0、同步文档与版本断言、全量测试与 clippy、最终验收。
+1. 用户验收组 4（弹窗 / 设置页 / 首页浅深验收图 + 验收单），回「没问题」后本地 commit。
+2. 验收通过后进组 5：升 2.3.0、同步 README / CHANGELOG / progress / PROJECT-DESIGN 与版本断言、全量测试与 clippy、最终验收。
+3. tag + GitHub Release（联网发布需用户授权）。

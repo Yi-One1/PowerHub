@@ -23,7 +23,6 @@ const SECTION_ICONS = {
   monitor: "ico-activity",
   display: "ico-palette",
   startup: "ico-power",
-  devices: "ico-devices",
   data: "ico-database",
   about: "ico-info",
 };
@@ -34,7 +33,12 @@ let currentSection = "monitor";
 let searchQuery = "";
 let pendingSection = null;
 let pendingChoice = null;
+let pendingDevice = null;
 let modalMode = "reset";
+let deviceModalId = null;
+let deviceModalRows = [];
+let deviceModalElements = new Map();
+let deviceModalTrigger = null;
 let settingsSignature = "";
 let settingsRowElements = new Map();
 let colorTimers = new Map();
@@ -52,6 +56,8 @@ async function init() {
   bindTitlebarUpdate();
   bindNavigation();
   bindSettings();
+  bindDeviceGrid();
+  bindDeviceModal();
   bindModal();
   bindGlobalKeys();
   bindSearch();
@@ -315,8 +321,11 @@ function selectSection(section) {
 /* ---------- 动态设置 ---------- */
 
 function bindSettings() {
-  const body = $("#settings-body");
+  bindRowControls($("#settings-body"));
+}
 
+/* 设置行与设备弹窗行共用同一套委托事件。 */
+function bindRowControls(body) {
   body.addEventListener("click", (event) => {
     const update = event.target.closest("[data-update-action]");
     if (update) {
@@ -346,6 +355,10 @@ function bindSettings() {
         const row = toggle.closest(".row");
         toggle.disabled = !!(row && row.classList.contains("disabled"));
       });
+      // 停用设备后弹窗自关；卡片留在首页变灰，随时可以点开重新启用。
+      if (action.command === "set_device_enabled" && !next && deviceModalId === action.id) {
+        closeDeviceModal();
+      }
       return;
     }
 
@@ -494,6 +507,8 @@ async function invokeAction(action, value) {
       return invoke("set_device_color", { id: action.id, color: value });
     case "move_device":
       return invoke("move_device", { id: action.id, delta: value });
+    case "reset_device":
+      return invoke("reset_device", { id: action.id });
     case "set_autostart":
       return invoke("set_autostart", { enabled: value });
     case "open_data_dir":
@@ -785,68 +800,80 @@ function syncSettings(sections) {
     const enabled = (!row.enabledWhen || conditionMatches(row.enabledWhen))
       && (!row.choiceWhen || conditionMatches(row.choiceWhen));
     const visible = !row.visibleWhen || conditionMatches(row.visibleWhen);
-    element.classList.toggle("disabled", !enabled);
     element.classList.toggle("hidden", !visible);
-
-    const toggle = element.querySelector(".toggle");
-    if (toggle) {
-      toggle.setAttribute("aria-checked", String(!!control.value));
-      toggle.disabled = !enabled || toggle.dataset.busy === "1";
-    }
-    const range = element.querySelector('input[type="range"]');
-    if (range) {
-      if (document.activeElement !== range) range.value = control.value;
-      range.disabled = !enabled;
-      const value = element.querySelector(".value");
-      if (value) value.textContent = formatControlValue(control);
-    }
-    $$(".seg, .tiles, .swatches", element).forEach((group) => {
-      $$('button[role="radio"]', group).forEach((button) => {
-        const active = String(control.value) === String(button.dataset.value);
-        button.setAttribute("aria-checked", String(active));
-        button.tabIndex = active ? 0 : -1;
-        button.disabled = !enabled;
-      });
-    });
-    const color = element.querySelector('input[type="color"]');
-    if (color) {
-      if (document.activeElement !== color && color.dataset.dirty !== "1") {
-        color.value = control.value;
-        const value = element.querySelector(".value");
-        if (value) value.textContent = control.value;
-      }
-      color.disabled = !enabled;
-    }
-    const order = element.querySelector(".move-group");
-    if (order) {
-      $$("button", order).forEach((button) => {
-        const delta = Number(button.dataset.order);
-        const atEdge = delta < 0 ? Number(control.value) <= Number(control.min) : Number(control.value) >= Number(control.max);
-        button.disabled = !enabled || atEdge;
-      });
-    }
-    const path = element.querySelector(".path");
-    if (path) {
-      path.disabled = !enabled;
-      path.textContent = control.value;
-      path.title = control.value;
-    }
-    $$("button.btn[data-action]", element).forEach((button) => {
-      button.disabled = !enabled || button.dataset.enabled === "false";
-    });
-    const info = element.querySelector(".info-value");
-    if (info && control.kind === "value") info.outerHTML = renderInfoValue(control);
-    const value = element.querySelector("b.mono");
-    if (value && control.kind === "value") value.textContent = control.value;
+    syncRowControl(element, control, enabled);
   });
 
-  const deviceSection = sections.find((section) => section.id === "devices");
+  // 设备节已移入卡片弹窗：首页「恢复默认设置」直接看 prefs 里四个设备覆盖键是否为空。
   const deviceReset = $("#btn-reset-devices");
-  if (deviceReset) deviceReset.disabled = !deviceSection || deviceSection.atDefaults;
+  if (deviceReset) deviceReset.disabled = !hasDeviceOverrides();
   $$("[data-reset-section]").forEach((button) => {
     const section = sections.find((item) => item.id === button.dataset.resetSection);
     button.disabled = !section || section.atDefaults;
   });
+}
+
+function hasDeviceOverrides() {
+  const prefs = (state && state.prefs) || {};
+  return (prefs.device_order || []).length > 0
+    || (prefs.tray_hidden_devices || []).length > 0
+    || Object.keys(prefs.device_styles || {}).length > 0
+    || Object.keys(prefs.device_colors || {}).length > 0;
+}
+
+/* 单行控件的值 / 可用态同步：设置页与设备弹窗共用。 */
+function syncRowControl(element, control, enabled) {
+  element.classList.toggle("disabled", !enabled);
+  const toggle = element.querySelector(".toggle");
+  if (toggle) {
+    toggle.setAttribute("aria-checked", String(!!control.value));
+    toggle.disabled = !enabled || toggle.dataset.busy === "1";
+  }
+  const range = element.querySelector('input[type="range"]');
+  if (range) {
+    if (document.activeElement !== range) range.value = control.value;
+    range.disabled = !enabled;
+    const value = element.querySelector(".value");
+    if (value) value.textContent = formatControlValue(control);
+  }
+  $$(".seg, .tiles, .swatches", element).forEach((group) => {
+    $$('button[role="radio"]', group).forEach((button) => {
+      const active = String(control.value) === String(button.dataset.value);
+      button.setAttribute("aria-checked", String(active));
+      button.tabIndex = active ? 0 : -1;
+      button.disabled = !enabled;
+    });
+  });
+  const color = element.querySelector('input[type="color"]');
+  if (color) {
+    if (document.activeElement !== color && color.dataset.dirty !== "1") {
+      color.value = control.value;
+      const value = element.querySelector(".value");
+      if (value) value.textContent = control.value;
+    }
+    color.disabled = !enabled;
+  }
+  const order = element.querySelector(".move-group");
+  if (order) {
+    $$("button", order).forEach((button) => {
+      const delta = Number(button.dataset.order);
+      const atEdge = delta < 0 ? Number(control.value) <= Number(control.min) : Number(control.value) >= Number(control.max);
+      button.disabled = !enabled || atEdge;
+    });
+  }
+  const path = element.querySelector(".path");
+  if (path) {
+    path.disabled = !enabled;
+    path.textContent = control.value;
+    path.title = control.value;
+  }
+  $$("button.btn[data-action]", element).forEach((button) => {
+    button.disabled = !enabled || button.dataset.enabled === "false";
+  });
+  const info = element.querySelector(".info-value");
+  if (info && control.kind === "value") info.outerHTML = renderInfoValue(control);
+  const value = element.querySelector("b.mono");
+  if (value && control.kind === "value") value.textContent = control.value;
 }
 
 /* ---------- 搜索 ---------- */
@@ -926,6 +953,7 @@ function bindModal() {
     const mode = modalMode;
     const section = pendingSection;
     const choice = pendingChoice;
+    const device = pendingDevice;
     closeConfirm();
     if (mode === "quit") {
       act(() => invoke("quit_app").then(() => null));
@@ -933,6 +961,10 @@ function bindModal() {
     }
     if (mode === "close-exit" && choice) {
       applySegmentChoice(choice.seg, choice.choice, false, true);
+      return;
+    }
+    if (mode === "reset-device" && device) {
+      act(() => invoke("reset_device", { id: device }));
       return;
     }
     if (section) {
@@ -995,8 +1027,151 @@ function openQuitConfirm() {
 function closeConfirm() {
   pendingSection = null;
   pendingChoice = null;
+  pendingDevice = null;
   modalMode = "reset";
   $("#modal").classList.add("hidden");
+}
+
+/* ---------- 设备弹窗（首页卡片点开） ---------- */
+
+function bindDeviceGrid() {
+  const grid = $("#device-grid");
+  grid.addEventListener("click", (event) => {
+    const card = event.target.closest(".device-card[data-device-id]");
+    if (card) openDeviceModal(card.dataset.deviceId, card);
+  });
+  grid.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    const card = event.target.closest(".device-card[data-device-id]");
+    if (!card) return;
+    event.preventDefault();
+    openDeviceModal(card.dataset.deviceId, card);
+  });
+}
+
+function bindDeviceModal() {
+  bindRowControls($("#device-modal-rows"));
+  $("#device-modal-close").addEventListener("click", closeDeviceModal);
+  $("#device-modal-done").addEventListener("click", closeDeviceModal);
+  $("#device-modal-reset").addEventListener("click", openDeviceResetConfirm);
+  $("#device-modal").addEventListener("click", (event) => {
+    if (event.target === $("#device-modal")) closeDeviceModal();
+  });
+  // 焦点圈禁：Tab 只在弹窗内循环（radix dialog 同款行为）。
+  $("#device-modal").addEventListener("keydown", (event) => {
+    if (event.key !== "Tab") return;
+    const focusables = $$("button:not([disabled]), input:not([disabled])", $("#device-modal .device-modal"))
+      .filter((element) => element.offsetParent !== null);
+    if (!focusables.length) return;
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+}
+
+/* 弹窗五行沿用设置页的行模型：enabledWhen 走 state.devices 数组按 id 解析。 */
+function deviceDialogRows(device) {
+  const id = device.id;
+  const index = state.devices.findIndex((item) => item.id === id);
+  const enabledWhen = { path: `devices.${id}.enabled`, equals: true };
+  const row = (key, label, control, needsEnabled) => ({
+    id: key,
+    label,
+    description: "",
+    hideLabel: false,
+    atDefaults: false,
+    enabledWhen: needsEnabled ? enabledWhen : null,
+    choiceWhen: null,
+    visibleWhen: null,
+    control,
+  });
+  const action = (command) => ({ command, id });
+  return [
+    row("enabled", "启用设备", { kind: "toggle", value: device.enabled, key: `devices.${id}.enabled`, action: action("set_device_enabled"), choices: [], extras: [] }, false),
+    row("tray_visible", "显示托盘图标", { kind: "toggle", value: device.tray_visible, key: `devices.${id}.tray_visible`, action: action("set_device_tray_visible"), choices: [], extras: [] }, true),
+    row("style", "托盘样式", { kind: "segment", value: device.style, key: `devices.${id}.style`, action: action("set_device_style"), choices: [{ value: "ring", label: "环" }, { value: "bar", label: "条" }, { value: "number", label: "数字" }], extras: [] }, true),
+    row("color", "设备颜色", { kind: "color", value: device.color, key: `devices.${id}.color`, action: action("set_device_color"), choices: [], extras: [] }, true),
+    row("order", "排序", { kind: "order", value: index, min: 0, max: state.devices.length - 1, key: `devices.${id}.order`, action: action("move_device"), choices: [], extras: [] }, true),
+  ];
+}
+
+function openDeviceModal(id, trigger) {
+  const device = state && state.devices.find((item) => item.id === id);
+  if (!device) return;
+  deviceModalId = id;
+  deviceModalTrigger = trigger || null;
+  deviceModalRows = deviceDialogRows(device);
+  $("#device-modal-rows").innerHTML = deviceModalRows.map(renderRow).join("");
+  deviceModalElements = new Map(
+    $$("#device-modal-rows [data-row-key]").map((row) => [row.dataset.rowKey, row]),
+  );
+  syncDeviceModal();
+  $("#device-modal").classList.remove("hidden");
+  const first = $("#device-modal-rows .toggle");
+  (first || $("#device-modal-done")).focus();
+}
+
+function syncDeviceModal() {
+  if (!deviceModalId || !state) return;
+  const device = state.devices.find((item) => item.id === deviceModalId);
+  if (!device) {
+    closeDeviceModal();
+    return;
+  }
+  $("#device-modal-title").textContent = device.display_name;
+  $("#device-modal-sub").textContent = [device.subtitle, device.type_label, device.snapshot && device.snapshot.link]
+    .filter(Boolean).join(" · ");
+  $("#device-modal-icon").setAttribute("href", `#${typeIconFor(device.device_type)}`);
+  deviceModalRows = deviceDialogRows(device);
+  deviceModalRows.forEach((row) => {
+    const element = deviceModalElements.get(row.control.key);
+    if (!element) return;
+    const enabled = !row.enabledWhen || conditionMatches(row.enabledWhen);
+    syncRowControl(element, row.control, enabled);
+  });
+  const prefs = state.prefs || {};
+  const overridden = !device.enabled
+    || (prefs.device_colors || {})[device.id]
+    || (prefs.device_styles || {})[device.id]
+    || (prefs.tray_hidden_devices || []).includes(device.id)
+    || (prefs.device_order || []).length > 0;
+  $("#device-modal-reset").disabled = !overridden;
+}
+
+function closeDeviceModal() {
+  if ($("#device-modal").classList.contains("hidden")) return;
+  $("#device-modal").classList.add("hidden");
+  const id = deviceModalId;
+  const trigger = deviceModalTrigger;
+  deviceModalId = null;
+  deviceModalRows = [];
+  deviceModalElements = new Map();
+  deviceModalTrigger = null;
+  const card = trigger && trigger.isConnected
+    ? trigger
+    : $(`#device-grid .device-card[data-device-id="${id}"]`);
+  if (card) card.focus();
+}
+
+function openDeviceResetConfirm() {
+  const device = state && state.devices.find((item) => item.id === deviceModalId);
+  if (!device || !$("#modal").classList.contains("hidden")) return;
+  modalMode = "reset-device";
+  pendingSection = null;
+  pendingChoice = null;
+  pendingDevice = device.id;
+  $("#modal-title").textContent = `恢复「${device.display_name}」的默认设置`;
+  $("#modal-text").textContent = "会清除这台设备的颜色、样式、排序与托盘显示，并重新启用它。";
+  $("#modal-ok").className = "btn primary";
+  $("#modal-ok").textContent = "恢复默认";
+  $("#modal").classList.remove("hidden");
+  $("#modal-ok").focus();
 }
 
 function bindGlobalKeys() {
@@ -1011,6 +1186,10 @@ function bindGlobalKeys() {
     if (event.key !== "Escape") return;
     if (!$("#modal").classList.contains("hidden")) {
       closeConfirm();
+      return;
+    }
+    if (!$("#device-modal").classList.contains("hidden")) {
+      closeDeviceModal();
       return;
     }
     if (searchQuery) {
@@ -1050,6 +1229,7 @@ function render(next) {
 
   renderDevices();
   renderSettings();
+  syncDeviceModal();
   syncUpdateUI();
   syncCloseBehavior();
   renderCounts();
@@ -1066,7 +1246,8 @@ function syncCloseBehavior() {
 
 function renderDevices() {
   const grid = $("#device-grid");
-  const devices = state.devices.filter((device) => device.enabled && !device.hidden);
+  // 停用的设备也留在首页（变灰），否则删掉设置设备节后就没有重新启用的入口。
+  const devices = state.devices.filter((device) => !device.hidden);
   grid.innerHTML = devices.map((device) => deviceCard(device)).join("");
   const empty = $("#devices-empty");
   empty.classList.toggle("hidden", devices.length > 0);
@@ -1074,7 +1255,7 @@ function renderDevices() {
     const hidden = state.counts && state.counts.hidden ? state.counts.hidden : 0;
     empty.innerHTML = hidden
       ? `<strong>${hidden} 台设备均已收起</strong><span>插回设备或调整「断连多久后收起」后会自动回来。</span>`
-      : `<strong>没有启用的设备</strong><span>在「设置 → 设备」里启用至少一台外设。</span>`;
+      : `<strong>没有设备</strong><span>设备清单为空，请检查数据目录里的 devices.json。</span>`;
   }
 }
 
@@ -1087,9 +1268,10 @@ function deviceCard(device) {
   const offline = !snap || !online;
   const low = level !== null && level <= state.prefs.low_battery_threshold && !charging;
 
-  const kind = offline ? "offline" : charging ? "charging" : low ? "low" : sleeping ? "sleeping" : "normal";
-  const statusLabel = offline ? "未连接" : charging ? "充电中" : low ? "低电" : sleeping ? "休眠中" : "正常";
-  const color = offline ? "var(--ink-3)" : charging ? "var(--ok)" : low ? "var(--danger)" : device.color;
+  const disabled = !device.enabled;
+  const kind = disabled ? "disabled" : offline ? "offline" : charging ? "charging" : low ? "low" : sleeping ? "sleeping" : "normal";
+  const statusLabel = disabled ? "已停用" : offline ? "未连接" : charging ? "充电中" : low ? "低电" : sleeping ? "休眠中" : "正常";
+  const color = disabled || offline ? "var(--ink-3)" : charging ? "var(--ok)" : low ? "var(--danger)" : device.color;
 
   const link = snap && snap.link ? snap.link : "";
   const metaLeft = [device.type_label, link].filter(Boolean).join(" · ");
@@ -1097,7 +1279,7 @@ function deviceCard(device) {
   const width = level === null ? 0 : Math.max(3, Math.min(100, level));
 
   return `
-    <article class="device-card ${kind}">
+    <article class="device-card ${kind}" role="button" tabindex="0" data-device-id="${escapeHtml(device.id)}" aria-haspopup="dialog" aria-label="${escapeHtml(device.display_name)}，打开设备设置">
       <div class="device-top">
         <svg class="type-icon" aria-hidden="true"><use href="#${typeIconFor(device.device_type)}"/></svg>
         <span class="device-name" title="${escapeHtml(device.display_name)}">${escapeHtml(device.display_name)}</span>

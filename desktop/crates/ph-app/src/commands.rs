@@ -102,6 +102,14 @@ pub fn move_device(
     Ok(shared.state())
 }
 
+/// 恢复单台设备的默认（弹窗底部按钮）：清覆盖项并重新启用。
+#[tauri::command]
+pub fn reset_device(id: String, shared: State<'_, Arc<Shared>>) -> Result<Value, String> {
+    shared.reset_device(&id)?;
+    shared.trigger_refresh();
+    Ok(shared.state())
+}
+
 /// 立即刷新。
 #[tauri::command]
 pub fn refresh_now(shared: State<'_, Arc<Shared>>) {

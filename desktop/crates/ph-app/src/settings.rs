@@ -3,12 +3,10 @@
 //! 前端不再写死设置项：它只按这里的顺序渲染，并根据 `action` 调用对应命令。
 //! 这样“恢复默认”“联动禁用”“单设备一组”都由后端一处定义。
 
-use ph_core::config::{DeviceRegistry, STYLES};
 use ph_core::prefs::{
     Preferences, ACCENT_SYSTEM, ACCENTS, CLOSE_EXIT, CLOSE_HIDE, THEME_CUSTOM, THEME_DARK,
     THEME_LIGHT, THEME_SYSTEM, THEMES,
 };
-use ph_monitor::presence;
 use serde::Serialize;
 use serde_json::{json, Value};
 
@@ -243,10 +241,6 @@ fn pref_action(key: &str) -> Value {
     json!({ "command": "update_pref", "key": key })
 }
 
-fn device_action(command: &str, id: &str) -> Value {
-    json!({ "command": command, "id": id })
-}
-
 fn open_data_action() -> Value {
     json!({ "command": "open_data_dir" })
 }
@@ -308,10 +302,9 @@ fn accent_choices() -> Vec<(Value, &'static str)> {
         .collect()
 }
 
-/// 构造完整设置模型。
+/// 构造完整设置模型。设备五项（启用 / 托盘 / 样式 / 颜色 / 排序）已移入首页卡片弹窗，不再占设置节。
 #[must_use]
 pub fn model(
-    registry: &DeviceRegistry,
     prefs: &Preferences,
     data_dir: &str,
     autostart: bool,
@@ -323,7 +316,6 @@ pub fn model(
         monitor_section(prefs, &defaults),
         display_section(prefs, &defaults),
         startup_section(prefs, &defaults, autostart),
-        devices_section(registry, prefs),
         data_section(data_dir),
         about_section(version, installed),
     ];
@@ -518,124 +510,6 @@ fn close_behavior_of(prefs: &Preferences) -> &str {
     }
 }
 
-fn devices_section(registry: &DeviceRegistry, prefs: &Preferences) -> Section {
-    let device_refs: Vec<&ph_core::config::DeviceConfig> = registry.devices().iter().collect();
-    let devices = presence::ordered_devices(&device_refs, prefs);
-    let groups = devices
-        .iter()
-        .enumerate()
-        .map(|(index, device)| {
-            let id = device.id.as_str();
-            let style = prefs.style_for_device(id, &device.device_type);
-            let color = prefs.color_for_device(id, &device.device_type);
-            let enabled_condition = when(&format!("devices.{id}.enabled"), json!(true));
-            let rows = vec![
-                Row::new(
-                    "enabled",
-                    "启用",
-                    "停用后不再扫描，也不占托盘",
-                    Control::new(
-                        "toggle",
-                        &format!("devices.{id}.enabled"),
-                        json!(device.enabled),
-                        device_action("set_device_enabled", id),
-                    ),
-                )
-                .at_defaults(true),
-                Row::new(
-                    "tray_visible",
-                    "托盘显示",
-                    "每台设备可以单独隐藏托盘图标",
-                    Control::new(
-                        "toggle",
-                        &format!("devices.{id}.tray_visible"),
-                        json!(!prefs.tray_hidden_devices.contains(&device.id)),
-                        device_action("set_device_tray_visible", id),
-                    ),
-                )
-                .at_defaults(!prefs.tray_hidden_devices.contains(&device.id))
-                .enabled_when(enabled_condition.clone()),
-                Row::new(
-                    "style",
-                    "样式",
-                    "环、条或纯数字",
-                    Control::new(
-                        "segment",
-                        &format!("devices.{id}.style"),
-                        json!(style),
-                        device_action("set_device_style", id),
-                    )
-                    .choices(
-                        &STYLES
-                            .iter()
-                            .map(|style| {
-                                let label = match *style {
-                                    "ring" => "环",
-                                    "bar" => "条",
-                                    "number" => "数字",
-                                    other => other,
-                                };
-                                (json!(style), label)
-                            })
-                            .collect::<Vec<_>>(),
-                    ),
-                )
-                .at_defaults(!prefs.device_styles.contains_key(id))
-                .enabled_when(enabled_condition.clone()),
-                Row::new(
-                    "color",
-                    "颜色",
-                    "每台设备单独取色",
-                    Control::new(
-                        "color",
-                        &format!("devices.{id}.color"),
-                        json!(color),
-                        device_action("set_device_color", id),
-                    ),
-                )
-                .at_defaults(!prefs.device_colors.contains_key(id))
-                .enabled_when(enabled_condition.clone()),
-                Row::new(
-                    "order",
-                    "排序",
-                    "调整面板与托盘中的顺序",
-                    Control {
-                        kind: "order".to_string(),
-                        value: json!(index),
-                        key: format!("devices.{id}.order"),
-                        action: device_action("move_device", id),
-                        min: Some(0),
-                        max: Some(devices.len().saturating_sub(1) as i64),
-                        step: None,
-                        unit: None,
-                        choices: Vec::new(),
-                        mono: None,
-                        icon: None,
-                        enabled: None,
-                        text: None,
-                        extras: Vec::new(),
-                    },
-                )
-                .at_defaults(prefs.device_order.is_empty())
-                .enabled_when(enabled_condition),
-            ];
-            Group::new(&format!("device.{id}"), &device.display_name, rows)
-        })
-        .collect::<Vec<_>>();
-    let at_defaults = prefs.device_colors.is_empty()
-        && prefs.device_styles.is_empty()
-        && prefs.device_order.is_empty()
-        && prefs.tray_hidden_devices.is_empty();
-    Section {
-        id: "devices".to_string(),
-        title: "设备".to_string(),
-        subtitle: "启用设备，并调整颜色、样式与顺序。".to_string(),
-        resettable: true,
-        at_defaults,
-        groups,
-    }
-}
-
 fn data_section(data_dir: &str) -> Section {
     let has_override = ph_core::paths::has_override();
     let cache = ph_shell::logging::cache_bytes(
@@ -790,31 +664,16 @@ fn about_section(version: &str, installed: bool) -> Section {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ph_core::config::BUNDLED_DEVICES_JSON;
-
-    fn registry() -> DeviceRegistry {
-        DeviceRegistry::from_json(BUNDLED_DEVICES_JSON, None)
-    }
 
     fn model_default() -> SettingsModel {
-        model(
-            &registry(),
-            &Preferences::default(),
-            "C:/PowerHub/data",
-            false,
-            "2.0.0",
-            false,
-        )
+        model(&Preferences::default(), "C:/PowerHub/data", false, "2.0.0", false)
     }
 
     #[test]
-    fn sections_are_ordered_and_cover_six_ids() {
+    fn sections_are_ordered_and_cover_five_ids() {
         let model = model_default();
         let ids: Vec<&str> = model.sections.iter().map(|section| section.id.as_str()).collect();
-        assert_eq!(
-            ids,
-            ["monitor", "display", "startup", "devices", "data", "about"]
-        );
+        assert_eq!(ids, ["monitor", "display", "startup", "data", "about"]);
         for section in &model.sections {
             assert!(!section.title.is_empty());
             assert!(section.subtitle.ends_with('。'), "副标题必须成句");
@@ -822,19 +681,12 @@ mod tests {
     }
 
     #[test]
-    fn every_device_has_its_own_group_with_five_rows() {
+    fn devices_section_is_retired_to_the_card_dialog() {
         let model = model_default();
-        let devices = model
-            .sections
-            .iter()
-            .find(|section| section.id == "devices")
-            .expect("设备节");
-        assert_eq!(devices.groups.len(), 4);
-        for group in &devices.groups {
-            assert_eq!(group.rows.len(), 5, "每台设备必须有五行");
-            let labels: Vec<&str> = group.rows.iter().map(|row| row.label.as_str()).collect();
-            assert_eq!(labels, ["启用", "托盘显示", "样式", "颜色", "排序"]);
-        }
+        assert!(
+            !model.sections.iter().any(|section| section.id == "devices"),
+            "设备五项已移入首页卡片弹窗，设置页不再保留设备节"
+        );
     }
 
     #[test]
@@ -850,7 +702,7 @@ mod tests {
             }
         }
         for kind in [
-            "toggle", "range", "segment", "tiles", "swatches", "color", "order", "path", "value",
+            "toggle", "range", "segment", "tiles", "swatches", "path", "value",
             "update", "button",
         ] {
             assert!(kinds.iter().any(|item| item == kind), "缺少控件：{kind}");
@@ -906,7 +758,6 @@ mod tests {
         assert_eq!(version.control.mono, Some(true));
 
         let installed = super::model(
-            &registry(),
             &Preferences::default(),
             "data",
             false,
@@ -988,7 +839,7 @@ mod tests {
             theme: THEME_CUSTOM.to_string(),
             ..Preferences::default()
         };
-        let custom_model = model(&registry(), &custom, "data", false, "2.0.0", false);
+        let custom_model = model(&custom, "data", false, "2.0.0", false);
         let custom_accent = custom_model.sections[1].groups[0]
             .rows
             .iter()
@@ -1011,8 +862,6 @@ mod tests {
         assert!(display.at_defaults);
         let startup = model.sections.iter().find(|s| s.id == "startup").unwrap();
         assert!(startup.at_defaults);
-        let devices = model.sections.iter().find(|s| s.id == "devices").unwrap();
-        assert!(devices.at_defaults);
         let data = model.sections.iter().find(|s| s.id == "data").unwrap();
         assert!(data.resettable);
         let about = model.sections.iter().find(|s| s.id == "about").unwrap();
@@ -1113,11 +962,10 @@ mod tests {
             refresh_seconds: 30,
             theme: ph_core::prefs::THEME_DARK.to_string(),
             start_minimized: false,
-            device_order: vec!["edifier-g3max".into()],
             ..Preferences::default()
         };
-        let model = model(&registry(), &prefs, "data", true, "2.0.0", false);
-        for id in ["monitor", "display", "startup", "devices"] {
+        let model = model(&prefs, "data", true, "2.0.0", false);
+        for id in ["monitor", "display", "startup"] {
             assert!(
                 !model.sections.iter().find(|s| s.id == id).unwrap().at_defaults,
                 "{id} 改动后不应再是默认"
@@ -1131,7 +979,7 @@ mod tests {
             auto_hide_offline: false,
             ..Preferences::default()
         };
-        let model = model(&registry(), &prefs, "data", false, "2.0.0", false);
+        let model = model(&prefs, "data", false, "2.0.0", false);
         let monitor = model.sections.iter().find(|s| s.id == "monitor").unwrap();
         let row = monitor.groups[1]
             .rows
@@ -1151,7 +999,7 @@ mod tests {
             refresh_seconds: 30,
             ..Preferences::default()
         };
-        let before = model(&registry(), &prefs, "data", false, "2.0.0", false);
+        let before = model(&prefs, "data", false, "2.0.0", false);
         assert!(!before
             .sections
             .iter()
@@ -1163,7 +1011,7 @@ mod tests {
             low_battery_threshold: 20,
             ..Preferences::default()
         };
-        let after = model(&registry(), &restored, "data", false, "2.0.0", false);
+        let after = model(&restored, "data", false, "2.0.0", false);
         assert!(after
             .sections
             .iter()

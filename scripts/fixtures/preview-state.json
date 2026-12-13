@@ -22,7 +22,9 @@
       "edifier-g3max",
       "flydigi-apex4"
     ],
-    "tray_hidden_devices": []
+    "tray_hidden_devices": [],
+    "device_styles": {},
+    "device_colors": {}
   },
   "update": {
     "state": "up-to-date",
@@ -57,7 +59,28 @@
         "status": "2.4G 连接",
         "updated_at": 1797163192,
         "age": "刚刚同步",
-        "history": [70, 70, 69, 69, 68, 68, 69, 68, 68, 69, 68, 68, 68, 69, 68, 68, 68, 68, 68, 68]
+        "history": [
+          70,
+          70,
+          69,
+          69,
+          68,
+          68,
+          69,
+          68,
+          68,
+          69,
+          68,
+          68,
+          68,
+          69,
+          68,
+          68,
+          68,
+          68,
+          68,
+          68
+        ]
       }
     },
     {
@@ -82,7 +105,28 @@
         "status": "有线 · 充电中",
         "updated_at": 1797163194,
         "age": "刚刚同步",
-        "history": [100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100]
+        "history": [
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100,
+          100
+        ]
       }
     },
     {
@@ -107,7 +151,28 @@
         "status": "电量偏低",
         "updated_at": 1797163190,
         "age": "刚刚同步",
-        "history": [14, 13, 13, 12, 12, 11, 11, 10, 10, 10, 9, 9, 9, 9, 8, 8, 8, 8, 8, 8]
+        "history": [
+          14,
+          13,
+          13,
+          12,
+          12,
+          11,
+          11,
+          10,
+          10,
+          10,
+          9,
+          9,
+          9,
+          9,
+          8,
+          8,
+          8,
+          8,
+          8,
+          8
+        ]
       }
     },
     {
@@ -144,5 +209,570 @@
     "hidden": 0
   },
   "last_sync": 1797163192,
-  "now": 1797163200
+  "now": 1797163200,
+  "settings": {
+    "sections": [
+      {
+        "id": "monitor",
+        "title": "监测与提醒",
+        "subtitle": "扫描节奏、低电量阈值与提醒行为。",
+        "resettable": true,
+        "atDefaults": true,
+        "groups": [
+          {
+            "id": "monitor",
+            "title": "监测",
+            "atDefaults": true,
+            "rows": [
+              {
+                "id": "refresh_seconds",
+                "label": "刷新间隔",
+                "description": "两次扫描之间等待的时间",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "range",
+                  "value": 30,
+                  "key": "refresh_seconds",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "refresh_seconds"
+                  },
+                  "min": 10,
+                  "max": 600,
+                  "step": 10,
+                  "unit": "秒"
+                }
+              },
+              {
+                "id": "low_battery_threshold",
+                "label": "低电量阈值",
+                "description": "低于或等于此值时提醒",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "range",
+                  "value": 20,
+                  "key": "low_battery_threshold",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "low_battery_threshold"
+                  },
+                  "min": 0,
+                  "max": 90,
+                  "step": 1,
+                  "unit": "%"
+                }
+              }
+            ]
+          },
+          {
+            "id": "notify",
+            "title": "提醒",
+            "atDefaults": true,
+            "rows": [
+              {
+                "id": "notifications",
+                "label": "低电量气泡提醒",
+                "description": "仅在跌破阈值时提醒一次，同设备 30 分钟内不重复",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "toggle",
+                  "value": true,
+                  "key": "notifications",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "notifications"
+                  }
+                }
+              },
+              {
+                "id": "mute_in_fullscreen",
+                "label": "全屏时暂停提醒",
+                "description": "全屏游戏或视频结束后补上",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "toggle",
+                  "value": true,
+                  "key": "mute_in_fullscreen",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "mute_in_fullscreen"
+                  }
+                }
+              },
+              {
+                "id": "auto_hide_offline",
+                "label": "自动收起断连设备",
+                "description": "长时间读不到的设备不再占面板与托盘",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "toggle",
+                  "value": true,
+                  "key": "auto_hide_offline",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "auto_hide_offline"
+                  }
+                }
+              },
+              {
+                "id": "offline_hide_seconds",
+                "label": "断连多久后收起",
+                "description": "从最后一次被看见开始计时",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": {
+                  "path": "prefs.auto_hide_offline",
+                  "equals": true
+                },
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "segment",
+                  "value": 300,
+                  "key": "offline_hide_seconds",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "offline_hide_seconds"
+                  },
+                  "choices": [
+                    {
+                      "value": 60,
+                      "label": "1 分钟"
+                    },
+                    {
+                      "value": 300,
+                      "label": "5 分钟"
+                    },
+                    {
+                      "value": 600,
+                      "label": "10 分钟"
+                    },
+                    {
+                      "value": 1800,
+                      "label": "30 分钟"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "display",
+        "title": "显示与主题",
+        "subtitle": "窗口明暗与主题色。",
+        "resettable": true,
+        "atDefaults": true,
+        "groups": [
+          {
+            "id": "theme",
+            "title": "主题",
+            "atDefaults": true,
+            "rows": [
+              {
+                "id": "theme",
+                "label": "主题",
+                "description": "跟随系统会随 Windows 明暗切换。",
+                "hideLabel": true,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "tiles",
+                  "value": "system",
+                  "key": "theme",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "theme"
+                  },
+                  "choices": [
+                    {
+                      "value": "system",
+                      "label": "跟随系统"
+                    },
+                    {
+                      "value": "light",
+                      "label": "浅色"
+                    },
+                    {
+                      "value": "dark",
+                      "label": "深色"
+                    },
+                    {
+                      "value": "custom",
+                      "label": "自定义"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "accent",
+                "label": "主题色",
+                "description": "仅在自定义主题下生效，其余三档使用系统蓝。",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": {
+                  "path": "prefs.theme",
+                  "equals": "custom"
+                },
+                "visibleWhen": null,
+                "control": {
+                  "kind": "swatches",
+                  "value": "system",
+                  "key": "accent",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "accent"
+                  },
+                  "choices": [
+                    {
+                      "value": "orange",
+                      "label": "橙色"
+                    },
+                    {
+                      "value": "pink",
+                      "label": "粉色"
+                    },
+                    {
+                      "value": "green",
+                      "label": "绿色"
+                    },
+                    {
+                      "value": "blue",
+                      "label": "蓝色"
+                    },
+                    {
+                      "value": "purple",
+                      "label": "紫色"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "startup",
+        "title": "启动与关闭",
+        "subtitle": "开机自启、启动时最小化与关闭行为。",
+        "resettable": true,
+        "atDefaults": false,
+        "groups": [
+          {
+            "id": "startup",
+            "title": "启动与退出",
+            "atDefaults": false,
+            "rows": [
+              {
+                "id": "autostart",
+                "label": "开机自启动",
+                "description": "写入当前用户的启动项，无需管理员权限",
+                "hideLabel": false,
+                "atDefaults": false,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "toggle",
+                  "value": true,
+                  "key": "autostart",
+                  "action": {
+                    "command": "set_autostart"
+                  }
+                }
+              },
+              {
+                "id": "start_minimized",
+                "label": "启动时最小化",
+                "description": "只在开机自启动时生效；手动启动不受影响",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": {
+                  "path": "autostart",
+                  "equals": true
+                },
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "toggle",
+                  "value": true,
+                  "key": "start_minimized",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "start_minimized"
+                  }
+                }
+              },
+              {
+                "id": "close_behavior",
+                "label": "关闭窗口时",
+                "description": "隐藏到托盘可继续监测；退出会结束监测，下次启动再恢复",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "segment",
+                  "value": "hide",
+                  "key": "close_behavior",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "close_behavior"
+                  },
+                  "choices": [
+                    {
+                      "value": "hide",
+                      "label": "隐藏"
+                    },
+                    {
+                      "value": "exit",
+                      "label": "退出"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "data",
+        "title": "数据与缓存",
+        "subtitle": "数据目录、外部覆盖与日志缓存。",
+        "resettable": true,
+        "atDefaults": true,
+        "groups": [
+          {
+            "id": "data",
+            "title": "位置与缓存",
+            "atDefaults": true,
+            "rows": [
+              {
+                "id": "data_dir",
+                "label": "数据目录",
+                "description": "默认在程序同级 data 文件夹；点击路径打开",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "path",
+                  "value": "C:\\Users\\Public\\PowerHub\\data",
+                  "key": "data_dir",
+                  "action": {
+                    "command": "open_data_dir"
+                  },
+                  "extras": [
+                    {
+                      "kind": "button",
+                      "value": null,
+                      "key": "data.copy",
+                      "action": {
+                        "command": "copy_data_dir"
+                      },
+                      "text": "复制路径"
+                    },
+                    {
+                      "kind": "button",
+                      "value": null,
+                      "key": "data.change",
+                      "action": {
+                        "command": "choose_data_dir"
+                      },
+                      "text": "更改"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "data_cache",
+                "label": "缓存占用",
+                "description": "日志与归档占用；清空只删日志，不动配置",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "value",
+                  "value": "0 B",
+                  "key": "data.cache",
+                  "action": null,
+                  "extras": [
+                    {
+                      "kind": "button",
+                      "value": null,
+                      "key": "data.clear",
+                      "action": {
+                        "command": "clear_cache"
+                      },
+                      "enabled": false,
+                      "text": "清空"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "about",
+        "title": "关于",
+        "subtitle": "版本、作者、仓库、许可与更新。",
+        "resettable": false,
+        "atDefaults": true,
+        "groups": [
+          {
+            "id": "about-profile",
+            "title": "版本与作者",
+            "atDefaults": true,
+            "rows": [
+              {
+                "id": "产品",
+                "label": "产品",
+                "description": "",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "value",
+                  "value": "电量中枢 PowerHub",
+                  "key": "about.product",
+                  "action": null,
+                  "icon": "battery"
+                }
+              },
+              {
+                "id": "版本",
+                "label": "版本",
+                "description": "",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "value",
+                  "value": "v2.2.3（便携版）",
+                  "key": "about.version",
+                  "action": null,
+                  "mono": true
+                }
+              },
+              {
+                "id": "作者",
+                "label": "作者",
+                "description": "",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "value",
+                  "value": "毅One",
+                  "key": "about.author",
+                  "action": null
+                }
+              }
+            ]
+          },
+          {
+            "id": "about-legal",
+            "title": "仓库与许可",
+            "atDefaults": true,
+            "rows": [
+              {
+                "id": "仓库",
+                "label": "仓库",
+                "description": "",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "value",
+                  "value": "https://github.com/Yi-One1/PowerHub",
+                  "key": "about.repo",
+                  "action": null,
+                  "mono": true
+                }
+              },
+              {
+                "id": "许可",
+                "label": "许可",
+                "description": "",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "value",
+                  "value": "MIT",
+                  "key": "about.license",
+                  "action": null
+                }
+              }
+            ]
+          },
+          {
+            "id": "about-update",
+            "title": "更新",
+            "atDefaults": true,
+            "rows": [
+              {
+                "id": "update",
+                "label": "状态",
+                "description": "",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "update",
+                  "value": null,
+                  "key": "about.update",
+                  "action": {
+                    "command": "check_update"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
 }

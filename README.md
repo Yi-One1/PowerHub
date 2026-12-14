@@ -112,7 +112,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ```powershell
 cd desktop
 
-cargo test --workspace        # 当前 319 项
+cargo test --workspace        # 当前 320 项
 cargo clippy --workspace --all-targets -- -D warnings
 
 cargo run -p ph-app --bin powerhub              # 启动主程序

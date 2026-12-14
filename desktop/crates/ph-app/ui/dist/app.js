@@ -99,13 +99,18 @@ async function initPeek() {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && appWindow) appWindow.hide();
   });
+  /* 先画内容再挂监听：监听建不起来时宁可停在这一帧，也不能交白板。 */
+  await refreshPeek();
+  /* 窗口每次被叫到前台都会重新读一次状态，事件丢了也不会停在旧卡片上。 */
+  window.addEventListener("focus", () => {
+    void refreshPeek();
+  });
   await listen("powerhub:state", (event) => {
     if (event && event.payload) renderPeek(event.payload);
   });
   await listen("powerhub:peek", () => {
     refreshPeek();
   });
-  await refreshPeek();
 }
 
 async function refreshPeek() {

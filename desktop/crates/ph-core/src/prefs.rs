@@ -76,8 +76,6 @@ pub const TRAY_ACTIONS: [&str; 3] = [TRAY_ACTION_NONE, TRAY_ACTION_OPEN, TRAY_AC
 pub struct Preferences {
     /// 按外设类型的颜色。
     pub colors: BTreeMap<String, String>,
-    /// 按外设类型的样式。
-    pub styles: BTreeMap<String, String>,
     /// 按单台设备的颜色覆盖（空 = 跟随类型）。
     pub device_colors: BTreeMap<String, String>,
     /// 按单台设备的样式覆盖。
@@ -124,7 +122,6 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             colors: BTreeMap::new(),
-            styles: BTreeMap::new(),
             device_colors: BTreeMap::new(),
             device_styles: BTreeMap::new(),
             refresh_seconds: 60,
@@ -171,9 +168,6 @@ impl Preferences {
 
         if let Some(value) = obj.get("colors") {
             prefs.colors = string_map(value);
-        }
-        if let Some(value) = obj.get("styles") {
-            prefs.styles = string_map(value);
         }
         if let Some(value) = obj.get("device_colors") {
             prefs.device_colors = string_map(value);
@@ -300,7 +294,8 @@ impl Preferences {
             .retain(|_, stamp| stamp.is_finite() && *stamp > 0.0);
     }
 
-    /// 给每个类型补齐默认色/样式，非法值回落。
+    /// 给每个类型补齐默认色，非法值回落。托盘样式不再存类型级默认：改由设备清单的
+    /// `types[].style` 提供，偏好层只记按设备的覆盖（避免旧默认值被反复写回而冒充「默认」）。
     fn sanitize_types(&mut self, registry: &DeviceRegistry) {
         for type_config in registry.types() {
             let color = self
@@ -310,13 +305,6 @@ impl Preferences {
                 .cloned()
                 .unwrap_or_else(|| type_config.color.clone());
             self.colors.insert(type_config.key.clone(), color);
-            let style = self
-                .styles
-                .get(&type_config.key)
-                .filter(|value| STYLES.contains(&value.as_str()))
-                .cloned()
-                .unwrap_or_else(|| type_config.style.clone());
-            self.styles.insert(type_config.key.clone(), style);
         }
     }
 
@@ -346,15 +334,6 @@ impl Preferences {
         }
     }
 
-    /// 所属类型的样式；类型缺失时用数字。
-    #[must_use]
-    pub fn style_for(&self, type_key: &str) -> &str {
-        self.styles
-            .get(type_key)
-            .map(String::as_str)
-            .unwrap_or("number")
-    }
-
     /// 设备自己的颜色优先，没设过就跟随所属类型。
     #[must_use]
     pub fn color_for_device(&self, device_id: &str, type_key: &str) -> String {
@@ -365,14 +344,23 @@ impl Preferences {
             .unwrap_or_else(|| self.color_for(type_key).to_string())
     }
 
-    /// 设备自己的样式优先，没设过就跟随所属类型。
+    /// 设备自己的样式优先，没设过就用所属类型的默认样式（来自设备清单）。
+    ///
+    /// 「恢复默认」清掉设备覆盖后走这里，落到的必须是清单里的默认值（内置为数字），
+    /// 不能是偏好文件里遗留的旧值。
     #[must_use]
-    pub fn style_for_device(&self, device_id: &str, type_key: &str) -> String {
+    pub fn style_for_device(&self, device_id: &str, type_style: &str) -> String {
         self.device_styles
             .get(device_id)
             .filter(|style| STYLES.contains(&style.as_str()))
             .cloned()
-            .unwrap_or_else(|| self.style_for(type_key).to_string())
+            .unwrap_or_else(|| {
+                if STYLES.contains(&type_style) {
+                    type_style.to_string()
+                } else {
+                    String::from("number")
+                }
+            })
     }
 
     /// 序列化成 `preferences.json` 的形态。
@@ -380,7 +368,6 @@ impl Preferences {
     pub fn to_json(&self) -> Value {
         let mut obj = Map::new();
         obj.insert("colors".into(), serde_json::to_value(&self.colors).unwrap_or_default());
-        obj.insert("styles".into(), serde_json::to_value(&self.styles).unwrap_or_default());
         obj.insert(
             "device_colors".into(),
             serde_json::to_value(&self.device_colors).unwrap_or_default(),
@@ -586,8 +573,34 @@ mod tests {
         for raw in [Value::Null, serde_json::json!("garbage")] {
             let prefs = Preferences::from_json(&raw, &reg);
             assert_eq!(prefs.colors.get("mouse").map(String::as_str), Some("#0A84FF"));
-            assert_eq!(prefs.styles.get("keyboard").map(String::as_str), Some("number"));
+            assert_eq!(prefs.style_for_device("any", "mouse"), "number");
         }
+    }
+
+    #[test]
+    fn legacy_type_style_key_is_ignored() {
+        let reg = registry();
+        // 2.5.0 及更早会把类型默认样式写进偏好文件；它只是旧默认值的副本，
+        // 不能反过来冒充「默认」——「恢复默认」要落到清单里的数字。
+        let raw = serde_json::json!({
+            "styles": { "mouse": "ring", "keyboard": "bar" },
+            "device_styles": { "logitech-gpx-superlight": "bar" }
+        });
+        let prefs = Preferences::from_json(&raw, &reg);
+        assert_eq!(
+            prefs.style_for_device("logitech-gpx-superlight", "mouse"),
+            "bar",
+            "按设备设过的样式仍要生效"
+        );
+        assert_eq!(
+            prefs.style_for_device("my-keyboard", "mouse"),
+            "number",
+            "没设过的设备走清单默认（数字），不能被旧 styles 键拖回环形"
+        );
+        assert!(
+            prefs.to_json().get("styles").is_none(),
+            "退役的键不再写回偏好文件"
+        );
     }
 
     #[test]
@@ -770,7 +783,12 @@ mod tests {
             "#222222"
         );
         assert_eq!(prefs.color_for_device("unknown", "mouse"), "#111111");
-        assert_eq!(prefs.style_for_device("unknown", "mouse"), "number");
+        assert_eq!(prefs.style_for_device("unknown", "number"), "number");
+        assert_eq!(
+            prefs.style_for_device("unknown", "spiral"),
+            "number",
+            "清单给了非法样式时也走数字"
+        );
     }
 
     #[test]

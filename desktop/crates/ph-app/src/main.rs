@@ -860,6 +860,11 @@ mod tests {
             rules.contains(".sidebar"),
             "浮层要藏起侧栏"
         );
+        let caps = include_str!("../capabilities/default.json");
+        assert!(
+            caps.contains("\"peek\""),
+            "浮层窗口也要在权限名单里：不在名单内 core:event 的 listen 会被拒绝，卡片就只剩白板"
+        );
     }
 
     /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。

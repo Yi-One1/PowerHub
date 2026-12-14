@@ -148,7 +148,7 @@ impl Shared {
                     "device_type": device.device_type,
                     "enabled": device.enabled,
                     "color": prefs.color_for_device(&device.id, &device.device_type),
-                    "style": prefs.style_for_device(&device.id, &device.device_type),
+                    "style": prefs.style_for_device(&device.id, &type_config.style),
                     "tray_visible": !prefs.tray_hidden_devices.contains(&device.id),
                     "snapshot": snapshots.get(&device.id).map(|snapshot| snapshot_view(snapshot, &prefs, now)),
                 })
@@ -871,6 +871,17 @@ mod tests {
             "恢复默认只复位弹窗四项，首页拖动出来的顺序必须原样保留"
         );
         assert!(shared.registry_snapshot().get(id).unwrap().enabled);
+        let state = shared.state();
+        let view = state["devices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|device| device["id"] == id)
+            .expect("恢复默认后设备仍在");
+        assert_eq!(
+            view["style"], "number",
+            "恢复默认要落回清单默认的数字，不能落回偏好文件里的旧值"
+        );
         assert!(shared.reset_device("no-such-device").is_err());
     }
 

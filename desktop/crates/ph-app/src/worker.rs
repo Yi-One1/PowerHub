@@ -205,8 +205,11 @@ pub fn tray_items(
         .into_iter()
         .map(|device| {
             let color = prefs.color_for_device(&device.id, &device.device_type);
-            // 样式：设备级覆盖 > 类型级 > 环形（口径与偏好层一致）。
-            let style = tray_style_from(&prefs.style_for_device(&device.id, &device.device_type));
+            // 样式：设备级覆盖 > 类型默认（设备清单）> 数字（口径与偏好层一致）。
+            let style = tray_style_from(&prefs.style_for_device(
+                &device.id,
+                &registry.type_of(device).style,
+            ));
             match snapshots.get(&device.id) {
                 Some(snapshot) => {
                     let spec = IconSpec {
@@ -393,9 +396,8 @@ mod tests {
     fn style_from_prefs_reaches_the_icon_spec() {
         let registry = registry();
         let mouse = "logitech-gpx-superlight";
-        // 类型级样式：鼠标设为 bar。主题钉成 light，避免依赖本机任务栏明暗。
+        // 没设过覆盖：走设备清单里的类型默认（内置为数字）。主题钉成 light，避免依赖本机任务栏明暗。
         let prefs = Preferences {
-            styles: BTreeMap::from([(String::from("mouse"), String::from("bar"))]),
             theme: String::from(THEME_LIGHT),
             ..Preferences::default()
         };
@@ -411,13 +413,13 @@ mod tests {
             color: &color,
             charging: false,
             offline: false,
-            style: TrayStyle::Bar,
+            style: TrayStyle::Number,
             on_dark: false,
         };
         assert_eq!(
             items[0].rgba,
             render_battery_icon(&expected, TRAY_ICON_SIZE),
-            "prefs 里的 bar 必须真的送到 IconSpec，而不是仅存在于映射函数里"
+            "默认必须是清单里的数字，而不是偏好文件里遗留的旧画法"
         );
         let ring = IconSpec {
             style: TrayStyle::Ring,
@@ -426,23 +428,35 @@ mod tests {
         assert_ne!(
             items[0].rgba,
             render_battery_icon(&ring, TRAY_ICON_SIZE),
-            "bar 与 ring 画出的像素必须不同，否则说明 style 没接线"
+            "number 与 ring 画出的像素必须不同，否则说明 style 没接线"
         );
 
-        // 设备级覆盖优先于类型级：这台设备单独设成 number。
+        // 设备级覆盖优先于类型默认：这台设备单独设成 bar。
         let overridden = Preferences {
-            device_styles: BTreeMap::from([(String::from(mouse), String::from("number"))]),
-            ..prefs
+            device_styles: BTreeMap::from([(String::from(mouse), String::from("bar"))]),
+            ..prefs.clone()
         };
         let items = tray_items(&registry, &overridden, &snapshots);
-        let number = IconSpec {
-            style: TrayStyle::Number,
+        let bar = IconSpec {
+            style: TrayStyle::Bar,
             ..expected
         };
         assert_eq!(
             items[0].rgba,
-            render_battery_icon(&number, TRAY_ICON_SIZE),
-            "device_styles 必须盖过 styles"
+            render_battery_icon(&bar, TRAY_ICON_SIZE),
+            "device_styles 必须盖过类型默认"
+        );
+
+        // 覆盖值非法时回落到类型默认，而不是停在环形。
+        let broken = Preferences {
+            device_styles: BTreeMap::from([(String::from(mouse), String::from("spiral"))]),
+            ..prefs.clone()
+        };
+        let items = tray_items(&registry, &broken, &snapshots);
+        assert_eq!(
+            items[0].rgba,
+            render_battery_icon(&expected, TRAY_ICON_SIZE),
+            "非法覆盖值要被滤掉，回落到数字"
         );
     }
 }

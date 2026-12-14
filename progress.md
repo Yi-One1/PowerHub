@@ -146,4 +146,5 @@
 - `.gitignore` 覆盖 `AGENTS.md`、`.workbuddy/`、`.screenshots/`、`data/`、`dist/`、`desktop/target/`、`desktop/crates/ph-app/gen/`，未入库。
 - `git grep` 扫描已跟踪文本：无个人绝对路径、用户名、Token 或密钥；命中的 `C:\Users\Me` / `C:\Users\me` 是单测示例路径。
 - 2.6.0 期间的临时文件（`ui/dist/__preview.html`、`__peek_preview.html`、`.screenshots/measure*.html`、临时冒烟钩子）均已清理，`TEMP-PEEK-SMOKE` 代码已从 `ui.rs` 删除。
-- 待用户确认后清理的候选见本轮对话末尾的清单；`desktop/target/`、`dist/` 当前版本与 `dist/历史版本/` 全部安装包一律保留。
+- 用户确认后清理的候选见本轮对话末尾的清单；`desktop/target/`、`dist/` 当前版本与 `dist/历史版本/` 全部安装包一律保留。
+- **发布结果**：GitHub Release <https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0> 已创建（非草稿、非预发布）；线上资产为 `PowerHub-v2.6.0-setup.exe`（1,314,230 字节，sha256 `c6305cc64f3ed27f29837ce08179118d94f7426ee24fa4670d6db821ac1f6991`）与 `PowerHub-v2.6.0-portable.exe`（3,518,976 字节，sha256 `d8ab5a72a87fcb6b10511d040f9d950b2932648b2f742b1835d2813484ebe323`），与 `dist/` 本地包的哈希逐位一致。

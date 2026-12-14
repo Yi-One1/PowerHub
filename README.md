@@ -112,7 +112,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ```powershell
 cd desktop
 
-cargo test --workspace        # 当前 320 项
+cargo test --workspace        # 当前 323 项
 cargo clippy --workspace --all-targets -- -D warnings
 
 cargo run -p ph-app --bin powerhub              # 启动主程序
@@ -170,8 +170,8 @@ PowerHub/
 - [CHANGELOG.md](CHANGELOG.md)：按 SemVer 2.0.0 汇总的版本变更与发布日期。
 - [PROJECT-DESIGN.md](PROJECT-DESIGN.md)：Fluent 2 基线、例外清单与改值顺序。
 - [docs/adr/](docs/adr/)：三项关键取舍的来龙去脉（多托盘图标、自绘菜单、去玻璃底）。
-- [docs/design/](docs/design/)：2.3.0 的图标、设备卡与弹窗选型材料（含落选方案与理由）；2.4.0 至 2.6.0 的界面改动记在 [PROJECT-DESIGN.md](PROJECT-DESIGN.md) 第八至十一节。
-- [docs/](docs/)：各版本发布说明与验收单（最新为 2.6.0）；1.x 实现从 tag `v1.10.1` 取回。
+- [docs/design/](docs/design/)：2.3.0 的图标、设备卡与弹窗选型材料（含落选方案与理由）；2.4.0 至 2.6.1 的界面改动记在 [PROJECT-DESIGN.md](PROJECT-DESIGN.md) 第八至十二节。
+- [docs/](docs/)：各版本发布说明与验收单（最新为 2.6.1）；1.x 实现从 tag `v1.10.1` 取回。
 - [progress.md](progress.md)：面向开发者的当前状态、待办与接续要点。
 
 ## 版本与发布

@@ -1,22 +1,37 @@
 # 项目进展（progress）
 
-> 更新：2026-12-15　版本：**v2.6.0**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.6.0 已完成开发、两轮验收（第二轮「没问题」）、打包与发布；320 项测试通过、clippy 零警告。2.5.0 及更早细节见 [`CHANGELOG.md`](CHANGELOG.md) 与 [`docs/`](docs/)。
+> 更新：2026-12-15　版本：**v2.6.1**　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：2.6.1 开发完成、测试全绿，**待用户验收**；2.6.0 已发布在线（tag `v2.6.0`）。323 项测试通过、clippy 零警告。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 
 ## 一、当前状态
 
 | 项 | 值 |
 |---|---|
-| 版本 | **2.6.0**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳 `v2.6.0` 由单测锁死 |
-| 测试 | `cargo test --workspace` **320 项**（ph-app 112 / ph-core 45 / ph-hid 59 / ph-monitor 37 / ph-shell 67）；clippy 无警告 |
-| 发布 | tag `v2.6.0` + GitHub Release：安装版 / 便携版 |
-| 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗（可改名）、六点手柄拖动排序；24 小时电量曲线；自绘 Direct2D 托盘菜单；设备状态浮层（360×210 置顶小窗） |
-| 产物 | `dist/电量中枢PowerHub-v2.6.0-setup.exe`（1,314,230 字节）/ `-portable.exe`（3,518,976 字节）；v2.5.0 已移入 `dist/历史版本/` |
+| 版本 | **2.6.1**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳 `v2.6.1` 由单测锁死 |
+| 测试 | `cargo test --workspace` **323 项**（ph-app 115 / ph-core 45 / ph-hid 59 / ph-monitor 37 / ph-shell 67）；clippy 无警告 |
+| 发布 | 2.6.1 尚未发布（没有 tag、没有 Release、`dist/` 未打包）；线上仍是 tag `v2.6.0` |
+| 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗（可改名）、六点手柄拖动排序；24 小时电量曲线；自绘 Direct2D 托盘菜单；设备状态浮层（360×210 透明置顶小窗，只出卡片） |
+| 产物 | `dist/电量中枢PowerHub-v2.6.0-setup.exe`（1,314,230 字节）/ `-portable.exe`（3,518,976 字节）；2.6.1 安装包已构建在 `desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/PowerHub_2.6.1_x64-setup.exe`（1,314,430 字节），未进 `dist/` |
 | 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版（含 v2.5.0） |
 | 启动 | 右键 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」；中文提示；只编译调试版、不打包 |
 
-## 二、2.6.0 本次完成（2026-12-15）
+## 二、2.6.1 本次完成（2026-12-15）
+
+用户提 4 条反馈，拆成四组，每组编码 + 测试 + 文档 + 本地 commit。开工前确认两项口径：版本号字体跟正文同一套 UI 字体；本轮截图授权（无头 Edge 渲染 + 浮层核对）。
+
+| 组 | 内容 | 提交 |
+|---|---|---|
+| 1 | #1 版本号字体：`.tb-version` / `.brand-version` 改用 `--font-small`，HTML 去掉 `mono` 类；版本升 2.6.1（Cargo / tauri.conf / 静态壳 / 夹具 / 注释） | `0e792b9` |
+| 2 | #3 浮层去壳：`build_peek_window` 加 `transparent(true)` + `shadow(false)`；`html.peek`/`body.peek` 底色透明、`padding` 归零、`.device-grid` 用 `fixed; inset: 0` 铺满；`body.peek .card-hint` 隐藏 | `6eeaf38` |
+| 3 | #4 设置收字：托盘单击 / 双击两行 `description` 置空，预览夹具同步清空 | `5790d99` |
+| 4 | #2 快捷方式名：新增 `nsis/hooks.nsh`（POSTINSTALL / 完成页 / PREUNINSTALL 三处改名与清理），接入 `installerHooks`，hooks 存 UTF-8 BOM | `3fbe98b` |
+
+- 浮层外观用无头 Edge 核对：360×210 透明底渲染，四角 alpha=0、中心 alpha=255，卡片铺满窗口，无外圈底色。
+- 安装包实测：`cargo tauri build` 通过，`makensis` 编译无报错，生成的 `installer.nsi` 第 40 行包含 `!include ...\nsis\hooks.nsh`。
+- 验收单：`docs/ACCEPTANCE_2.6.1.md`（20 步，含【真机】标记与已知取舍）；发布说明草稿：`docs/RELEASE_NOTES_v2.6.1.md`。
+
+## 三、2.6.0（2026-12-15，已发布）
 
 用户一次性提 9 条问题与需求，按「拆组 → 编码 → 加测试 → 更新文档 → 本地 commit」推进。开工前确认了四个口径（见「三、关键决策」）。
 
@@ -49,7 +64,7 @@
 - 全量测试 320 项 + clippy 零警告；文档与截图更新；仓库体检；打包与 Release。
 - 新增 `docs/RELEASE_NOTES_v2.6.0.md`、`docs/ACCEPTANCE_2.6.0.md`；`docs/images/powerhub-devices.png` 重渲染为 2.6.0。
 
-## 三、关键决策及理由
+## 四、关键决策及理由
 
 - **#1 / #4 颜色策略：只跟「能不能用」有关**。充电绿 / 低电红原本是要抢注意力，但把设备色盖掉后卡片丢了身份；改成只改状态文字与圆点，停用与断连才走灰。用户明确选了这条（另一选项是保留覆盖）。
 - **#4 用运行时对比度而不是固定色板**：用户可能选任意颜色，也可能换主题，写死一张「浅色主题可用色表」必然漏。改成探针读 `--card` / `--ink` 的计算值现算 WCAG 对比度，脚本里不复制令牌，换主题即重算——符合「不堆兜底，但可靠性不降」。
@@ -59,13 +74,13 @@
 - **#9 单击延迟是区分双击的必然代价**：托盘只有一个左键，Windows 靠双击间隔区分。做法是第二次点击把待执行的单击作废、双击立即执行；单击因此最多等一个 `GetDoubleClickTime()`（钳 200~1000ms）。用户已确认接受约 0.5 秒。
 - **#9 浮层复用同一份页面**：另写一个窗口就要另养一套 HTML / CSS / 渲染逻辑。改成 `__POWERHUB_PEEK__` 开关 + 同一个 `deviceCard()` 复用，只多一条 `body.peek` 样式组；浮层与首页卡片因此不会长期分叉。
 
-## 四、未完成待办与阻塞项
+## 五、未完成待办与阻塞项
 
 ### 待办
 
 1. **设备管理 UI**：改名已支持（2.6.0）；新增设备 / 自动发现 / 删除恢复仍只能手改 `devices.json`（1.x 有 `discovery.py` 可从 tag `v1.10.1` 取回参考）。
 2. **演示数据模式**：未实现；界面预览靠 `scripts/fixtures/preview-state.json` 夹具（2.6.0 已补「托盘图标」组）。
-3. **干净机安装 / 卸载验证**：只验证过 NSIS 构建与 VERSIONINFO，未在干净系统跑完整流程。
+3. **干净机安装 / 卸载验证**：只验证过 NSIS 构建与 VERSIONINFO，未在干净系统跑完整流程；2.6.1 的快捷方式改名（含老版本升级改名、卸载清中文名）需要装一次包才能确认。
 4. **代码签名**：未签名，SmartScreen 会提示未知发布者。
 5. **手柄电量**：需要硬件侧方案（飞智不开放电量查询），软件侧不编数字。
 6. **拖动排序的键盘等价操作**：当前明确不做，若以后要可访问性再加「上移 / 下移」菜单项。
@@ -78,7 +93,7 @@
 - **A**：本机 WebView2 偶发「窗口 30 秒内没有就绪」（窗口白屏）→ 环境问题，不是界面代码；静态界面验收走无头 Edge 预览，hover / 拖动 / Tab 圈禁 / 浮层失焦 / 托盘点击等动态行为需真机核对。
 - **B**：2.2.2 及更早版本自带安装版判定 bug，升级到 2.2.3 及之后必须**手动覆盖安装一次**（历史遗留，发布说明里已写明）。
 
-## 五、发布记录
+## 六、发布记录
 
 | 版本 | 日期 | tag | 摘要 |
 |---|---|---|---|
@@ -93,9 +108,9 @@
 - 2.6.0 发布说明：[`docs/RELEASE_NOTES_v2.6.0.md`](docs/RELEASE_NOTES_v2.6.0.md)；验收单：[`docs/ACCEPTANCE_2.6.0.md`](docs/ACCEPTANCE_2.6.0.md)。
 - 1.x 源码已移除；回滚从 tag `v1.10.1` 取。
 
-## 六、接续要点
+## 七、接续要点
 
-- **跑测试**：`cd desktop` → `cargo test --workspace`（**320 项**）；静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
+- **跑测试**：`cd desktop` → `cargo test --workspace`（**323 项**）；静态检查 `cargo clippy --workspace --all-targets -- -D warnings`。
   若 `cargo` 不在 PATH 里，用装了 Rust 的那台机器上的 `cargo\bin` 绝对路径，别把本机路径写进仓库。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口；`--id <设备 id>` 单台。
 - **启动**：右键仓库根 `1. 一键启动预览.ps1`，或 `cargo run -p ph-app --bin powerhub`；`--main` / `--settings` 指定启动页。
@@ -106,6 +121,7 @@
   浮层预览：无头 Edge 的 `--window-size` 会被撑到 492，必须临时注入 `window.__POWERHUB_PEEK__ = true` 并用固定 360×232 的 iframe 包裹才能验。临时文件用完即删。
 - **契约测试位置**（多数在 `ph-app/src/main.rs`）：
   - `tray_menu_cursor_and_entrance_contract_is_intact`、`gamepad_link_contract_is_intact`、`device_state_words_are_unified`、`device_dialog_contract_is_intact`、`device_drag_order_contract_is_intact`、`autostart_defaults_to_on`、`app_icon_contract_is_intact`、`settings_page_contract_is_intact`、`history_point_serializes_as_pair`、`static_shell_version_matches_the_crate`；
+  - 2.6.1 新增 3 条：`version_labels_stay_on_the_ui_small_face`、`peek_overlay_drops_the_window_shell`、`installer_shortcuts_carry_the_chinese_name`；
   - 2.6.0 新增 7 条：`card_color_only_follows_availability`、`device_dialog_close_and_color_controls_stay_fixed`、`tray_style_choices_run_from_number_to_bar`、`device_reset_confirm_stays_above_the_device_dialog`、`device_color_is_kept_readable_on_the_card`、`device_name_can_be_edited_in_the_dialog`、`peek_overlay_reuses_the_main_card`；
   - `ph-app/src/ui.rs` 的 `mod tests` 测 `is_double_click`；`ph-core` 的 `config` / `prefs` 各自测改名与托盘动作键。
 - **关键文件**：
@@ -114,7 +130,7 @@
   - `desktop/crates/ph-hid/src/protocol.rs`：协议分发与端口判链路；`usb_port.rs`：`location_from_vid_pid_serial` / `location_from_vid_pid`；`xinput.rs`：手柄读数与断开语义；
   - `desktop/crates/ph-monitor/src/model.rs`：统一 `DeviceState` / 状态词；`monitor.rs`：在线 / 断连 / 休眠与 24h 历史；`presence.rs`：`tray_present` / `filter_tray_visible`；
   - `desktop/crates/ph-shell/src/{menu.rs,icon.rs,autostart.rs,cursor.rs}`：Direct2D 托盘菜单、图标、自启、光标 / 工作区 / 双击间隔；
-  - `desktop/crates/ph-app/src/{ui.rs,settings.rs,shared.rs,main.rs,worker.rs,commands.rs}`：托盘入口与浮层窗口、设置模型、界面状态、契约测试、采集循环、IPC；
+  - `desktop/crates/ph-app/nsis/hooks.nsh`：安装包 hooks，快捷方式中文名（POSTINSTALL / 完成页 / PREUNINSTALL），必须存 UTF-8 BOM；\n  - `desktop/crates/ph-app/src/{ui.rs,settings.rs,shared.rs,main.rs,worker.rs,commands.rs}`：托盘入口与浮层窗口、设置模型、界面状态、契约测试、采集循环、IPC；
   - `desktop/crates/ph-app/ui/dist/{app.js,styles.css,index.html,theme.css,app-icon.png}`：主界面、外观、卡片配色、可读性、浮层模式、弹窗；
   - `docs/design/2.3.0-*.md`：图标 / 卡片 / 弹窗选型材料（2.3.0 留档）。
 - **本地私有**：`AGENTS.md`、`.workbuddy/`、`.screenshots/`、`data/`、`dist/` 不入库。
@@ -126,7 +142,7 @@
 - 502 / schannel：`git config --global --unset http.proxy`、`--unset https.proxy` 后重试。
 - Release 资产名被 GitHub 剥掉中文是正常现象；更新器按英文名匹配。
 
-## 七、文档检查记录（2026-12-15，2.6.0 收尾）
+## 八、文档检查记录（2026-12-15，2.6.0 收尾）
 
 | 文档 | 处理 |
 |---|---|
@@ -141,10 +157,23 @@
 | 历史文档（`docs/RELEASE_NOTES_v2.0.0`～`v2.5.0`、`docs/ACCEPTANCE_2.2.0`～`2.5.0`、`docs/design/2.3.0-*`、`docs/UI_*`、`docs/adr/*`、`docs/flydigi-battery-design.md`） | 已检查，属历史记录与选型材料，与 2.6.0 现状不冲突，无需修改 |
 | `docs/images/powerhub-devices.png` | 已用无头 Edge 重渲染为 v2.6.0 首页（标题栏与侧栏版本号同步 2.6.0），顺带把「充电中不改卡片色」这条新口径拍进了图里 |
 
-## 八、仓库体检与清理清单
+2.6.1 本轮文档更新：
+
+| 文档 | 处理 |
+|---|---|
+| `CHANGELOG.md` | 新增 `[2.6.1] - 2026-12-15` 段（PATCH），四条修复逐条记，写明配置格式不变 |
+| `README.md` | 测试数 320 → 323；文档索引改「第八至十二节」「最新为 2.6.1」。下载表与「最新发布」仍指 2.6.0（2.6.1 还没发） |
+| `progress.md` | 「当前状态」改 2.6.1 待验收；新增第二节记录四组提交、浮层核对方式、安装包实测结果；后续节次顺次后移 |
+| `PROJECT-DESIGN.md` | 新增第十二节：版本号字体、浮层窗口与提示、托盘动作说明、快捷方式中文名四条口径 |
+| `docs/ACCEPTANCE_2.6.1.md` | 新建：20 步验收单（四组 + 回归 + 已知取舍），标出【真机】与安装包路径 |
+| `docs/RELEASE_NOTES_v2.6.1.md` | 新建：用户可见变化、兼容性、资产名 |
+| `scripts/fixtures/preview-state.json` | 托盘两行 `description` 置空、版本号改 2.6.1 |
+
+## 九、仓库体检与清理清单
 
 - `.gitignore` 覆盖 `AGENTS.md`、`.workbuddy/`、`.screenshots/`、`data/`、`dist/`、`desktop/target/`、`desktop/crates/ph-app/gen/`，未入库。
 - `git grep` 扫描已跟踪文本：无个人绝对路径、用户名、Token 或密钥；命中的 `C:\Users\Me` / `C:\Users\me` 是单测示例路径。
 - 2.6.0 期间的临时文件（`ui/dist/__preview.html`、`__peek_preview.html`、`.screenshots/measure*.html`、临时冒烟钩子）均已清理，`TEMP-PEEK-SMOKE` 代码已从 `ui.rs` 删除。
+- 2.6.1 核对浮层用的 `ui/dist/__peek_check.html`、`__peek_state.js`、`__peek_measure.html`、`__peek_outer.html` 用完即删，`ui/dist` 只剩 `app-icon.png` / `app.js` / `index.html` / `styles.css` / `theme.css`。
 - 用户确认后清理的候选见本轮对话末尾的清单；`desktop/target/`、`dist/` 当前版本与 `dist/历史版本/` 全部安装包一律保留。
 - **发布结果**：GitHub Release <https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0> 已创建（非草稿、非预发布）；线上资产为 `PowerHub-v2.6.0-setup.exe`（1,314,230 字节，sha256 `c6305cc64f3ed27f29837ce08179118d94f7426ee24fa4670d6db821ac1f6991`）与 `PowerHub-v2.6.0-portable.exe`（3,518,976 字节，sha256 `d8ab5a72a87fcb6b10511d040f9d950b2932648b2f742b1835d2813484ebe323`），与 `dist/` 本地包的哈希逐位一致。

@@ -407,7 +407,7 @@ fn note(tag: &str, line: &str) {
     logging::note(ph_core::LOG_FILE_NAME, tag, line);
 }
 
-/// `--version` 的一行输出：`电量中枢 PowerHub v2.6.0`。
+/// `--version` 的一行输出：`电量中枢 PowerHub v2.6.1`。
 ///
 /// 纯函数：不碰 stdout，便于单测锁死格式。
 fn version_line() -> String {
@@ -2026,6 +2026,36 @@ mod tests {
             rest = &after[close + 1..];
         }
         assert!(checked >= 20, "12px 规则数量异常，只检查到 {checked} 条");
+    }
+
+    /// 版本号是界面元信息，不是代码：标题栏和侧栏都用正文那套 Small 字形，等宽只留给序列号。
+    #[test]
+    fn version_labels_stay_on_the_ui_small_face() {
+        let html = include_str!("../ui/dist/index.html");
+        let css = include_str!("../ui/dist/styles.css");
+        for id in ["tb-version", "side-version"] {
+            let marker = format!("id=\"{id}\"");
+            let at = html
+                .find(&marker)
+                .unwrap_or_else(|| panic!("找不到版本号节点：{id}"));
+            let open = html[..at].rfind('<').expect("版本号节点缺少起始标签");
+            let tag = &html[open..at];
+            assert!(
+                !tag.contains("mono"),
+                "版本号不应挂等宽类：{id} 的标签是 {tag}"
+            );
+        }
+        for selector in [".tb-version {", ".brand-version {"] {
+            let body = slice_between(css, selector, "}");
+            assert!(
+                body.contains("font-family: var(--font-small)"),
+                "{selector} 必须使用 Small 字形"
+            );
+            assert!(
+                !body.contains("var(--mono)"),
+                "{selector} 不应再落到等宽字体"
+            );
+        }
     }
 
     /// 所有外阴影必须引用主题阴影令牌，深色/自定义主题才能一起变化。

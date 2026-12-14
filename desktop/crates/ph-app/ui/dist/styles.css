@@ -70,7 +70,7 @@ symbol { overflow: visible; }
 .tb-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .tb-name b { font-weight: 600; color: var(--ink-2); }
 .tb-version {
-  font-family: var(--mono);
+  font-family: var(--font-small);
   font-size: 12px;
   line-height: 16px;
   color: var(--ink-3);
@@ -194,7 +194,7 @@ symbol { overflow: visible; }
 .brand-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .brand-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
 .brand-en { font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink-2); letter-spacing: 0; }
-.brand-version { font-family: var(--mono); font-size: 12px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.brand-version { font-family: var(--font-small); font-size: 12px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .settings-entry {
   display: inline-flex;

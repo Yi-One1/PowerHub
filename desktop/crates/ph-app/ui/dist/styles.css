@@ -15,6 +15,16 @@ html, body {
   cursor: default;
 }
 
+/* 可点击内容控件统一手型；窗口标题栏的最小化 / 最大化 / 关闭保持系统箭头，
+   与 Win11 原生窗口按钮一致。文本输入仍用 I 形光标，拖动柄用 grab。 */
+button:not(:disabled):not(.tb-btn),
+[role="button"]:not([aria-disabled="true"]),
+input[type="range"]:not(:disabled),
+input[type="color"]:not(:disabled) { cursor: pointer; }
+button:disabled,
+[aria-disabled="true"],
+input:disabled { cursor: default; }
+
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 svg { fill: none; }
 symbol { overflow: visible; }
@@ -199,7 +209,6 @@ symbol { overflow: visible; }
   font-family: inherit;
   font-size: 14px;
   text-align: left;
-  cursor: default;
   transition: background 0.12s ease, color 0.12s ease;
 }
 .settings-entry:hover { background: var(--btn-hover); color: var(--ink); }
@@ -233,7 +242,6 @@ symbol { overflow: visible; }
   font-family: inherit;
   font-size: 14px;
   text-align: left;
-  cursor: default;
   transition: background 0.12s ease, color 0.12s ease;
 }
 .nav-item svg { width: 16px; height: 16px; flex: none; opacity: 0.85; }
@@ -339,6 +347,7 @@ symbol { overflow: visible; }
   transition: color 0.12s ease, opacity 0.12s ease;
 }
 .drag-handle svg { width: 16px; height: 16px; pointer-events: none; }
+.drag-handle:active { cursor: grabbing; }
 .device-card:hover .drag-handle { opacity: 1; }
 .drag-handle:hover { color: var(--ink-2); }
 /* 拖动中：原卡从布局里让开（display: none，格子交给预览框），浮起的副本跟手。
@@ -604,7 +613,6 @@ input[type="range"] {
   border: 0;
   border-radius: 11.5px;
   background: var(--switch-off);
-  cursor: default;
   transition: background 0.16s ease, opacity 0.16s ease;
   padding: 0;
 }
@@ -647,7 +655,6 @@ input[type="range"] {
   font-family: var(--font-small);
   font-size: 12px;
   line-height: 16px;
-  cursor: default;
   transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
   white-space: nowrap;
 }
@@ -682,7 +689,6 @@ input[type="range"] {
   font-size: 12px;
   line-height: 16px;
   text-align: left;
-  cursor: default;
   transition: border-color 0.12s ease, background 0.12s ease;
 }
 .theme-tile:hover { background: var(--nav-hover); border-color: var(--line-strong); }
@@ -738,7 +744,6 @@ input[type="range"] {
   padding: 0;
   border: 0;
   border-radius: var(--radius-ctl);
-  cursor: default;
   flex: 0 0 auto;
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 12%, transparent);
   transition: transform 0.12s ease;
@@ -767,7 +772,6 @@ input[type="range"] {
   font-family: var(--font-text);
   font-size: 14px;
   font-weight: 400;
-  cursor: default;
   transition: background 0.12s ease, border-color 0.12s ease, opacity 0.12s ease;
   white-space: nowrap;
 }
@@ -808,7 +812,6 @@ input[type="color"] {
   border: 1px solid var(--line);
   border-radius: var(--radius-ctl);
   background: var(--card);
-  cursor: default;
 }
 .icon-btn {
   width: 24px;
@@ -819,7 +822,6 @@ input[type="color"] {
   border-radius: var(--radius-ctl);
   background: transparent;
   color: var(--ink-2);
-  cursor: default;
   transition: background 0.12s ease, color 0.12s ease;
 }
 .icon-btn:hover { background: var(--hover); color: var(--ink); }

@@ -1660,6 +1660,26 @@ mod tests {
         assert!(settings.contains("\"外观\""), "设置节标题必须改为「外观」");
     }
 
+    /// 可点内容控件统一手型；窗口标题栏按钮保持系统箭头。
+    #[test]
+    fn interactive_controls_use_pointer_cursor() {
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            "button:not(:disabled):not(.tb-btn)",
+            "[role=\"button\"]:not([aria-disabled=\"true\"])",
+            "input[type=\"range\"]:not(:disabled)",
+            "input[type=\"color\"]:not(:disabled)",
+            ".drag-handle:active { cursor: grabbing; }",
+            "cursor: text;",
+        ] {
+            assert!(css.contains(needle), "手型光标规则缺少：{needle}");
+        }
+        assert!(
+            css.contains(".tb-btn {") && css.contains("cursor: default;"),
+            "窗口标题栏按钮必须保持系统箭头"
+        );
+    }
+
     /// 2.2.0 设计基线：字号梯度、圆角三档、间距与去玻璃都必须锁住。
     #[test]
     fn design_tokens_and_shell_geometry_are_locked() {

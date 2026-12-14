@@ -1066,12 +1066,12 @@ mod tests {
             "--font-small: \"Segoe UI Variable Small\", \"Segoe UI Variable Text\"",
             "--on-danger: #ffffff",
             "[data-theme=\"dark\"]",
-            "--accent: var(--raw-orange)",
-            "--raw-orange: #e8730c",
-            "--raw-pink: #d6336c",
-            "--raw-green: #15803d",
-            "--raw-blue: #2563eb",
-            "--raw-purple: #7c5cd6",
+            "--accent: #e8730c",
+            "--raw-orange: #ff8000",
+            "--raw-pink: #ff99ff",
+            "--raw-green: #00ff00",
+            "--raw-blue: #00ffff",
+            "--raw-purple: #b266ff",
         ] {
             assert!(theme.contains(needle), "主题令牌缺少：{needle}");
         }
@@ -1083,12 +1083,17 @@ mod tests {
             let selector = format!("[data-theme=\"custom\"][data-accent=\"{accent}\"]");
             assert!(theme.contains(&selector), "缺少自定义主题选择器：{selector}");
         }
-        // 原始色值只写一次，色块与预览圆点都从 var(--raw-*) 派生。
-        assert_eq!(theme.matches("#e8730c").count(), 1);
-        assert_eq!(theme.matches("#d6336c").count(), 1);
-        assert_eq!(theme.matches("#15803d").count(), 1);
-        assert_eq!(theme.matches("#2563eb").count(), 1);
-        assert_eq!(theme.matches("#7c5cd6").count(), 1);
+        // 色块亮色只写一次；实际强调色用另一套柔和值，也各写一次。
+        for color in [
+            "#ff8000", "#ff99ff", "#00ff00", "#00ffff", "#b266ff",
+            "#e8730c", "#d6336c", "#15803d", "#2563eb", "#7c5cd6",
+        ] {
+            assert_eq!(theme.matches(color).count(), 1, "{color} 必须只出现一次");
+        }
+        assert!(
+            !theme.contains("--accent: var(--raw-"),
+            "不能把色块亮色直接当界面强调色"
+        );
 
         let css = include_str!("../ui/dist/styles.css");
         assert!(
@@ -1618,6 +1623,41 @@ mod tests {
         ] {
             assert!(settings.contains(needle), "设置文案缺少：{needle}");
         }
+    }
+
+    /// 外观主题：色块用 Barline 的亮色，实际强调色仍用柔和值；悬停反馈与行距对齐。
+    #[test]
+    fn appearance_theme_matches_barline_contract() {
+        let theme = include_str!("../ui/dist/theme.css");
+        for needle in [
+            "--raw-orange: #ff8000;",
+            "--raw-pink: #ff99ff;",
+            "--raw-green: #00ff00;",
+            "--raw-blue: #00ffff;",
+            "--raw-purple: #b266ff;",
+            "--accent: #e8730c;",
+            "--nav-hover: rgba(232, 115, 12, 0.08);",
+        ] {
+            assert!(theme.contains(needle), "主题令牌缺少：{needle}");
+        }
+        assert!(
+            !theme.contains("--accent: var(--raw-"),
+            "色块亮色与实际强调色必须分开，不能把霓虹色直接用到界面"
+        );
+
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".theme-tile:hover { background: var(--nav-hover);",
+            ".accent-swatch:not(:disabled):hover { transform: scale(1.06); }",
+            ".accent-swatch:disabled { opacity: 0.35;",
+            ".row.tiles-row + .row { border-top: 0; }",
+            ".row.swatches-row { min-height: 48px; }",
+        ] {
+            assert!(css.contains(needle), "主题样式缺少：{needle}");
+        }
+
+        let settings = include_str!("settings.rs");
+        assert!(settings.contains("\"外观\""), "设置节标题必须改为「外观」");
     }
 
     /// 2.2.0 设计基线：字号梯度、圆角三档、间距与去玻璃都必须锁住。

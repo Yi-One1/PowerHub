@@ -343,7 +343,7 @@
       },
       {
         "id": "display",
-        "title": "显示与主题",
+        "title": "外观",
         "subtitle": "窗口明暗与主题色。",
         "resettable": true,
         "atDefaults": true,
@@ -356,7 +356,7 @@
               {
                 "id": "theme",
                 "label": "主题",
-                "description": "跟随系统会随 Windows 明暗切换。",
+                "description": "",
                 "hideLabel": true,
                 "atDefaults": true,
                 "enabledWhen": null,
@@ -393,7 +393,7 @@
               {
                 "id": "accent",
                 "label": "主题色",
-                "description": "仅在自定义主题下生效，其余三档使用系统蓝。",
+                "description": "",
                 "hideLabel": false,
                 "atDefaults": true,
                 "enabledWhen": null,

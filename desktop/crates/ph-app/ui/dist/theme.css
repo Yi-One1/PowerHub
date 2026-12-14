@@ -23,6 +23,7 @@
   --rail: #f3f3f3;
   --card: #ffffff;
   --card-hover: #fbfbfb;
+  --ctl: #ffffff;
 
   --line: #e5e5e5;
   --line-strong: #d6d6d6;
@@ -49,6 +50,7 @@
   --ok-wash: rgba(47, 196, 138, 0.14);
 
   --hover: rgba(0, 0, 0, 0.045);
+  --nav-hover: rgba(0, 0, 0, 0.045);
   --btn-hover: #f7f7f7;
   --btn-active: #eeeeee;
   --switch-off: #c9c9c9;
@@ -78,12 +80,13 @@
   --s5: 24px;
   --s6: 32px;
 
-  /* 五套主题色原始值：色块、预览圆点、进度与选中态都从这里派生 */
-  --raw-orange: #e8730c;
-  --raw-pink: #d6336c;
-  --raw-green: #15803d;
-  --raw-blue: #2563eb;
-  --raw-purple: #7c5cd6;
+  /* 五套主题色原始值：色块与「自定义」预览圆点用亮色（Barline 同款）；
+     界面实际强调色另用下面各 custom 段里的柔和值。 */
+  --raw-orange: #ff8000;
+  --raw-pink: #ff99ff;
+  --raw-green: #00ff00;
+  --raw-blue: #00ffff;
+  --raw-purple: #b266ff;
 
   /* 主题磁贴预览：四档主题各用一组固定预览色，不加载图片 */
   --preview-light-bg: #f3f3f3;
@@ -92,8 +95,6 @@
   --preview-dark-bg: #202020;
   --preview-dark-card: #2b2b2b;
   --preview-dark-dot: #4cc2ff;
-  --preview-line: #e5e5e5;
-  --preview-dark-line: #3a3a3a;
   --custom-tile-bg: #fdf6ef;
   --accent-dot: var(--raw-orange);
 }
@@ -111,6 +112,7 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --rail: #202020;
   --card: #2b2b2b;
   --card-hover: #323232;
+  --ctl: #323232;
 
   --line: #3a3a3a;
   --line-strong: #4a4a4a;
@@ -137,6 +139,7 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --ok-wash: rgba(47, 196, 138, 0.16);
 
   --hover: rgba(255, 255, 255, 0.06);
+  --nav-hover: rgba(255, 255, 255, 0.055);
   --btn-hover: #323232;
   --btn-active: #3a3a3a;
   --switch-off: #4a4a4a;
@@ -160,7 +163,8 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --rail: #f8efe4;
   --line: #efe2d2;
   --line-strong: #ddcbb6;
-  --accent: var(--raw-orange);
+  --accent: #e8730c;
+  --nav-hover: rgba(232, 115, 12, 0.08);
   --accent-ink: #b45309;
   --accent-hover: #d9640a;
   --accent-wash: #fdf0e3;
@@ -175,7 +179,8 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --rail: #f9edf3;
   --line: #f0dce7;
   --line-strong: #e2c3d4;
-  --accent: var(--raw-pink);
+  --accent: #d6336c;
+  --nav-hover: rgba(214, 51, 108, 0.08);
   --accent-ink: #b02a5b;
   --accent-hover: #bd2c60;
   --accent-wash: #fdeef4;
@@ -190,7 +195,8 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --rail: #eaf3ed;
   --line: #dbe9df;
   --line-strong: #c2d8c9;
-  --accent: var(--raw-green);
+  --accent: #15803d;
+  --nav-hover: rgba(21, 128, 61, 0.08);
   --accent-ink: #166534;
   --accent-hover: #166534;
   --accent-wash: #eef7f0;
@@ -205,7 +211,8 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --rail: #e9f0f9;
   --line: #dbe6f3;
   --line-strong: #c3d5ea;
-  --accent: var(--raw-blue);
+  --accent: #2563eb;
+  --nav-hover: rgba(37, 99, 235, 0.08);
   --accent-ink: #1d4ed8;
   --accent-hover: #1d4ed8;
   --accent-wash: #eef4ff;
@@ -220,7 +227,8 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --rail: #efeaf9;
   --line: #e4dcf3;
   --line-strong: #d0c3ea;
-  --accent: var(--raw-purple);
+  --accent: #7c5cd6;
+  --nav-hover: rgba(124, 92, 214, 0.08);
   --accent-ink: #6d28d9;
   --accent-hover: #6d28d9;
   --accent-wash: #f3effc;

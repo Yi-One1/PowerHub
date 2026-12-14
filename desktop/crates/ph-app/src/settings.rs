@@ -424,7 +424,7 @@ fn display_section(prefs: &Preferences, defaults: &Preferences) -> Section {
     let theme_row = Row::new(
         "theme",
         "主题",
-        "跟随系统会随 Windows 明暗切换。",
+        "",
         tiles("theme", json!(prefs.theme), &theme_choices),
     )
     .hide_label(true)
@@ -432,7 +432,7 @@ fn display_section(prefs: &Preferences, defaults: &Preferences) -> Section {
     let accent_row = Row::new(
         "accent",
         "主题色",
-        "仅在自定义主题下生效，其余三档使用系统蓝。",
+        "",
         swatches("accent", json!(effective_accent), &accent_choices),
     )
     .at_defaults(effective_accent == defaults.accent.as_str())
@@ -441,7 +441,7 @@ fn display_section(prefs: &Preferences, defaults: &Preferences) -> Section {
 
     Section::new(
         "display",
-        "显示与主题",
+        "外观",
         "窗口明暗与主题色。",
         true,
         vec![theme],
@@ -792,7 +792,7 @@ mod tests {
             .iter()
             .find(|section| section.id == "display")
             .expect("显示节");
-        assert_eq!(display.title, "显示与主题");
+        assert_eq!(display.title, "外观");
         let titles: Vec<&str> = display.groups.iter().map(|group| group.title.as_str()).collect();
         assert_eq!(
             titles,
@@ -816,6 +816,7 @@ mod tests {
         assert_eq!(theme.control.kind, "tiles");
         assert_eq!(theme.control.choices.len(), 4);
         assert!(theme.hide_label, "组标题已经叫主题，行标签只留给读屏");
+        assert!(theme.description.is_empty(), "主题组按 Barline 不显示说明小字");
         let theme_values: Vec<&str> = theme
             .control
             .choices
@@ -831,6 +832,7 @@ mod tests {
             .expect("主题色行");
         assert_eq!(accent.control.kind, "swatches");
         assert_eq!(accent.control.choices.len(), 5, "只有五套自定义主题色");
+        assert!(accent.description.is_empty(), "主题色行也不带说明小字");
         assert_eq!(
             accent.choice_when.as_ref().map(|condition| condition.path.as_str()),
             Some("prefs.theme")

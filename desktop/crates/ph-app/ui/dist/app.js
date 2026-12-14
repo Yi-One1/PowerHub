@@ -10,7 +10,7 @@ const appWindow = tauri.window ? tauri.window.getCurrentWindow() : null;
 
 const SECTION_NAMES = {
   monitor: "监测与提醒",
-  display: "显示与主题",
+  display: "外观",
   startup: "启动与关闭",
   devices: "设备",
   data: "数据与缓存",
@@ -651,6 +651,7 @@ function renderRow(row) {
   const classes = ["row"];
   if (row.control.kind === "path") classes.push("path-row");
   if (row.control.kind === "tiles") classes.push("tiles-row");
+  if (row.control.kind === "swatches") classes.push("swatches-row");
   if (row.control.kind === "value" && !row.control.key.startsWith("data.")) classes.push("info-row");
   if (row.control.kind === "update") classes.push("update-row");
   if (!enabled) classes.push("disabled");
@@ -707,7 +708,7 @@ function renderControl(control, enabled, label) {
     }
     case "swatches": {
       const choices = control.choices || [];
-      return `<div class="swatches" role="radiogroup" aria-label="${escapeHtml(label)}" data-control-key="${key}" data-action="${action}">
+      return `<div class="swatches" role="radiogroup" aria-label="${escapeHtml(label)}" aria-disabled="${!enabled}" data-control-key="${key}" data-action="${action}">
         ${choices.map((choice, index) => {
           const active = String(control.value) === String(choice.value);
           return `<button type="button" class="accent-swatch" role="radio" data-value="${escapeHtml(choice.value)}" data-accent-value="${escapeHtml(choice.value)}" aria-label="${escapeHtml(choice.label)}" aria-checked="${active}" tabindex="${active || (!control.value && index === 0) ? 0 : -1}"${disabled}></button>`;

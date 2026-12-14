@@ -38,7 +38,7 @@
 
 | 文件 | 平台 | 大小 |
 |---|---|---|
-| `电量中枢PowerHub-v2.6.0-setup.exe` | Windows 11 x64，按当前用户安装 | 见 Release 资产详情 |
-| `电量中枢PowerHub-v2.6.0-portable.exe` | Windows 11 x64，单文件便携版 | 见 Release 资产详情 |
+| `电量中枢PowerHub-v2.6.0-setup.exe` | Windows 11 x64，按当前用户安装 | 1,314,230 字节 |
+| `电量中枢PowerHub-v2.6.0-portable.exe` | Windows 11 x64，单文件便携版 | 3,518,976 字节 |
 
 GitHub 会自动把资产名里的中文去掉，线上显示为 `PowerHub-v2.6.0-setup.exe` 等；更新器按英文名精确匹配。不提供 `.sha256` 旁车文件，哈希看 Release 资产详情里的 digest。体积在打包收尾时回填。

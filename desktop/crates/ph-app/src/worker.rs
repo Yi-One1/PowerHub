@@ -178,7 +178,7 @@ pub fn tray_items(
     let now = unix_seconds();
     let devices = registry.enabled_devices();
     let devices: Vec<DeviceConfig> = devices.into_iter().cloned().collect();
-    let visible = presence::filter_visible(&devices, snapshots, prefs, now);
+    let visible = presence::filter_tray_visible(&devices, snapshots, prefs, now);
     let visible = presence::tray_visible_devices(&visible, prefs);
     let ordered = presence::ordered_devices(&visible, prefs);
     let on_dark = tray_on_dark(&prefs.theme);
@@ -303,6 +303,46 @@ mod tests {
         let items = tray_items(&registry, &prefs, &HashMap::new());
         assert!(items[0].tooltip.contains("等待首次扫描"));
         assert_eq!(items[0].id, "logitech-gpx-superlight");
+    }
+
+    #[test]
+    fn tray_icon_auto_hides_offline_device_after_configured_time() {
+        let registry = registry();
+        let id = "logitech-gpx-superlight";
+        let mut snapshots = HashMap::new();
+        let mut offline = Snapshot::empty(id);
+        offline.online = false;
+        offline.last_seen = unix_seconds() - 5.0;
+        snapshots.insert(id.to_string(), offline.clone());
+        let prefs = Preferences {
+            offline_hide_seconds: 10,
+            ..Preferences::default()
+        };
+        let items = tray_items(&registry, &prefs, &snapshots);
+        assert!(items.iter().any(|item| item.id == id), "还没到收起时间，图标保留");
+
+        offline.last_seen = unix_seconds() - 60.0;
+        snapshots.insert(id.to_string(), offline);
+        let items = tray_items(&registry, &prefs, &snapshots);
+        assert!(
+            !items.iter().any(|item| item.id == id),
+            "断连超过设置时长后托盘图标自动收起"
+        );
+
+        let mut keep = snapshots.clone();
+        let mut online = online_snapshot(id, 50);
+        online.online = false;
+        online.last_seen = unix_seconds() - 60.0;
+        keep.insert(id.to_string(), online);
+        let disabled_hide = Preferences {
+            auto_hide_offline: false,
+            ..prefs
+        };
+        let items = tray_items(&registry, &disabled_hide, &keep);
+        assert!(
+            items.iter().any(|item| item.id == id),
+            "关闭自动收起后，断连设备也保留托盘图标"
+        );
     }
 
     #[test]

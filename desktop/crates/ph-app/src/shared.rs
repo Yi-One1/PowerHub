@@ -119,7 +119,6 @@ impl Shared {
             .iter()
             .map(|device| {
                 let type_config = registry.type_of(device);
-                let hidden = !presence::device_present(device, snapshots.get(&device.id), &prefs, now);
                 json!({
                     "id": device.id,
                     "display_name": device.display_name,
@@ -127,7 +126,6 @@ impl Shared {
                     "type_label": type_config.label,
                     "device_type": device.device_type,
                     "enabled": device.enabled,
-                    "hidden": hidden,
                     "color": prefs.color_for_device(&device.id, &device.device_type),
                     "style": prefs.style_for_device(&device.id, &device.device_type),
                     "tray_visible": !prefs.tray_hidden_devices.contains(&device.id),
@@ -136,8 +134,6 @@ impl Shared {
             })
             .collect();
 
-        let owned: Vec<ph_core::config::DeviceConfig> = devices.to_vec();
-        let hidden = presence::hidden_devices(&owned, &snapshots, &prefs, now).len();
         let online = snapshots.values().filter(|snapshot| snapshot.online).count();
         let readable = snapshots
             .values()
@@ -168,7 +164,6 @@ impl Shared {
                 "enabled": devices.iter().filter(|device| device.enabled).count(),
                 "online": online,
                 "readable": readable,
-                "hidden": hidden,
             },
             "last_sync": last_sync,
             "now": now,
@@ -801,31 +796,21 @@ mod tests {
     }
 
     #[test]
-    fn expired_last_seen_marks_device_hidden() {
+    fn home_keeps_all_devices_after_tray_auto_hide_expires() {
         let shared = shared();
         {
             let mut prefs = shared.prefs.lock().unwrap();
+            prefs.auto_hide_offline = true;
+            prefs.offline_hide_seconds = 10;
             prefs
                 .last_seen
                 .insert("logitech-gpx-superlight".into(), 1.0);
         }
         let state = shared.state();
-        let device = state["devices"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|item| item["id"] == "logitech-gpx-superlight")
-            .unwrap();
-        assert_eq!(device["hidden"], true);
-        assert_eq!(state["counts"]["hidden"], 1);
-
-        // 没有快照也没有 last_seen 的设备保持可见，避免界面刚起来空一片。
-        let fresh = state["devices"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|item| item["id"] == "edifier-g3max")
-            .unwrap();
-        assert_eq!(fresh["hidden"], false);
+        let devices = state["devices"].as_array().unwrap();
+        assert_eq!(devices.len(), 4, "首页卡片始终保留全部设备，不按断连收起");
+        assert!(devices.iter().any(|item| item["id"] == "logitech-gpx-superlight"));
+        assert!(devices.iter().all(|item| item.get("hidden").is_none()));
+        assert!(state["counts"].get("hidden").is_none());
     }
 }

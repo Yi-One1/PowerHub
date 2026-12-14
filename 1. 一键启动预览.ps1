@@ -12,10 +12,10 @@ $exe = Join-Path $desktop 'target\x86_64-pc-windows-msvc\debug\powerhub.exe'
 function Stop-RunningPowerHub {
     $running = @(Get-Process -Name powerhub -ErrorAction SilentlyContinue)
     if ($running.Count -eq 0) {
-        Write-Host '[1/4] 没有正在运行的 PowerHub。'
+        Write-Host '[1/4] 没有正在运行的 PowerHub。' -ForegroundColor Cyan
         return
     }
-    Write-Host "[1/4] 关闭正在运行的 PowerHub（$($running.Count) 个）…"
+    Write-Host "[1/4] 关闭正在运行的 PowerHub（$($running.Count) 个）…" -ForegroundColor Cyan
     foreach ($process in $running) {
         try {
             Write-Host ("       PID {0}  {1}" -f $process.Id, $process.Path)
@@ -205,7 +205,7 @@ Write-Host ''
 
 Stop-RunningPowerHub
 
-Write-Host '[2/4] 编译调试版 …'
+Write-Host '[2/4] 编译调试版 …' -ForegroundColor Cyan
 Push-Location $desktop
 try {
     & cargo build -p ph-app --bin powerhub
@@ -234,7 +234,7 @@ if (-not (Test-Path -LiteralPath $exe)) {
 $dataDir = Resolve-PowerHubDataDir
 $logPath = Join-Path $dataDir 'app.log'
 
-Write-Host '[3/4] 启动 powerhub.exe'
+Write-Host '[3/4] 启动 powerhub.exe' -ForegroundColor Cyan
 $job = [PowerHubPreviewJob]::CreateKillOnCloseJob()
 $process = $null
 try {
@@ -263,7 +263,7 @@ if (-not $assigned) {
     Write-Host '[提示] 未能把软件挂到预览作业上；关闭窗口时可能需要在任务管理器里结束 powerhub.exe。' -ForegroundColor Yellow
 }
 Write-Host ''
-Write-Host '[4/4] 实时日志（每 0.3 秒检查一次）…'
+Write-Host '[4/4] 实时日志（每 0.3 秒检查一次）…' -ForegroundColor Cyan
 Write-Host ''
 
 try {

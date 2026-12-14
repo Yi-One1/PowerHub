@@ -6,9 +6,12 @@
 //!
 //! # 非模态
 //!
-//! 右键回调只向宿主投递一条命令，**先返回**；菜单在宿主线程之后收到的消息里
-//! 创建，动画在自己的消息处理里同步跑完。不会在右键处理里跑 `PeekMessage` /
-//! `GetMessage` 自建模态循环。
+//! 右键回调只向宿主投递一条命令，**先返回**；菜单在宿主消息循环线程收到命令时
+//! 创建，入场动画在创建调用里同步跑完，随后菜单消息由宿主的消息循环继续派发。
+//! 不会在右键处理里跑 `PeekMessage` / `GetMessage` 自建模态循环。
+//!
+//! 入场 / 收起每帧只调一次 `UpdateLayeredWindow`（`pptDst` 同时移动窗口），
+//! 不逐帧重绘、也不重复 `SetWindowPos`，与 Barline 的做法一致。
 //!
 //! # 关闭
 //!
@@ -27,8 +30,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::{
-    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, GetMonitorInfoW,
-    MonitorFromPoint, ReleaseDC, SelectObject, ValidateRect, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO,
+    CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetMonitorInfoW,
+    MonitorFromPoint, SelectObject, ValidateRect, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO,
     BITMAPINFOHEADER, BLENDFUNCTION, DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ, MONITORINFO,
     MONITOR_DEFAULTTONEAREST,
 };
@@ -58,15 +61,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
     VK_RETURN, VK_SPACE, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
-    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, IDC_ARROW, LoadCursorW, PostMessageW,
-    PostQuitMessage, RegisterClassW, SetCursor, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
-    ShowWindow, TranslateMessage, UpdateLayeredWindow, CREATESTRUCTW, GWLP_USERDATA, HTCLIENT,
-    HTTRANSPARENT, HWND_TOPMOST, MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_SHOWWINDOW,
-    SW_SHOW, ULW_ALPHA, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_COMMAND, WM_DESTROY,
-    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE,
-    WM_NCDESTROY, WM_NCHITTEST, WM_PAINT, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
-    WS_EX_TOPMOST, WS_POPUP,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos, GetSystemMetrics,
+    GetWindowLongPtrW, GetWindowRect, IDC_ARROW, LoadCursorW, PostMessageW, RegisterClassW,
+    SetCursor, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    UpdateLayeredWindow, CREATESTRUCTW, GWLP_USERDATA, HTCLIENT, HTTRANSPARENT, HWND_TOPMOST,
+    SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOW, ULW_ALPHA, WA_INACTIVE,
+    WM_ACTIVATE, WM_CLOSE, WM_COMMAND, WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP,
+    WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY, WM_NCHITTEST, WM_PAINT, WM_SETCURSOR, WNDCLASSW,
+    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
 };
 
 /// `WM_MOUSELEAVE`（windows crate 未导出该常量）。
@@ -544,14 +546,15 @@ impl Fonts {
         })
     }
 
-    fn text_width(&self, text: &str) -> f32 {
-        let wide = text.encode_utf16().collect::<Vec<_>>();
+    /// 一次测量所有菜单文案的宽度：只建一张 1×1 位图，避免每行各建/删一遍 GDI+ 对象。
+    fn measure_widths(&self, labels: &[&str]) -> Vec<f32> {
+        let mut widths = vec![0.0; labels.len()];
         let mut bmp = std::ptr::null_mut();
         // SAFETY: 1×1 测量位图由 GDI+ 分配；空 scan0 表示内部缓冲。
         if unsafe { GdipCreateBitmapFromScan0(1, 1, 4, PIXEL_FORMAT_ARGB, None, &mut bmp) }
             != GdiplusOk
         {
-            return 0.0;
+            return widths;
         }
         let mut graphics = std::ptr::null_mut();
         // SAFETY: bmp 有效；graphics 由 GDI+ 写出。
@@ -560,7 +563,7 @@ impl Fonts {
             unsafe {
                 let _ = GdipDisposeImage(bmp as *mut GpImage);
             }
-            return 0.0;
+            return widths;
         }
         let layout = RectF {
             X: 0.0,
@@ -568,31 +571,33 @@ impl Fonts {
             Width: 1000.0,
             Height: 100.0,
         };
-        let mut bounds = RectF::default();
-        // SAFETY: graphics / font / format 有效；wide 在调用期间存活。
-        let status = unsafe {
-            GdipMeasureString(
-                graphics,
-                PCWSTR(wide.as_ptr()),
-                wide.len() as i32,
-                self.ui_font,
-                &layout,
-                self.format,
-                &mut bounds,
-                std::ptr::null_mut(),
-                std::ptr::null_mut(),
-            )
-        };
+        for (index, text) in labels.iter().enumerate() {
+            let wide = text.encode_utf16().collect::<Vec<_>>();
+            let mut bounds = RectF::default();
+            // SAFETY: graphics / font / format 有效；wide 在调用期间存活。
+            let status = unsafe {
+                GdipMeasureString(
+                    graphics,
+                    PCWSTR(wide.as_ptr()),
+                    wide.len() as i32,
+                    self.ui_font,
+                    &layout,
+                    self.format,
+                    &mut bounds,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                )
+            };
+            if status == GdiplusOk {
+                widths[index] = bounds.Width.max(0.0);
+            }
+        }
         // SAFETY: 本函数创建的 graphics / bmp，各释放一次。
         unsafe {
             let _ = GdipDeleteGraphics(graphics);
             let _ = GdipDisposeImage(bmp as *mut GpImage);
         }
-        if status == GdiplusOk {
-            bounds.Width.max(0.0)
-        } else {
-            0.0
-        }
+        widths
     }
 }
 
@@ -721,8 +726,8 @@ impl Surface {
         })
     }
 
-    /// 把 GDI+ 位图锁定的 BGRA 像素复制到 DIB，再整体提交给分层窗口。
-    fn present(&self, hwnd: HWND, x: i32, y: i32, alpha: u8) -> bool {
+    /// 把 GDI+ 位图锁定的 BGRA 像素复制到 DIB。
+    fn sync_pixels(&self) -> bool {
         // SAFETY: graphics 有效；Sync 让绘制立即完成。
         unsafe {
             let _ = GdipFlush(self.graphics, FlushIntentionSync);
@@ -769,9 +774,12 @@ impl Surface {
         unsafe {
             let _ = GdipBitmapUnlockBits(self.bitmap, &mut data);
         }
-        if !copied {
-            return false;
-        }
+        copied
+    }
+
+    /// 把 DIB 内容提交给分层窗口。`pptDst` 同时移动窗口，动画每帧只调这一处，
+    /// 不再叠一次 `SetWindowPos`（重复置顶会拖慢帧并让动画看起来断成两段）。
+    fn present_at(&self, hwnd: HWND, x: i32, y: i32, alpha: u8) -> bool {
         let blend = BLENDFUNCTION {
             BlendOp: AC_SRC_OVER as u8,
             BlendFlags: 0,
@@ -785,12 +793,10 @@ impl Surface {
         };
         let src = POINT { x: 0, y: 0 };
         // SAFETY: self.dc 是有效内存 DC；dst / src / size / blend 都在本函数栈上。
-        let screen = unsafe { GetDC(None) };
-        // SAFETY: hwnd 有效；所有结构在本函数内有效。
         let result = unsafe {
             UpdateLayeredWindow(
                 hwnd,
-                screen,
+                HDC::default(),
                 Some(&dst),
                 Some(&size),
                 self.dc,
@@ -800,10 +806,6 @@ impl Surface {
                 ULW_ALPHA,
             )
         };
-        // SAFETY: screen 来自 GetDC，只释放一次。
-        unsafe {
-            let _ = ReleaseDC(None, screen);
-        }
         result.is_ok()
     }
 }
@@ -1171,6 +1173,9 @@ struct MenuState {
     final_y: i32,
     /// 入场起点纵坐标。
     start_y: i32,
+    /// 当前窗口左上角（动画每帧更新，作为 UpdateLayeredWindow 的 pptDst）。
+    current_x: i32,
+    current_y: i32,
     /// 菜单从下方升起还是从上方降下。
     from_below: bool,
     hover: Option<usize>,
@@ -1185,8 +1190,8 @@ struct MenuState {
 }
 
 impl MenuState {
-    /// 画一帧并提交；`alpha` 是整体不透明度（收起动画用）。
-    fn render(&self, alpha: u8) {
+    /// 只重画内容并同步像素，不提交窗口位置。
+    fn paint(&self) {
         draw_menu(
             &self.surface,
             &self.fonts,
@@ -1196,90 +1201,59 @@ impl MenuState {
             self.hover,
             if self.keyboard { self.selected } else { None },
         );
-        // SAFETY: 窗口与表面都有效；位置取最终坐标，but 动画期间 SetWindowPos 已移动窗口。
-        unsafe {
-            let mut rect = RECT::default();
-            let _ = GetWindowRect(self.hwnd, &mut rect);
-            let _ = self.surface.present(self.hwnd, rect.left, rect.top, alpha);
-        }
+        let _ = self.surface.sync_pixels();
     }
 
-    /// 创建后显示并跑入场动画。
-    fn begin(&mut self) -> bool {
-        if CURRENT.load(Ordering::Acquire) != self.hwnd.0 as isize {
-            return false;
-        }
-        self.render(255);
-        // SAFETY: hwnd / surface 有效；先显示再抢前台。
-        unsafe {
-            let _ = ShowWindow(self.hwnd, SW_SHOW);
-            if !SetForegroundWindow(self.hwnd).as_bool() {
-                logging::note(
-                    ph_core::LOG_FILE_NAME,
-                    "菜单",
-                    "未取得前台：Esc / 点别处关闭可能失效",
-                );
-            }
-            let _ = SetFocus(self.hwnd);
-        }
-        // 入场前先清一次等待圈：窗口刚出现时系统可能还挂着「正在启动」光标。
-        set_arrow_cursor();
-        // SAFETY: 无参数；把首帧交给 DWM 合成一次。
-        unsafe {
-            let _ = DwmFlush();
-        }
-        let start = Instant::now();
-        let duration = Duration::from_millis(ENTER_MS);
-        let limit = duration * ANIMATION_LIMIT;
-        let mut last = self.start_y;
-        let mut frames = 0u32;
-        let mut worst = Duration::from_millis(0);
-        loop {
-            let frame_start = Instant::now();
-            let elapsed = start.elapsed();
-            if elapsed >= duration {
-                break;
-            }
-            let t = (elapsed.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0);
-            let eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
-            let y = self.start_y as f32 + (self.final_y - self.start_y) as f32 * eased;
-            let y = y.round() as i32;
-            if y != last {
-                // SAFETY: hwnd 有效；保持尺寸不变，只移动。
-                unsafe {
-                    let _ = SetWindowPos(
-                        self.hwnd,
-                        HWND_TOPMOST,
-                        self.final_x,
-                        y,
-                        self.surface.width,
-                        self.surface.height,
-                        SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                    );
-                }
-                last = y;
-            }
-            frames += 1;
-            worst = worst.max(frame_start.elapsed());
-            if elapsed >= limit {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(8));
-        }
-        // SAFETY: hwnd 有效；落到最终位置。
+    fn present_at(&self, x: i32, y: i32, alpha: u8) {
+        let _ = self.surface.present_at(self.hwnd, x, y, alpha);
+    }
+
+    /// 交互重绘（hover / 键盘选中 / 鼠标离开）：内容变了才重画并提交。
+    fn render(&self, alpha: u8) {
+        self.paint();
+        self.present_at(self.current_x, self.current_y, alpha);
+    }
+
+    fn set_window_pos(&self, x: i32, y: i32) {
+        // SAFETY: hwnd 有效；只用于首尾强制置顶与合成，动画帧不调用。
         unsafe {
             let _ = SetWindowPos(
                 self.hwnd,
                 HWND_TOPMOST,
-                self.final_x,
-                self.final_y,
+                x,
+                y,
                 self.surface.width,
                 self.surface.height,
                 SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
         }
-        // 入场只移动窗口，不逐帧重绘：菜单内容在这 180ms 里不变，
-        // 每帧重画 GDI+ 文字反而会把帧率拖垮，形成肉眼可见的顿挫。
+    }
+
+    /// 入场动画：每帧只更新 `pptDst`，不逐帧重绘，也不重复置顶。
+    fn run_open_animation(&mut self, start: Instant) {
+        let duration = Duration::from_millis(ENTER_MS);
+        let guard = duration * ANIMATION_LIMIT;
+        let mut frames = 0u32;
+        let mut worst = Duration::from_millis(0);
+        loop {
+            let frame_start = Instant::now();
+            let t = (start.elapsed().as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0);
+            let eased = 1.0 - (1.0 - t) * (1.0 - t) * (1.0 - t);
+            self.current_y =
+                self.start_y + ((self.final_y - self.start_y) as f32 * eased).round() as i32;
+            self.current_x = self.final_x;
+            self.present_at(self.current_x, self.current_y, 255);
+            frames += 1;
+            worst = worst.max(frame_start.elapsed());
+            if t >= 1.0 || start.elapsed() >= guard {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(8));
+        }
+        self.current_x = self.final_x;
+        self.current_y = self.final_y;
+        self.set_window_pos(self.current_x, self.current_y);
+        self.present_at(self.current_x, self.current_y, 255);
         logging::note(
             ph_core::LOG_FILE_NAME,
             "菜单",
@@ -1289,6 +1263,26 @@ impl MenuState {
                 worst.as_millis()
             ),
         );
+    }
+
+    /// 显示后跑入场动画。
+    fn begin(&mut self) -> bool {
+        if CURRENT.load(Ordering::Acquire) != self.hwnd.0 as isize {
+            return false;
+        }
+        self.current_x = self.final_x;
+        self.current_y = self.start_y;
+        self.paint();
+        self.set_window_pos(self.current_x, self.current_y);
+        self.present_at(self.current_x, self.current_y, 255);
+        // 入场前先清一次等待圈：窗口刚出现时系统可能还挂着「正在启动」光标。
+        set_arrow_cursor();
+        // SAFETY: 无参数；把首帧交给 DWM 合成一次。
+        unsafe {
+            let _ = DwmFlush();
+        }
+        let start = Instant::now();
+        self.run_open_animation(start);
         // 动画期间线程没有处理鼠标消息，收尾再清一次，避免等待圈留到下一次鼠标移动。
         set_arrow_cursor();
         self.ready = true;
@@ -1335,31 +1329,20 @@ impl MenuState {
         }
         let start = Instant::now();
         let duration = Duration::from_millis(LEAVE_MS);
-        let limit = duration * ANIMATION_LIMIT;
+        let guard = duration * ANIMATION_LIMIT;
         let direction = if self.from_below { 1 } else { -1 };
         loop {
             let elapsed = start.elapsed();
-            if elapsed >= duration {
-                break;
-            }
             let t = (elapsed.as_secs_f32() / duration.as_secs_f32()).clamp(0.0, 1.0);
             let eased = t * t;
-            let y = self.final_y as f32 + direction as f32 * 8.0 * self.metrics.scale * eased;
+            let y = self.final_y
+                + (direction as f32 * 8.0 * self.metrics.scale * eased).round() as i32;
             let alpha = ((1.0 - t).clamp(0.0, 1.0) * 255.0).round() as u8;
-            // SAFETY: hwnd 有效；只移动并重绘。
-            unsafe {
-                let _ = SetWindowPos(
-                    self.hwnd,
-                    HWND_TOPMOST,
-                    self.final_x,
-                    y.round() as i32,
-                    self.surface.width,
-                    self.surface.height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
-                );
-            }
-            self.render(alpha);
-            if elapsed >= limit {
+            self.current_x = self.final_x;
+            self.current_y = y;
+            // 收起动画不改菜单内容，只需带透明度与位置提交，不必每帧重画 GDI+。
+            self.present_at(self.current_x, self.current_y, alpha);
+            if t >= 1.0 || elapsed >= guard {
                 break;
             }
             std::thread::sleep(Duration::from_millis(8));
@@ -1598,6 +1581,17 @@ unsafe extern "system" fn menu_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
             }
             LRESULT(0)
         }
+        WM_SETCURSOR => {
+            // 菜单里没有可编辑控件：只要落在卡片区域就明确设回箭头，
+            // 避免系统残留的「正在启动」等待圈在菜单上继续转。
+            if (lp.0 as u32 & 0xFFFF) == HTCLIENT {
+                set_arrow_cursor();
+                LRESULT(1)
+            } else {
+                // SAFETY: 未处理消息交回默认过程。
+                unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
+            }
+        }
         WM_NCHITTEST => {
             let sx = sign_extend_16((lp.0 as i32) & 0xFFFF);
             let sy = sign_extend_16(((lp.0 as i32) >> 16) & 0xFFFF);
@@ -1631,13 +1625,6 @@ unsafe extern "system" fn menu_wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPA
             state.close(false);
             LRESULT(0)
         }
-        WM_DESTROY => {
-            // SAFETY: 无参数；通知菜单线程结束。
-            unsafe {
-                PostQuitMessage(0);
-            }
-            LRESULT(0)
-        }
         _ => {
             // SAFETY: 未处理消息交回默认过程。
             unsafe { DefWindowProcW(hwnd, msg, wp, lp) }
@@ -1650,40 +1637,51 @@ fn sign_extend_16(value: i32) -> i32 {
     (value as i16) as i32
 }
 
-/// 从任意线程弹出菜单；立即返回，菜单在独立线程里创建与销毁。
+/// 预热 GDI+、窗口类与字体，避免第一次右键才付出初始化开销。
+pub fn warm_up() {
+    let _ = gdiplus_token();
+    let _ = ensure_class();
+    let _ = Fonts::new(1.0);
+}
+
+/// 丢弃旧菜单（立即销毁，不跑收起动画）。
+fn close_now(previous: isize) {
+    let hwnd = HWND(previous as *mut c_void);
+    // SAFETY: 旧窗口在调用线程上创建；先标 closing，防止销毁过程里 WM_ACTIVATE 重入。
+    let raw = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as *mut MenuState;
+    if !raw.is_null() {
+        // SAFETY: 指针来自存活的窗口状态；只在销毁前改一个标志位。
+        unsafe {
+            (*raw).closing = true;
+        }
+    }
+    // SAFETY: hwnd 是旧菜单窗口句柄；销毁触发 WM_NCDESTROY 释放状态。
+    unsafe {
+        let _ = DestroyWindow(hwnd);
+    }
+}
+
+/// 在当前线程弹出菜单；入场动画同步跑完后返回，菜单由调用线程的消息循环继续处理。
 ///
 /// `owner` 是接收 `WM_COMMAND` 的宿主窗口句柄（以 `isize` 传递，避免跨线程
 /// 传递裸 `HWND`）。同一时间只保留一份菜单；再次调用会立即销毁旧的。
+///
+/// 调用线程必须已运行消息循环（PowerHub 是隐藏宿主窗口线程）。在宿主线程上
+/// 直接创建可复用已预热的 GDI+ 资源，也避免每次右键新建线程带来的延迟。
 pub fn open_at_cursor(owner: isize, spec: MenuSpec) {
     if spec.items.is_empty() {
         return;
     }
     let previous = CURRENT.swap(0, Ordering::AcqRel);
     if previous != 0 {
-        // SAFETY: 这是旧菜单窗口句柄；投递 WM_CLOSE 让它立即销毁（不跑收起动画）。
-        unsafe {
-            let _ = PostMessageW(
-                HWND(previous as *mut c_void),
-                windows::Win32::UI::WindowsAndMessaging::WM_CLOSE,
-                WPARAM(0),
-                LPARAM(0),
-            );
-        }
+        close_now(previous);
     }
-    let spawned = std::thread::Builder::new()
-        .name(String::from("ph-tray-menu"))
-        .spawn(move || run_menu(owner, spec));
-    if let Err(error) = spawned {
-        logging::note(
-            ph_core::LOG_FILE_NAME,
-            "菜单",
-            &format!("菜单线程创建失败：{error}"),
-        );
-    }
+    run_menu(owner, spec);
 }
 
-/// 菜单线程主体。
+/// 菜单主体：创建窗口、显示、跑完入场动画后返回。
 fn run_menu(owner: isize, spec: MenuSpec) {
+    let started = Instant::now();
     if gdiplus_token().is_none() || !ensure_class() {
         return;
     }
@@ -1697,10 +1695,10 @@ fn run_menu(owner: isize, spec: MenuSpec) {
         return;
     };
     let mut metrics = layout_rows(&spec.items, scale);
-    let longest = spec
-        .items
-        .iter()
-        .map(|item| fonts.text_width(&item.label))
+    let labels: Vec<&str> = spec.items.iter().map(|item| item.label.as_str()).collect();
+    let longest = fonts
+        .measure_widths(&labels)
+        .into_iter()
         .fold(0.0_f32, f32::max);
     metrics.card_w = card_width_for(longest, scale);
     let work = work_area_for(cursor);
@@ -1741,6 +1739,8 @@ fn run_menu(owner: isize, spec: MenuSpec) {
         final_x,
         final_y,
         start_y,
+        current_x: final_x,
+        current_y: start_y,
         from_below,
         hover: None,
         pressed: None,
@@ -1752,7 +1752,7 @@ fn run_menu(owner: isize, spec: MenuSpec) {
         tracking: false,
     });
     let raw = Box::into_raw(state);
-    // SAFETY: 无父窗口、无菜单；lpParam 是本模块 Box，WM_NCCREATE 接收。
+    // SAFETY: 无菜单；lpParam 是本模块 Box，WM_NCCREATE 接收。
     let instance = match unsafe { GetModuleHandleW(None) } {
         Ok(instance) => instance,
         Err(error) => {
@@ -1768,6 +1768,11 @@ fn run_menu(owner: isize, spec: MenuSpec) {
             return;
         }
     };
+    let parent = if owner == 0 {
+        HWND::default()
+    } else {
+        HWND(owner as *mut c_void)
+    };
     let hwnd = match unsafe {
         CreateWindowExW(
             WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
@@ -1778,7 +1783,7 @@ fn run_menu(owner: isize, spec: MenuSpec) {
             start_y,
             window_w,
             window_h,
-            None,
+            parent,
             None,
             instance,
             Some(raw as *const c_void),
@@ -1805,26 +1810,32 @@ fn run_menu(owner: isize, spec: MenuSpec) {
     logging::note(
         ph_core::LOG_FILE_NAME,
         "菜单",
-        &format!("菜单弹出：{}×{} @ ({}, {})", card_w, card_h, card_x, card_y),
+        &format!(
+            "菜单弹出：{}×{} @ ({}, {})（准备 {} ms）",
+            card_w,
+            card_h,
+            card_x,
+            card_y,
+            started.elapsed().as_millis()
+        ),
     );
+    // 先显示并抢焦点，再跑动画：建资源与抢前台的开销不能吃掉入场时长。
+    // SAFETY: hwnd 有效；先显示再抢前台与焦点。
+    unsafe {
+        let _ = ShowWindow(hwnd, SW_SHOW);
+        if !SetForegroundWindow(hwnd).as_bool() {
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "菜单",
+                "未取得前台：Esc / 点别处关闭可能失效",
+            );
+        }
+        let _ = SetFocus(hwnd);
+    }
     if !state.begin() {
         // SAFETY: 窗口已创建；销毁会触发 WM_NCDESTROY 释放状态。
         unsafe {
             let _ = DestroyWindow(hwnd);
-        }
-        return;
-    }
-    let mut msg = MSG::default();
-    loop {
-        // SAFETY: msg 由系统填写；只取本线程消息。
-        let result = unsafe { GetMessageW(&mut msg, HWND::default(), 0, 0) };
-        if result.0 == -1 || result.0 == 0 {
-            break;
-        }
-        // SAFETY: msg 有效。
-        unsafe {
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
         }
     }
 }

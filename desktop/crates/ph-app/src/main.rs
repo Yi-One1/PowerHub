@@ -140,6 +140,8 @@ fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
     logging::rotate_on_start(ph_core::LOG_FILE_NAME);
     // 崩溃留证据：release 是 panic=abort，钩子是崩溃前唯一能写日志的地方。
     logging::install_panic_hook(ph_core::LOG_FILE_NAME);
+    // 预热菜单的 GDI+ / 窗口类 / 字体，第一次右键不再付初始化开销。
+    ph_shell::menu::warm_up();
     let mut app = App::new(&prepared, autostart, start_page);
 
     let Some(host) = Host::create(WINDOW_CLASS) else {
@@ -985,6 +987,11 @@ mod tests {
         ] {
             assert!(ps1_text.contains(needle), "预览脚本缺少：{needle}");
         }
+        assert_eq!(
+            ps1_text.matches("-ForegroundColor Cyan").count(),
+            5,
+            "四个步骤标题（[1/4]～[4/4]）与启动中提示统一用青色"
+        );
         assert!(
             !ps1_text.contains("PSVersionTable"),
             "脚本不再拦截 PowerShell 5.1，右键「使用 PowerShell 运行」可直接启动"
@@ -1515,14 +1522,30 @@ mod tests {
         );
         let presence = include_str!("../../ph-monitor/src/presence.rs");
         assert!(
-            presence.contains("keep_visible")
-                && presence.contains("fn keep_visible"),
-            "断开也保留的设备要靠 options.keep_visible 兜住，不能被收起"
+            presence.contains("fn tray_present") && presence.contains("filter_tray_visible"),
+            "托盘图标必须按统一的断连收起规则过滤"
+        );
+        assert!(
+            !presence.contains("fn keep_visible"),
+            "旧的 keep_visible 例外已退役；所有设备统一按断连时长收起托盘图标"
+        );
+        let worker = include_str!("worker.rs");
+        assert!(
+            worker.contains("presence::filter_tray_visible"),
+            "生成托盘图标时要走统一的托盘过滤函数"
         );
         let js = include_str!("../ui/dist/app.js");
         for needle in ["snap.state_label", "等待首次扫描"] {
             assert!(js.contains(needle), "卡片状态行缺少：{needle}");
         }
+        assert!(
+            !js.contains("device.hidden"),
+            "首页卡片始终保留，不许再按 hidden 过滤"
+        );
+        assert!(
+            js.contains("const devices = state.devices || [];"),
+            "首页应直接渲染 state.devices"
+        );
     }
 
     /// 设备状态：后端给状态词，前端只负责显示，不再自己按字段猜优先级。
@@ -1542,7 +1565,8 @@ mod tests {
         }
     }
 
-    /// 托盘菜单：窗口类必须带箭头光标，入场只移动窗口、不逐帧重绘。
+    /// 托盘菜单：窗口类与 WM_SETCURSOR 都把光标设回箭头；菜单在宿主线程创建，
+    /// 入场每帧只调一次 UpdateLayeredWindow（pptDst 同时移动窗口），不逐帧 SetWindowPos。
     #[test]
     fn tray_menu_cursor_and_entrance_contract_is_intact() {
         let menu = include_str!("../../ph-shell/src/menu.rs");
@@ -1551,10 +1575,28 @@ mod tests {
             "hCursor: arrow.unwrap_or_default()",
             "set_arrow_cursor",
             "SetCursor(arrow)",
+            "WM_SETCURSOR",
+            "fn present_at",
+            "self.present_at",
+            "measure_widths",
             "菜单入场",
+            "pub fn warm_up",
         ] {
             assert!(menu.contains(needle), "托盘菜单缺少：{needle}");
         }
+        assert!(
+            !menu.contains("ph-tray-menu") && !menu.contains("GetMessageW(&mut msg"),
+            "菜单必须在宿主消息循环线程上创建，不许每次右键新建线程和自建消息循环"
+        );
+        assert_eq!(
+            menu.matches("SetWindowPos(").count(),
+            1,
+            "动画帧只走 UpdateLayeredWindow 的 pptDst，SetWindowPos 只在首尾调用一次"
+        );
+        assert!(
+            include_str!("main.rs").contains("ph_shell::menu::warm_up()"),
+            "启动时要预热菜单资源，避免第一次右键才初始化 GDI+"
+        );
     }
 
     /// 开机自启默认开启：偏好默认值、启动时补写注册表、设置页默认态三处要一致。

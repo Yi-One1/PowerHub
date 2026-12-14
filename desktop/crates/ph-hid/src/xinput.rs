@@ -118,7 +118,7 @@ pub fn connected_slots() -> Vec<u32> {
 /// 读不到手柄时的统一读数。
 ///
 /// 手柄闲置会自动休眠、关机、超出范围，XInput 上无法区分，一律按"已断开"处理；
-/// 卡片由配置里的 `keep_visible` 决定是否保留，不靠这里猜。
+/// 首页卡片始终保留，托盘图标是否收起由统一的断连规则决定，不靠这里猜。
 fn missing_pad(slot: Option<u32>) -> Reading {
     let detail = match slot {
         Some(slot) => format!("手柄 {slot} · 已断开（休眠或超出范围）"),

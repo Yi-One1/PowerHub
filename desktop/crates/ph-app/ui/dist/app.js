@@ -1409,16 +1409,13 @@ function syncCloseBehavior() {
 function renderDevices() {
   if (dragState.id) return;
   const grid = $("#device-grid");
-  // 停用的设备也留在首页（变灰），否则删掉设置设备节后就没有重新启用的入口。
-  const devices = state.devices.filter((device) => !device.hidden);
+  // 首页卡片始终保留（含已断开、已停用）；断连只收起托盘图标，不隐藏卡片。
+  const devices = state.devices || [];
   grid.innerHTML = devices.map((device) => deviceCard(device)).join("");
   const empty = $("#devices-empty");
   empty.classList.toggle("hidden", devices.length > 0);
   if (!devices.length) {
-    const hidden = state.counts && state.counts.hidden ? state.counts.hidden : 0;
-    empty.innerHTML = hidden
-      ? `<strong>${hidden} 台设备均已收起</strong><span>插回设备或调整「断连多久后收起」后会自动回来。</span>`
-      : `<strong>没有设备</strong><span>设备清单为空，请检查数据目录里的 devices.json。</span>`;
+    empty.innerHTML = `<strong>没有设备</strong><span>设备清单为空，请检查数据目录里的 devices.json。</span>`;
   }
 }
 

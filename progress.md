@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-12-14　版本：**v2.4.0 已发布；工作区另有未发布改动**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.4.0 已发布；本轮 6 组改动（含顺手修复的自启重置）已完成，303 项测试通过、clippy 零警告，未升版本、未打包，等待用户验收。2.3.0 及更早的实现细节见 [`CHANGELOG.md`](CHANGELOG.md) 与 [`docs/`](docs/)。
+> 状态：2.4.0 已发布；本轮 6 组改动（含顺手修复的自启重置）与首轮验收提出的 3 项整改已完成，304 项测试通过、clippy 零警告，未升版本、未打包，等待用户复验。2.3.0 及更早的实现细节见 [`CHANGELOG.md`](CHANGELOG.md) 与 [`docs/`](docs/)。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 
 ## 一、当前状态
@@ -9,8 +9,8 @@
 | 项 | 值 |
 |---|---|
 | 版本 | **2.4.0**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳 `v2.4.0` 由单测锁死 |
-| 测试 | `cargo test --workspace` **303 项**（ph-app 101 / ph-core 41 / ph-hid 59 / ph-monitor 37 / ph-shell 65）；clippy 无警告 |
-| 未发布 | 6 组改动 + 自启重置修复，6 个代码 commit + 1 个文档 commit；未升版本、未打包、未推送，等待验收 |
+| 测试 | `cargo test --workspace` **304 项**（ph-app 102 / ph-core 41 / ph-hid 59 / ph-monitor 37 / ph-shell 65）；clippy 无警告 |
+| 未发布 | 6 组改动 + 自启重置修复 + 验收整改 3 项；未升版本、未打包、未推送，等待复验 |
 | 发布 | tag `v2.4.0` + GitHub Release：安装版 / 便携版 |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗、六点手柄拖动排序；24h 电量曲线 |
 | 产物 | `dist/电量中枢PowerHub-v2.4.0-setup.exe`（1,304,339 字节）/ `-portable.exe`（3,486,208 字节）；v2.3.0 移入 `dist/历史版本/` |
@@ -206,3 +206,17 @@
 
 - 状态：**等待用户逐项验收**；验收有问题先修，用户回复「没问题」后再按用户安排做收尾（升版本 / 打包 / 发布等）。
 - 注意：e2e 测试预览脚本时关闭了本机正在运行的安装版 PowerHub，测试后未自动重启。
+
+## 十、验收整改（2026-12-14）
+
+首轮验收提出 3 项问题，均已修复并补测试：
+
+| 项 | 问题 | 处理 |
+|---|---|---|
+| 1 | 托盘右键菜单弹出慢、鼠标短暂转圈、入场动画分两段 | 菜单改回在宿主消息循环线程创建（去掉每次右键新建线程）；启动预热 GDI+ / 窗口类 / 字体；文案一次测量；入场 / 收起每帧只调 `UpdateLayeredWindow` 的 `pptDst`，不再逐帧 `SetWindowPos`；窗口类 + `WM_SETCURSOR` 都强制箭头光标 |
+| 2 | 首页始终显示卡片，但断开设备不在托盘 | 按用户确认：**首页卡片始终保留**（含已断开、已停用），**托盘图标按「断连多久后收起」设置自动收起**；`options.keep_visible` 退役，所有设备统一按设置收起；设置文案改为「只影响托盘图标」 |
+| 3 | 预览脚本步骤文字颜色 | `[1/4]`～`[4/4]` 等步骤标题改用青色 `Cyan`；保留 BOM + CRLF |
+
+- 契约测试更新：`tray_menu_cursor_and_entrance_contract_is_intact`（宿主线程、`present_at`、`WM_SETCURSOR`、`warm_up`、SetWindowPos 只调用一次）；`gamepad_link_contract_is_intact`（首页不按 `hidden` 过滤、托盘走 `filter_tray_visible`、`keep_visible` 退役）；`preview_script_is_utf8_bom_and_crlf`（5 处青色步骤）。
+- 新增测试：`tray_icon_auto_hides_offline_device_after_configured_time`、`legacy_keep_visible_option_no_longer_keeps_tray_icon`、`home_keeps_all_devices_after_tray_auto_hide_expires`。
+- 状态：**等待用户复验**；复验通过后再按用户安排收尾。

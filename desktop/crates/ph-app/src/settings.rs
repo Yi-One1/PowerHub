@@ -376,14 +376,14 @@ fn monitor_section(prefs: &Preferences, defaults: &Preferences) -> Section {
             Row::new(
                 "auto_hide_offline",
                 "自动收起断连设备",
-                "长时间读不到的设备不再占面板与托盘",
+                "长时间读不到的设备从托盘收起；首页卡片始终保留",
                 toggle("auto_hide_offline", prefs.auto_hide_offline),
             )
             .at_defaults(prefs.auto_hide_offline == defaults.auto_hide_offline),
             Row::new(
                 "offline_hide_seconds",
                 "断连多久后收起",
-                "从最后一次被看见开始计时",
+                "从最后一次被看见开始计时，只影响托盘图标",
                 segment(
                     "offline_hide_seconds",
                     json!(prefs.offline_hide_seconds),

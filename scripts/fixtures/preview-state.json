@@ -44,7 +44,6 @@
       "type_label": "鼠标",
       "device_type": "mouse",
       "enabled": true,
-      "hidden": false,
       "color": "#0A84FF",
       "style": "ring",
       "tray_visible": true,
@@ -80,7 +79,6 @@
       "type_label": "键盘",
       "device_type": "keyboard",
       "enabled": true,
-      "hidden": false,
       "color": "#7C5CFF",
       "style": "bar",
       "tray_visible": true,
@@ -109,7 +107,6 @@
       "type_label": "耳机",
       "device_type": "headset",
       "enabled": true,
-      "hidden": false,
       "color": "#2FC48A",
       "style": "number",
       "tray_visible": true,
@@ -143,7 +140,6 @@
       "type_label": "手柄",
       "device_type": "gamepad",
       "enabled": true,
-      "hidden": false,
       "color": "#FF9F0A",
       "style": "ring",
       "tray_visible": true,
@@ -168,8 +164,7 @@
     "total": 4,
     "enabled": 4,
     "online": 3,
-    "readable": 3,
-    "hidden": 0
+    "readable": 3
   },
   "last_sync": 1797163192,
   "now": 1797163200,
@@ -281,7 +276,7 @@
               {
                 "id": "auto_hide_offline",
                 "label": "自动收起断连设备",
-                "description": "长时间读不到的设备不再占面板与托盘",
+                "description": "长时间读不到的设备从托盘收起；首页卡片始终保留",
                 "hideLabel": false,
                 "atDefaults": true,
                 "enabledWhen": null,
@@ -300,7 +295,7 @@
               {
                 "id": "offline_hide_seconds",
                 "label": "断连多久后收起",
-                "description": "从最后一次被看见开始计时",
+                "description": "从最后一次被看见开始计时，只影响托盘图标",
                 "hideLabel": false,
                 "atDefaults": true,
                 "enabledWhen": {

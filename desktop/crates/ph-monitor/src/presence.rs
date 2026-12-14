@@ -1,7 +1,8 @@
-//! 在线判定：断连多久之后，这台设备就不该再占着面板和托盘的坑位。
+//! 在线判定：断连多久之后，这台设备的托盘图标就不该再占坑位。
 //!
-//! 刻意做成纯函数：面板、托盘、设置页三处共用同一套规则，口径必须完全一致，
-//! 而且可以脱离硬件单测（喂几个 [`Snapshot`] 就能验收）。
+//! 首页卡片始终保留，不按断连收起；只有托盘图标按这套规则自动收起。
+//! 刻意做成纯函数：托盘与测试共用同一套规则，可脱离硬件单测
+//! （喂几个 [`Snapshot`] 就能验收）。
 
 use std::collections::HashMap;
 
@@ -66,37 +67,25 @@ pub fn effective_hide_seconds(prefs: &Preferences) -> i64 {
     prefs.offline_hide_seconds.max(1)
 }
 
-/// 配置里 `options.keep_visible = true` 的设备：断开也不收起，卡片留着标「已断开」。
+/// 这台设备的托盘图标是否还在：在线 / 休眠始终在，其余按「断连多久后收起」判定。
 #[must_use]
-fn keep_visible(device: &DeviceConfig) -> bool {
-    device
-        .options
-        .get("keep_visible")
-        .and_then(serde_json::Value::as_bool)
-        .unwrap_or(false)
-}
-
-/// 这台设备该不该出现在界面上：`keep_visible` 的设备断开也留着，
-/// 其余按「断连多久收起」判定。
-#[must_use]
-pub fn device_present(
+pub fn tray_present(
     device: &DeviceConfig,
     snapshot: Option<&Snapshot>,
     prefs: &Preferences,
     now: f64,
 ) -> bool {
-    keep_visible(device)
-        || is_present(
-            snapshot,
-            now,
-            effective_hide_seconds(prefs),
-            prefs.last_seen.get(&device.id).copied(),
-        )
+    is_present(
+        snapshot,
+        now,
+        effective_hide_seconds(prefs),
+        prefs.last_seen.get(&device.id).copied(),
+    )
 }
 
-/// 按「自动收起断连设备」规则过滤出要显示的设备。
+/// 按「自动收起断连设备」规则过滤出仍应在托盘显示的已启用设备。
 #[must_use]
-pub fn filter_visible<'a>(
+pub fn filter_tray_visible<'a>(
     devices: &'a [DeviceConfig],
     snapshots: &HashMap<String, Snapshot>,
     prefs: &Preferences,
@@ -105,23 +94,7 @@ pub fn filter_visible<'a>(
     devices
         .iter()
         .filter(|device| {
-            device.enabled && device_present(device, snapshots.get(&device.id), prefs, now)
-        })
-        .collect()
-}
-
-/// 被收起的设备，用于页脚提示"另有 N 台已断开"。
-#[must_use]
-pub fn hidden_devices<'a>(
-    devices: &'a [DeviceConfig],
-    snapshots: &HashMap<String, Snapshot>,
-    prefs: &Preferences,
-    now: f64,
-) -> Vec<&'a DeviceConfig> {
-    devices
-        .iter()
-        .filter(|device| {
-            device.enabled && !device_present(device, snapshots.get(&device.id), prefs, now)
+            device.enabled && tray_present(device, snapshots.get(&device.id), prefs, now)
         })
         .collect()
 }
@@ -158,7 +131,7 @@ pub fn ordered_devices<'a>(
     ranked.into_iter().map(|(_, _, device)| device).collect()
 }
 
-/// 托盘可见设备：剔除被用户隐藏的设备（主界面不受影响）。
+/// 托盘可见设备：剔除被用户隐藏的设备（首页始终显示，不受此影响）。
 #[must_use]
 pub fn tray_visible_devices<'a>(
     devices: &[&'a DeviceConfig],
@@ -261,7 +234,8 @@ mod tests {
     }
 
     #[test]
-    fn filter_visible_and_hidden_split_by_expiry_and_enabled() {        let devices = vec![device("a", true), device("b", true), device("c", false)];
+    fn tray_filter_follows_expiry_and_enabled() {
+        let devices = vec![device("a", true), device("b", true), device("c", false)];
         let mut snapshots = HashMap::new();
         snapshots.insert("a".to_string(), online("a", 100.0));
         snapshots.insert("b".to_string(), offline("b", 100.0));
@@ -270,25 +244,20 @@ mod tests {
             ..Preferences::default()
         };
 
-        let visible = filter_visible(&devices, &snapshots, &prefs, 105.0);
+        let visible = filter_tray_visible(&devices, &snapshots, &prefs, 105.0);
         assert_eq!(
             visible.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
             vec!["a", "b"]
         );
-        let visible = filter_visible(&devices, &snapshots, &prefs, 120.0);
+        let visible = filter_tray_visible(&devices, &snapshots, &prefs, 120.0);
         assert_eq!(
             visible.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
             vec!["a"]
         );
-        let hidden = hidden_devices(&devices, &snapshots, &prefs, 120.0);
-        assert_eq!(
-            hidden.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
-            vec!["b"]
-        );
     }
 
     #[test]
-    fn keep_visible_device_never_gets_hidden() {
+    fn legacy_keep_visible_option_no_longer_keeps_tray_icon() {
         let mut pad = device("pad", true);
         pad.options
             .insert("keep_visible".into(), serde_json::Value::Bool(true));
@@ -301,15 +270,10 @@ mod tests {
             ..Preferences::default()
         };
 
-        let visible = filter_visible(&devices, &snapshots, &prefs, 500.0);
-        assert_eq!(
-            visible.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
-            vec!["pad"]
-        );
-        let hidden = hidden_devices(&devices, &snapshots, &prefs, 500.0);
-        assert_eq!(
-            hidden.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
-            vec!["b"]
+        let visible = filter_tray_visible(&devices, &snapshots, &prefs, 500.0);
+        assert!(
+            visible.is_empty(),
+            "所有设备都按断连时长收起托盘图标；首页卡片保留不靠这个旧选项"
         );
     }
 

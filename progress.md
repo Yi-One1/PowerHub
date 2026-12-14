@@ -141,4 +141,6 @@
 - 已确认 `AGENTS.md`、`.workbuddy/`、`data/`、`dist/`、`desktop/target/`、`desktop/crates/ph-app/gen/` 均在 `.gitignore`，未入库。
 - 已用 `git grep` 扫描已跟踪文本：无个人绝对路径、用户名、Token 或密钥；命中的 `C:\Users\Me` / `C:\Users\me` 是单测示例路径。
 - 已检查 `docs/images/powerhub-devices.png` 与 `docs/design/` 选型图：都是示例设备名与界面，无隐私信息。
-- 待用户确认的清理项：见收尾汇报清单（只列不删；保留构建缓存、`dist/` 当前版本与 `dist/历史版本/` 全部安装包）。
+- **清理已执行（用户确认后）**：删除 `dist/验证包/`（2.2.2 验证副本）、`%TEMP%\powerhub-update-*.exe`（3 个）、`%TEMP%\powerhub-build-2.2.2.log`、`%TEMP%\ph-test-250.log` 与 `ph-build-250.log`。
+- **保留**：`desktop/target/` 构建缓存、`dist/` 当前 2.5.0 安装包、`dist/历史版本/` 全部安装包（含 v2.4.0）、`data/` 与 AppData 项目数据。
+- **发布结果**：GitHub Release <https://github.com/Yi-One1/PowerHub/releases/tag/v2.5.0> 已创建；线上资产为 `PowerHub-v2.5.0-setup.exe`（1,305,738 字节，sha256 `1f8c51c9db127b42da374688410c8f4022621f8a8d077bb462c668d5a10327ab`）与 `PowerHub-v2.5.0-portable.exe`（3,487,744 字节，sha256 `5f8029fa14ef854b4b2522599605ae3071a079e647332dadba26b89eac652a43`）。

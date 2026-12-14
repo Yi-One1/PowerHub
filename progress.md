@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
-> 更新：2026-12-14　版本：**v2.4.0 已发布**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.4.0 六组全部落地、294 项测试通过、clippy 零警告，已打包发布。2.3.0 及更早的实现细节见 [`CHANGELOG.md`](CHANGELOG.md) 与 [`docs/`](docs/)。
+> 更新：2026-12-14　版本：**v2.4.0 已发布；工作区另有未发布改动**　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：2.4.0 已发布；本轮 6 组改动（含顺手修复的自启重置）已完成，303 项测试通过、clippy 零警告，未升版本、未打包，等待用户验收。2.3.0 及更早的实现细节见 [`CHANGELOG.md`](CHANGELOG.md) 与 [`docs/`](docs/)。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 
 ## 一、当前状态
@@ -9,7 +9,8 @@
 | 项 | 值 |
 |---|---|
 | 版本 | **2.4.0**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳 `v2.4.0` 由单测锁死 |
-| 测试 | `cargo test --workspace` **294 项**（ph-app 94 / ph-core 41 / ph-hid 59 / ph-monitor 35 / ph-shell 65）；clippy 无警告 |
+| 测试 | `cargo test --workspace` **303 项**（ph-app 101 / ph-core 41 / ph-hid 59 / ph-monitor 37 / ph-shell 65）；clippy 无警告 |
+| 未发布 | 6 组改动 + 自启重置修复，6 个代码 commit + 1 个文档 commit；未升版本、未打包、未推送，等待验收 |
 | 发布 | tag `v2.4.0` + GitHub Release：安装版 / 便携版 |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗、六点手柄拖动排序；24h 电量曲线 |
 | 产物 | `dist/电量中枢PowerHub-v2.4.0-setup.exe`（1,304,339 字节）/ `-portable.exe`（3,486,208 字节）；v2.3.0 移入 `dist/历史版本/` |
@@ -173,3 +174,35 @@
 - 预览脚本一次性改了未提交的 `app.js`，再用 `git checkout` 还原，把整份拖动重写丢掉；改未提交文件前先 commit 或备份。
 - `gap: 10px` 违反 4px 网格契约（契约测试逐行扫 CSS）。
 - 夹具缺 `settings` 字段时 `renderSettings` 早退，首页重置按钮永远灰着，容易误判成代码 bug。
+
+## 九、未发布改动（2026-12-14）
+
+用户提出 6 项改动，按「改 → 加测试 → 更新文档 → 本地 commit」推进；另顺手修复了验收中发现的「启动与关闭」恢复默认不回默认值问题。**未升版本、未打包、未推送**，等待用户验收后再按安排收尾。
+
+| 组 | 内容 | 提交 |
+|---|---|---|
+| 1 | 托盘右键菜单：补窗口类箭头光标 + 显式 `SetCursor`；入场动画去掉逐帧 GDI+ 重绘，只移动窗口 | `ddd5117` |
+| 2 | 设备状态统一：新增 `DeviceState` 与优先级，卡片 / 托盘 / 日志共用一套词；未扫描显示「等待首次扫描」 | `acb101c` |
+| 3 | 设置 → 外观：主题区按 Barline 对齐（磁贴悬停、色块悬停放大、选中描边、亮色与柔和强调色分离、去掉行说明）；导航「显示与主题」改名「外观」 | `0073f97` |
+| 4 | 光标语义：内容区可点控件手型、标题栏按钮箭头、输入 I 形、拖动柄 `grab` / `grabbing` | `aff65f8` |
+| 5 | `1. 一键启动预览.ps1`：关闭所有 PowerHub（含安装版）、调试构建、实时跟随日志、终端与软件互相退出 | `6594383` |
+| 6 | 顺手修复：设置「启动与关闭」恢复默认时，开机自启回到默认「开」，并只在需要时同步注册表 | `cfc88b3` |
+
+### 关键实现与理由
+
+- **托盘卡顿 / 转圈**：根因有两处——菜单窗口类没有 `hCursor`，以及入场动画每帧重新 `render(255)` 走一遍 GDI+。现在窗口类挂 `IDC_ARROW`，显示 / 聚焦 / 入场结束后显式 `SetCursor`；入场只移动窗口，不再逐帧重绘。实测 21 帧 / 181 ms / 单帧最慢 1 ms。
+- **设备状态只统一显示层**：`DeviceState` 优先级固定为 `Offline > Sleeping > Charging > Low > Online > Normal`；`Snapshot::state()` 是唯一判定，`state_label()` / `status_text()` 与托盘充电态都走它。硬件能力差异保留：手柄不输出电量、无链路设备只显示「已断开」、未扫描显示「等待首次扫描」。
+- **主题双轨**：色块用 Barline 的五套亮色（`--raw-*`），实际着色用对应的柔和色（`--accent`）；磁贴悬停改 `--nav-hover` + `--line-strong`，色块悬停 `scale(1.06)`，选中只描边不改尺寸，禁用只淡化色块。Barline 源码只读参考，未修改。
+- **光标按主流做法**：内容区 `button:not(:disabled):not(.tb-btn)`、`[role="button"]`、可用的滑块 / 颜色输入为手型；标题栏 `.tb-btn` 保持箭头；禁用态回箭头；文本输入 I 形；拖动柄 `grab`，拖动中 `grabbing`。
+- **预览脚本生命周期**：PowerShell 用 Job Object（`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`）绑定子进程；日志用 300 ms 轮询 + `FileShare.ReadWrite` 跟随，不阻塞 `Get-Content -Wait`；脚本文件保持 UTF-8 BOM + CRLF。e2e 已验证「软件退出 → 终端退出」与「终端关闭 → 软件退出」两个方向。
+- **自启恢复默认**：`reset_prefs_section("startup")` 改读 `Preferences::default()`；`reset_section` 先算新偏好，只有 `autostart` 真变化时才写注册表，避免无意义写入。
+
+### 文档与 skill
+
+- 仓库内：README（外观、状态词、预览脚本、303 项测试）、CHANGELOG「未发布」段、PROJECT-DESIGN 第九节、`scripts/fixtures/preview-state.json`。
+- 仓库外：`C:\Users\caihongyi\.agents\skills\win11-desktop-ui-standards\SKILL.md`（主题区、光标语义、反模式）；`references\acceptance-checklist.md`（主题项更新，新增第 38 条光标语义，共 38 条）。
+
+### 验收与收尾
+
+- 状态：**等待用户逐项验收**；验收有问题先修，用户回复「没问题」后再按用户安排做收尾（升版本 / 打包 / 发布等）。
+- 注意：e2e 测试预览脚本时关闭了本机正在运行的安装版 PowerHub，测试后未自动重启。

@@ -1515,8 +1515,25 @@ mod tests {
             "断开也保留的设备要靠 options.keep_visible 兜住，不能被收起"
         );
         let js = include_str!("../ui/dist/app.js");
-        for needle in ["level === null ? \"在线\"", "offline ? \"已断开\""] {
+        for needle in ["snap.state_label", "等待首次扫描"] {
             assert!(js.contains(needle), "卡片状态行缺少：{needle}");
+        }
+    }
+
+    /// 设备状态：后端给状态词，前端只负责显示，不再自己按字段猜优先级。
+    #[test]
+    fn device_state_words_are_unified() {
+        let js = include_str!("../ui/dist/app.js");
+        for needle in ["snap.state", "snap.state_label", "等待首次扫描"] {
+            assert!(js.contains(needle), "卡片没有使用后端状态：{needle}");
+        }
+        assert!(
+            !js.contains("low_battery_threshold"),
+            "卡片状态不应再由前端阈值推断"
+        );
+        let model = include_str!("../../ph-monitor/src/model.rs");
+        for needle in ["已断开", "休眠中", "充电中", "低电", "在线", "正常"] {
+            assert!(model.contains(needle), "统一状态词缺少：{needle}");
         }
     }
 

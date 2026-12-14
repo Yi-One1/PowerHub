@@ -1424,16 +1424,22 @@ function renderDevices() {
 function deviceCard(device) {
   const snap = device.snapshot;
   const level = snap && snap.level !== null ? Number(snap.level) : null;
-  const charging = !!(snap && snap.charging);
-  const online = snap ? !!snap.online : false;
-  const sleeping = !!(snap && snap.sleeping);
-  const offline = !snap || !online;
-  const low = level !== null && level <= state.prefs.low_battery_threshold && !charging;
-
   const disabled = !device.enabled;
-  const kind = disabled ? "disabled" : offline ? "offline" : charging ? "charging" : low ? "low" : sleeping ? "sleeping" : "normal";
-  const statusLabel = disabled ? "已停用" : offline ? "已断开" : charging ? "充电中" : low ? "低电" : sleeping ? "休眠中" : level === null ? "在线" : "正常";
-  const color = disabled || offline ? "var(--ink-3)" : charging ? "var(--ok)" : low ? "var(--danger)" : device.color;
+  const pending = !snap;
+  const state = snap && snap.state ? snap.state : (snap && snap.online ? "normal" : "offline");
+  const kind = disabled ? "disabled" : pending ? "pending" : state;
+  const stateLabel = disabled
+    ? "已停用"
+    : pending
+      ? "等待首次扫描"
+      : snap.state_label || (state === "offline" ? "已断开" : "正常");
+  const color = disabled || kind === "offline"
+    ? "var(--ink-3)"
+    : kind === "charging"
+      ? "var(--ok)"
+      : kind === "low"
+        ? "var(--danger)"
+        : device.color;
 
   const link = snap && snap.link ? snap.link : "";
   const metaLeft = [device.type_label, link].filter(Boolean).join(" · ");
@@ -1453,7 +1459,7 @@ function deviceCard(device) {
       </div>
       <div class="device-meta">
         <span class="meta-left">${escapeHtml(metaLeft)}</span>
-        <span class="meta-status ${kind}"><i class="dot"></i>${escapeHtml(statusLabel)}</span>
+        <span class="meta-status ${kind}"><i class="dot"></i>${escapeHtml(stateLabel)}</span>
       </div>
       ${chart(snap, color)}
       <div class="device-foot">

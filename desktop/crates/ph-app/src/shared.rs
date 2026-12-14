@@ -470,6 +470,8 @@ fn snapshot_view(snapshot: &Snapshot, prefs: &Preferences, now: f64) -> Value {
         "charging": snapshot.display_charging(),
         "online": snapshot.online,
         "sleeping": snapshot.sleeping,
+        "state": snapshot.state(prefs.low_battery_threshold).as_str(),
+        "state_label": snapshot.state_label(prefs.low_battery_threshold),
         "link": snapshot.link_label(),
         "source": snapshot.source_label(),
         "detail": snapshot.detail,
@@ -570,6 +572,28 @@ mod tests {
         assert!(types.contains("keyboard"));
         assert!(types.contains("headset"));
         assert!(types.contains("gamepad"));
+    }
+
+    #[test]
+    fn snapshot_view_exposes_unified_state() {
+        use ph_hid::LINK_WIRELESS;
+
+        let prefs = Preferences::default();
+        let mut snapshot = Snapshot::empty("d");
+        snapshot.online = true;
+        snapshot.level = Some(80);
+        snapshot.link = LINK_WIRELESS.to_string();
+
+        let view = snapshot_view(&snapshot, &prefs, 100.0);
+        assert_eq!(view["state"], "normal");
+        assert_eq!(view["state_label"], "正常");
+        assert_eq!(view["status"], "2.4G · 正常");
+
+        snapshot.level = Some(8);
+        let view = snapshot_view(&snapshot, &prefs, 100.0);
+        assert_eq!(view["state"], "low");
+        assert_eq!(view["state_label"], "低电");
+        assert_eq!(view["status"], "2.4G · 低电");
     }
 
     #[test]

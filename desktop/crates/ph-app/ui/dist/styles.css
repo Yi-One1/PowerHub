@@ -402,6 +402,7 @@ symbol { overflow: visible; }
 .meta-status.sleeping .dot { background: var(--warn); }
 .meta-status.offline { color: var(--ink-3); }
 .meta-status.disabled { color: var(--ink-3); }
+.meta-status.pending { color: var(--ink-2); }
 
 .chart { height: 40px; margin-top: 8px; }
 .chart.empty { display: flex; align-items: center; justify-content: center; }

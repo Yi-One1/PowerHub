@@ -12,7 +12,7 @@ use ph_core::config::{DeviceConfig, DeviceRegistry};
 use ph_core::prefs::{Preferences, THEME_DARK, THEME_SYSTEM};
 use ph_hid::info::enumerate_devices;
 use ph_monitor::presence;
-use ph_monitor::{Monitor, Snapshot};
+use ph_monitor::{DeviceState, Monitor, Snapshot};
 use ph_shell::icon::{render_battery_icon, tray_style_from, IconSpec, TrayStyle};
 use ph_shell::menu::system_is_dark;
 use ph_shell::{fullscreen, logging};
@@ -212,7 +212,8 @@ pub fn tray_items(
                     let spec = IconSpec {
                         level: snapshot.display_level(),
                         color: &color,
-                        charging: snapshot.display_charging() == Some(true),
+                        // 图标与状态词共用同一优先级：休眠中的旧充电位不再画充电标记。
+                        charging: snapshot.state(prefs.low_battery_threshold) == DeviceState::Charging,
                         offline: !snapshot.online,
                         style,
                         on_dark,
@@ -302,6 +303,30 @@ mod tests {
         let items = tray_items(&registry, &prefs, &HashMap::new());
         assert!(items[0].tooltip.contains("等待首次扫描"));
         assert_eq!(items[0].id, "logitech-gpx-superlight");
+    }
+
+    #[test]
+    fn tray_tooltip_uses_unified_state_words() {
+        let registry = registry();
+        let prefs = Preferences::default();
+        let id = "logitech-gpx-superlight";
+
+        let mut low = online_snapshot(id, 8);
+        low.link = ph_hid::LINK_WIRELESS.to_string();
+        let mut snapshots = HashMap::new();
+        snapshots.insert(id.to_string(), low);
+        let items = tray_items(&registry, &prefs, &snapshots);
+        let item = items.iter().find(|item| item.id == id).unwrap();
+        assert!(item.tooltip.contains("低电"), "{}", item.tooltip);
+        assert!(!item.tooltip.contains("电量偏低"), "{}", item.tooltip);
+
+        let mut offline = Snapshot::empty(id);
+        offline.online = false;
+        snapshots.insert(id.to_string(), offline);
+        let items = tray_items(&registry, &prefs, &snapshots);
+        let item = items.iter().find(|item| item.id == id).unwrap();
+        assert!(item.tooltip.contains("已断开"), "{}", item.tooltip);
+        assert!(!item.tooltip.contains("未连接"), "{}", item.tooltip);
     }
 
     #[test]

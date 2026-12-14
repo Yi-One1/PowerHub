@@ -29,6 +29,54 @@ fn link_label(link: &str) -> String {
 /// 历史曲线上的一个点：`(秒级时间戳, 电量百分比)`。
 pub type HistoryPoint = (i64, u8);
 
+/// 界面上显示的设备状态。
+///
+/// 优先级固定为：已断开 > 休眠中 > 充电中 > 低电 > 在线（无电量）> 正常。
+/// 硬件能报什么由协议决定，但同一状态在卡片、托盘与日志里必须用同一个词。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceState {
+    /// 未连接 / 已关闭。
+    Offline,
+    /// 设备在，但当前不应答（罗技 HID++ 超时等）。
+    Sleeping,
+    /// 正在充电；充电时的 50% 占位符也归到这里。
+    Charging,
+    /// 电量不高于阈值。
+    Low,
+    /// 设备在线，但协议不给电量数字。
+    Online,
+    /// 在线且电量正常。
+    Normal,
+}
+
+impl DeviceState {
+    /// 稳定的机器名，供前端 CSS / 脚本判断。
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Offline => "offline",
+            Self::Sleeping => "sleeping",
+            Self::Charging => "charging",
+            Self::Low => "low",
+            Self::Online => "online",
+            Self::Normal => "normal",
+        }
+    }
+
+    /// 用户看到的中文状态词。
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Offline => "已断开",
+            Self::Sleeping => "休眠中",
+            Self::Charging => "充电中",
+            Self::Low => "低电",
+            Self::Online => "在线",
+            Self::Normal => "正常",
+        }
+    }
+}
+
 /// 一台设备的当前状态。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Snapshot {
@@ -130,38 +178,43 @@ impl Snapshot {
         self.level
     }
 
-    /// 一行状态文案。
+    /// 当前状态；优先级见 [`DeviceState`]。
     #[must_use]
-    pub fn status_text(&self, low_threshold: i64) -> String {
+    pub fn state(&self, low_threshold: i64) -> DeviceState {
         if !self.online {
-            return String::from("未连接");
+            return DeviceState::Offline;
         }
         if self.sleeping {
-            return String::from("休眠中");
+            return DeviceState::Sleeping;
+        }
+        if self.display_charging() == Some(true) {
+            return DeviceState::Charging;
+        }
+        match self.level {
+            Some(level) if i64::from(level) <= low_threshold => DeviceState::Low,
+            Some(_) => DeviceState::Normal,
+            None => DeviceState::Online,
+        }
+    }
+
+    /// 当前状态的中文词。
+    #[must_use]
+    pub fn state_label(&self, low_threshold: i64) -> &'static str {
+        self.state(low_threshold).label()
+    }
+
+    /// 一行状态文案：链路 + 统一状态词。断开时不带链路，避免残留旧链路。
+    #[must_use]
+    pub fn status_text(&self, low_threshold: i64) -> String {
+        let state = self.state(low_threshold);
+        if state == DeviceState::Offline {
+            return state.label().to_string();
         }
         let link = self.link_label();
-        if self.display_charging() == Some(true) {
-            return if link.is_empty() {
-                String::from("充电中")
-            } else {
-                format!("{link} · 充电中")
-            };
-        }
-        let Some(level) = self.level else {
-            // 读不到电量时，链路本身就是唯一拿得出手的真实信息。
-            return if link.is_empty() {
-                String::from("暂无电量")
-            } else {
-                format!("{link} 连接")
-            };
-        };
-        if i64::from(level) <= low_threshold {
-            return String::from("电量偏低");
-        }
         if link.is_empty() {
-            String::from("使用中")
+            state.label().to_string()
         } else {
-            format!("{link} 连接")
+            format!("{link} · {}", state.label())
         }
     }
 
@@ -219,33 +272,72 @@ mod tests {
     }
 
     #[test]
-    fn status_text_prioritises_charging_offline_and_sleep() {
+    fn state_priority_is_offline_sleeping_charging_low_online_normal() {
+        use DeviceState::{Charging, Low, Normal, Offline, Online, Sleeping};
+
+        let mut item = snapshot(Some(80), Some(true));
+        assert_eq!(item.state(20), Charging);
+        assert_eq!(item.state_label(20), "充电中");
+
+        // 休眠优先于充电：休眠时保留的充电位可能是上一次的旧值。
+        item.sleeping = true;
+        assert_eq!(item.state(20), Sleeping);
+
+        item.sleeping = false;
+        item.online = false;
+        assert_eq!(item.state(20), Offline);
+
+        item.online = true;
+        item.charging = Some(false);
+        item.level = Some(8);
+        assert_eq!(item.state(20), Low);
+        assert_eq!(item.state_label(20), "低电");
+
+        item.level = None;
+        assert_eq!(item.state(20), Online);
+        assert_eq!(item.state_label(20), "在线");
+
+        item.level = Some(80);
+        assert_eq!(item.state(20), Normal);
+        assert_eq!(item.state_label(20), "正常");
+    }
+
+    #[test]
+    fn status_text_uses_unified_state_words() {
         let mut item = snapshot(Some(80), Some(true));
         assert_eq!(item.status_text(20), "2.4G · 充电中");
 
         item.charging = Some(false);
-        assert_eq!(item.status_text(20), "2.4G 连接");
-        assert_eq!(item.status_text(90), "电量偏低");
+        assert_eq!(item.status_text(20), "2.4G · 正常");
+        assert_eq!(item.status_text(90), "2.4G · 低电");
 
         item.level = None;
         item.charging = None;
-        assert_eq!(item.status_text(20), "2.4G 连接");
+        assert_eq!(item.status_text(20), "2.4G · 在线");
 
         item.sleeping = true;
-        assert_eq!(item.status_text(20), "休眠中");
+        assert_eq!(item.status_text(20), "2.4G · 休眠中");
 
         item.sleeping = false;
         item.online = false;
-        assert_eq!(item.status_text(20), "未连接");
+        assert_eq!(item.status_text(20), "已断开");
     }
 
     #[test]
     fn status_text_without_link_is_short() {
         let mut item = snapshot(None, None);
         item.link = String::new();
-        assert_eq!(item.status_text(20), "暂无电量");
+        assert_eq!(item.status_text(20), "在线");
         item.level = Some(90);
-        assert_eq!(item.status_text(20), "使用中");
+        assert_eq!(item.status_text(20), "正常");
+    }
+
+    #[test]
+    fn charging_placeholder_state_is_charging_without_number() {
+        let item = snapshot(Some(50), None);
+        assert_eq!(item.state(20), DeviceState::Charging);
+        assert_eq!(item.display_level(), None);
+        assert_eq!(item.status_text(20), "2.4G · 充电中");
     }
 
     #[test]

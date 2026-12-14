@@ -56,7 +56,7 @@
         "link": "2.4G",
         "source": "HID++",
         "detail": "HID++ 2.0 · PRO X SUPERLIGHT",
-        "status": "2.4G 连接",
+        "status": "2.4G · 正常",
         "updated_at": 1797163192,
         "age": "刚刚同步",
         "history": [
@@ -68,7 +68,9 @@
           [1797146400, 70],
           [1797156000, 69],
           [1797162000, 68]
-        ]
+        ],
+        "state": "normal",
+        "state_label": "正常"
       }
     },
     {
@@ -95,7 +97,9 @@
         "age": "刚刚同步",
         "history": [
           [1797080400, 100]
-        ]
+        ],
+        "state": "charging",
+        "state_label": "充电中"
       }
     },
     {
@@ -117,7 +121,7 @@
         "link": "2.4G",
         "source": "厂商报文",
         "detail": "厂商报文 · 建议尽快充电",
-        "status": "电量偏低",
+        "status": "2.4G · 低电",
         "updated_at": 1797163190,
         "age": "刚刚同步",
         "history": [
@@ -127,7 +131,9 @@
           [1797140000, 10],
           [1797153000, 9],
           [1797162000, 8]
-        ]
+        ],
+        "state": "low",
+        "state_label": "低电"
       }
     },
     {
@@ -146,13 +152,15 @@
         "charging": null,
         "online": true,
         "sleeping": false,
-        "link": "2.4G 连接",
+        "link": "2.4G",
         "source": "xinput",
         "detail": "手柄 0 · XInput 不提供电量档位",
-        "status": "在线",
-        "updated_at": 1797163200.0,
+        "status": "2.4G · 在线",
+        "updated_at": 1797163200,
         "age": "刚刚",
-        "history": []
+        "history": [],
+        "state": "online",
+        "state_label": "在线"
       }
     }
   ],

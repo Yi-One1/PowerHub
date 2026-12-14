@@ -4,9 +4,9 @@
 版本号遵循 [SemVer 2.0.0](https://semver.org/lang/zh-CN/)：不兼容变更升 MAJOR，向下兼容的新功能升 MINOR，
 向下兼容的修复升 PATCH。每次发布的详细说明在 [`docs/`](docs/)，1.x 的实现从 tag `v1.10.1` 取回。
 
-## [未发布] - 2026-12-14
+## [2.5.0] - 2026-12-14
 
-本轮 6 组界面与工具改动，外加一个验收中发现的「恢复默认」修复。未升版本、未打包；配置格式与设备协议不变。
+界面、交互与托盘菜单改进：设置导航改名、主题区对齐 Barline、设备状态词与光标语义统一、预览脚本重做、首页卡片始终保留；托盘菜单改用 Direct2D 绘制。配置格式与设备协议不变，属 MINOR。
 
 ### 变更
 
@@ -26,8 +26,13 @@
 
 ### 文档
 
-- README 更新外观、状态词、预览脚本与测试数（303）；progress 新增第九节；PROJECT-DESIGN 新增第九节。
+- 新增 `docs/RELEASE_NOTES_v2.5.0.md`、`docs/ACCEPTANCE_2.5.0.md`；README、progress、PROJECT-DESIGN、ADR-0003 同步。
 - 更新 `win11-desktop-ui-standards` skill：主题区规格、光标语义与反模式；验收清单主题项更新并新增第 38 条（光标语义）。
+
+### 测试
+
+- `cargo test --workspace`：305 项通过（ph-app 102 / ph-core 41 / ph-hid 59 / ph-monitor 37 / ph-shell 66）。
+- `cargo clippy --workspace --all-targets -- -D warnings`：无警告。
 
 ## [2.4.0] - 2026-12-14
 
@@ -190,6 +195,8 @@
 
 Python 实现，最后版本 `v1.10.1`。源码已从仓库移除，需要时从该 tag 取回；发布记录见 GitHub Releases。
 
+[2.5.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.5.0
+[2.4.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.4.0
 [2.3.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.3.0
 [2.2.3]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.2.3
 [2.2.2]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.2.2

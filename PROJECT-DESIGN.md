@@ -6,10 +6,10 @@
 | 项 | 内容 |
 |---|---|
 | 平台 | Windows 11 桌面（Rust + Tauri 2 + WebView2） |
-| 界面范围 | 单窗口两页：设备页 + 六节设置页；另有自绘托盘菜单 |
+| 界面范围 | 单窗口两页：首页（设备概览）+ 五节设置页；另有自绘托盘菜单 |
 | 选用设计系统 | **Fluent 2 / Windows 11（WinUI 3）**，零组件库、自绘近似 |
 | 官方入口 | 排版 learn.microsoft.com/windows/apps/design/style/typography<br>几何 learn.microsoft.com/windows/apps/design/signature-experiences/geometry<br>标题栏 learn.microsoft.com/windows/apps/design/basics/titlebar-design<br>颜色 learn.microsoft.com/windows/apps/design/signature-experiences/color<br>Fluent 2 fluent2.microsoft.design |
-| 核对日期 | 2026-12-13 |
+| 核对日期 | 2026-12-14 |
 | 品牌字体 | 三档光学尺寸：正文 `"Segoe UI Variable Text"`、≤12px `"… Small"`、≥20px `"… Display"`。裸名 `"Segoe UI Variable"` 禁用（浏览器解析不到）。等宽 `Cascadia Mono` → `Consolas`；图标 `Segoe Fluent Icons` |
 | 品牌色 | 无独立品牌色。跟随系统 / 浅色 / 深色用 Win11 系统蓝（浅 `#0067c0` / 深 `#4cc2ff`）；自定义档橙 / 粉 / 绿 / 蓝 / 紫只在自定义主题生效 |
 | 负责人 | 毅One |
@@ -121,12 +121,12 @@
 | 卡片密度 | `.device-card` 214→192（4 网格）：内容约 170，不再留 70px 空白；曲线 40px 紧接 meta 行（8 上距），detail 贴底（`margin-top: auto`）。两行四卡在 620 高窗口内不滚动 |
 | 24h 时段曲线 | 后端 `HISTORY_WINDOW_SECS = 86_400`、`HISTORY_MAX_POINTS = 1_440`；历史点改为 `(时间戳, 电量)` 且只记变化值；断连 / 休眠 / 连续失败都不再清空历史（只保留"锚"）。前端按 `now - 24h` 映射横轴、值不变平铺、末点沿到「现在」，单点也能画；轴标签「24 小时前 / 12 小时前 / 现在」；没有历史就显示「暂无电量记录」占位 |
 | 卡片拖动排序 | 卡片左上角放六点手柄（`.drag-handle`，`left/top 8px`、20×20 命中框、16px 图标，与卡片边界留距离）；只有按住手柄才进拖动，卡片本体的点击照旧开弹窗。顺序按阅读顺序（左上 → 右上 → 左下 → 右下）：按下时缓存各卡矩形，指针落在哪格就把这张卡插到那一位、其余卡依次后移。拖动中原卡 `display: none` 让位，格子里插一个虚线预览框 `.drop-slot` 随落点跳动，浮起副本装进 `#drag-layer` 跟手，指针事件挂 window 所以出网格也不断；松开把顺序整份提交给 `set_device_order`，拖动中跳过 `renderDevices`。弹窗排序行、上移 / 下移按钮、`.move-group` 与 `ico-up` / `ico-down` 全部删除 |
-| 手柄链路与保留 | XInput 手柄的 HID 接口不暴露序列号，`usb_port` 增加 `location_from_vid_pid()`（`RegEnumKeyW` 列 `Enum\USB\VID_x&PID_x` 子键）兜底，链路才判得出「2.4G 连接」。读不到手柄时按「已断开」处理（`Reading::offline`），配置里 `options.keep_visible: true` 的设备不参与「断连收起」、卡片留着；没有电量但在线的设备状态行写「在线」，断开写「已断开」（原「未连接」） |
+| 手柄链路与保留 | XInput 手柄的 HID 接口不暴露序列号，`usb_port` 增加 `location_from_vid_pid()`（`RegEnumKeyW` 列 `Enum\USB\VID_x&PID_x` 子键）兜底，链路才判得出「2.4G 连接」。读不到手柄时按「已断开」处理（`Reading::offline`）；2.4.0 用配置项 `options.keep_visible: true` 保留卡片（2.5.0 已退役，首页卡片始终保留）；没有电量但在线的设备状态行写「在线」，断开写「已断开」（原「未连接」） |
 | 开机自启默认开 | `Preferences::default()` 的 `autostart` 改 true；启动时若偏好为真而注册表未开，`autostart::apply(true)` 补写一次（只补开、不擅自关）；设置页开机自启行 / 组 / 节都以「开」为默认态，`Reset all` 才正确灰掉 |
 
-## 九、未发布改动（2026-12-14）
+## 九、2.5.0（2026-12-14，已发布）
 
-本轮 6 组改动 + 自启重置修复，未升版本。**不新增 §0.1 数值例外**：主题区与光标语义按 Barline / Fluent 基线执行，所有尺寸仍在既有档位内。
+本轮 6 组改动 + 自启重置修复，属 MINOR（2.5.0）。**不新增 §0.1 数值例外**：主题区与光标语义按 Barline / Fluent 基线执行，所有尺寸仍在既有档位内。
 
 | 项 | 设计口径 |
 |---|---|
@@ -139,7 +139,7 @@
 | 托盘菜单 | 窗口类光标 `IDC_ARROW` + 显示 / 聚焦 / 入场后显式 `SetCursor`；入场只移动窗口，不逐帧重绘，避免卡顿与系统等待圈 |
 | 恢复默认 | 节级恢复读 `Preferences::default()`；注册表副作用只在值真变化时执行，避免无意义写入 |
 
-## 十、验收整改（2026-12-14）
+## 十、验收整改（2026-12-14，已验收）
 
 | 项 | 设计口径 |
 |---|---|
@@ -147,4 +147,4 @@
 | 首页与托盘 | 首页卡片始终保留全部设备（含已断开、已停用）；托盘图标按「断连多久后收起」自动收起；`options.keep_visible` 退役；设置页「自动收起断连设备」文案明确只影响托盘图标 |
 | 预览脚本 | 操作步骤 `[1/4]`～`[4/4]` 等步骤标题用青色 `Cyan`；保持 UTF-8 BOM + CRLF |
 
-本轮未新增 §0.1 数值例外；菜单与列表尺寸、圆角、字号均沿用既有档位。
+2.5.0 未新增 §0.1 数值例外；菜单与列表尺寸、圆角、字号均沿用既有档位。首轮与复验提出的问题均已修复，用户已确认「没问题」。

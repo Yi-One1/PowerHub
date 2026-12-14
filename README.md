@@ -8,7 +8,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ![Rust](https://img.shields.io/badge/Rust-1.82%2B-000000)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB)
 
-> 最新发布：**v2.3.0**（2026-12-14） · [发布说明](docs/RELEASE_NOTES_v2.3.0.md) · [下载最新版](https://github.com/Yi-One1/PowerHub/releases/latest)
+> 最新发布：**v2.4.0**（2026-12-14） · [发布说明](docs/RELEASE_NOTES_v2.4.0.md) · [下载最新版](https://github.com/Yi-One1/PowerHub/releases/latest)
 
 [功能](#功能) · [支持设备](#支持设备) · [下载与安装](#下载与安装) · [使用](#使用) · [配置](#配置) · [开发与构建](#开发与构建) · [项目结构](#项目结构) · [文档](#文档) · [版本与发布](#版本与发布) · [已知限制](#已知限制)
 
@@ -51,8 +51,8 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 | 版本 | 文件 | 说明 |
 |---|---|---|
-| 安装版 | `电量中枢PowerHub-v2.3.0-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
-| 便携版 | `电量中枢PowerHub-v2.3.0-portable.exe` | 单文件运行，数据在 exe 同级 `data` |
+| 安装版 | `电量中枢PowerHub-v2.4.0-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
+| 便携版 | `电量中枢PowerHub-v2.4.0-portable.exe` | 单文件运行，数据在 exe 同级 `data` |
 
 1. 运行安装版或便携版；首次启动会在托盘出现设备图标。
 2. 如果图标在托盘溢出区，点任务栏的 `^` 展开。
@@ -169,7 +169,7 @@ PowerHub/
 - [CHANGELOG.md](CHANGELOG.md)：按 SemVer 2.0.0 汇总的版本变更与发布日期。
 - [PROJECT-DESIGN.md](PROJECT-DESIGN.md)：Fluent 2 基线、例外清单与改值顺序。
 - [docs/adr/](docs/adr/)：三项关键取舍的来龙去脉（多托盘图标、自绘菜单、去玻璃底）。
-- [docs/design/](docs/design/)：2.3.0 的图标、设备卡与弹窗选型材料（含落选方案与理由）。
+- [docs/design/](docs/design/)：2.3.0 的图标、设备卡与弹窗选型材料（含落选方案与理由）；2.4.0 的界面改动记在 [PROJECT-DESIGN.md](PROJECT-DESIGN.md) 第八节。
 - [docs/](docs/)：各版本发布说明与验收单；1.x 实现从 tag `v1.10.1` 取回。
 - [progress.md](progress.md)：面向开发者的当前状态、待办与接续要点。
 

@@ -24,22 +24,22 @@
     "mouse": {
       "label": "鼠标",
       "color": "#0A84FF",
-      "style": "ring"
+      "style": "number"
     },
     "keyboard": {
       "label": "键盘",
       "color": "#7C5CFF",
-      "style": "ring"
+      "style": "number"
     },
     "gamepad": {
       "label": "手柄",
       "color": "#FF9F0A",
-      "style": "ring"
+      "style": "number"
     },
     "headset": {
       "label": "耳机",
       "color": "#2FC48A",
-      "style": "ring"
+      "style": "number"
     }
   },
   "devices": [

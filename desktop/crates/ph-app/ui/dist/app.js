@@ -1252,7 +1252,7 @@ function deviceDialogRows(device) {
   return [
     row("enabled", "启用设备", { kind: "toggle", value: device.enabled, key: `devices.${id}.enabled`, action: action("set_device_enabled"), choices: [], extras: [] }, false),
     row("tray_visible", "显示托盘图标", { kind: "toggle", value: device.tray_visible, key: `devices.${id}.tray_visible`, action: action("set_device_tray_visible"), choices: [], extras: [] }, true),
-    row("style", "托盘样式", { kind: "segment", value: device.style, key: `devices.${id}.style`, action: action("set_device_style"), choices: [{ value: "ring", label: "环" }, { value: "bar", label: "条" }, { value: "number", label: "数字" }], extras: [] }, true),
+    row("style", "托盘样式", { kind: "segment", value: device.style, key: `devices.${id}.style`, action: action("set_device_style"), choices: [{ value: "number", label: "数字" }, { value: "ring", label: "环" }, { value: "bar", label: "条" }], extras: [] }, true),
     row("color", "设备颜色", { kind: "color", value: device.color, key: `devices.${id}.color`, action: action("set_device_color"), choices: [], extras: [] }, true),
   ];
 }
@@ -1322,7 +1322,7 @@ function openDeviceResetConfirm() {
   pendingChoice = null;
   pendingDevice = device.id;
   $("#modal-title").textContent = `恢复「${device.display_name}」的默认设置`;
-  $("#modal-text").textContent = "会清除这台设备的颜色、样式与托盘显示，并重新启用它。";
+  $("#modal-text").textContent = "会清除这台设备的颜色、样式与托盘显示，并重新启用它；首页的排列顺序不变。";
   $("#modal-ok").className = "btn primary";
   $("#modal-ok").textContent = "恢复默认";
   $("#modal").classList.remove("hidden");

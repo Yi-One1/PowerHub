@@ -745,6 +745,35 @@ mod tests {
         assert!(!control.contains("mono"), "设备颜色右侧不再显示 HEX");
     }
 
+    /// 托盘样式的顺序与默认值：从左到右「数字-环-条」，默认数字（2.6.0）。
+    #[test]
+    fn tray_style_choices_run_from_number_to_bar() {
+        let js = include_str!("../ui/dist/app.js");
+        let row = slice_between(js, "row(\"style\", \"托盘样式\"", "row(\"color\"");
+        let number = row.find("value: \"number\"").expect("缺少「数字」档");
+        let ring = row.find("value: \"ring\"").expect("缺少「环」档");
+        let bar = row.find("value: \"bar\"").expect("缺少「条」档");
+        assert!(
+            number < ring && ring < bar,
+            "托盘样式必须从左到右是「数字 - 环 - 条」"
+        );
+    }
+
+    /// 二次确认必须盖在设备弹窗之上，否则看不见也点不到（2.6.0）。
+    #[test]
+    fn device_reset_confirm_stays_above_the_device_dialog() {
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            css.contains("#modal { z-index: 60; }"),
+            "二次确认要显式抬到设备弹窗之上，不能只靠 DOM 顺序"
+        );
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains("首页的排列顺序不变"),
+            "恢复默认的确认文案要说明顺序不受影响"
+        );
+    }
+
     /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。
     #[test]
     fn theme_tiles_and_swatches_contract_is_intact() {

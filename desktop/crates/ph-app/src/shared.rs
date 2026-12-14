@@ -350,7 +350,9 @@ impl Shared {
         Ok(())
     }
 
-    /// 恢复单台设备的默认：清掉颜色 / 样式 / 托盘隐藏 / 排序记录，并重新启用。
+    /// 恢复单台设备的默认：清掉颜色 / 样式 / 托盘隐藏，并重新启用。
+    ///
+    /// **不动排序**：顺序是用户在首页拖出来的布局，不属于设备弹窗里的四项设置。
     pub fn reset_device(&self, device_id: &str) -> Result<(), String> {
         let exists = {
             let mut registry = self
@@ -370,7 +372,6 @@ impl Shared {
             prefs.device_colors.remove(device_id);
             prefs.device_styles.remove(device_id);
             prefs.tray_hidden_devices.retain(|id| id != device_id);
-            prefs.device_order.retain(|id| id != device_id);
         }
         if !self.save_prefs() {
             return Err(String::from("偏好保存失败"));
@@ -766,17 +767,27 @@ mod tests {
     fn reset_device_clears_overrides_and_reenables() {
         let shared = shared();
         let id = "logitech-gpx-superlight";
+        let mut flipped: Vec<String> = shared
+            .registry_snapshot()
+            .devices()
+            .iter()
+            .map(|device| device.id.clone())
+            .collect();
+        flipped.swap(0, 1);
+        shared.set_device_order(flipped.clone()).unwrap();
         shared.set_device_enabled(id, false).unwrap();
         shared.set_device_color(id, "#123456").unwrap();
         shared.set_device_style(id, "bar").unwrap();
         shared.set_device_tray_visible(id, false).unwrap();
-        shared.set_device_order(vec![String::from(id)]).unwrap();
         shared.reset_device(id).unwrap();
         let prefs = shared.prefs_snapshot();
         assert!(!prefs.device_colors.contains_key(id));
         assert!(!prefs.device_styles.contains_key(id));
         assert!(!prefs.tray_hidden_devices.contains(&id.to_string()));
-        assert!(!prefs.device_order.contains(&id.to_string()));
+        assert_eq!(
+            prefs.device_order, flipped,
+            "恢复默认只复位弹窗四项，首页拖动出来的顺序必须原样保留"
+        );
         assert!(shared.registry_snapshot().get(id).unwrap().enabled);
         assert!(shared.reset_device("no-such-device").is_err());
     }

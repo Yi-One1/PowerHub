@@ -24,8 +24,8 @@ use crate::store::write_atomic;
 /// 内置设备清单（仓库根 `config/devices.json`，编译期嵌入）。
 pub const BUNDLED_DEVICES_JSON: &str = include_str!("../../../../config/devices.json");
 
-/// 外观样式白名单。
-pub const STYLES: [&str; 3] = ["ring", "bar", "number"];
+/// 外观样式白名单；顺序即界面从左到右的顺序（2.6.0 改为「数字-环-条」）。
+pub const STYLES: [&str; 3] = ["number", "ring", "bar"];
 
 /// 内置设备。
 pub const SOURCE_BUILTIN: &str = "builtin";
@@ -112,7 +112,7 @@ impl TypeConfig {
             key: key.to_string(),
             label: key.to_string(),
             color: String::from("#0A84FF"),
-            style: String::from("ring"),
+            style: String::from("number"),
         }
     }
 }
@@ -819,10 +819,22 @@ mod tests {
         let mouse = registry.types().iter().find(|t| t.key == "mouse").expect("mouse");
         assert_eq!(mouse.label, "鼠标改");
         assert_eq!(mouse.color, "#123456");
-        assert_eq!(mouse.style, "ring", "非法样式回退内置");
+        assert_eq!(mouse.style, "number", "非法样式回退内置");
         let pad = registry.types().iter().find(|t| t.key == "pad").expect("pad");
         assert_eq!(pad.label, "鼠标垫");
-        assert_eq!(pad.style, "ring");
+        assert_eq!(pad.style, "number");
+    }
+
+    /// 2.6.0 起内置模板的默认托盘样式改为「数字」，白名单也以数字打头。
+    #[test]
+    fn bundled_types_default_to_number_style() {
+        assert_eq!(STYLES, ["number", "ring", "bar"], "样式白名单按界面顺序排");
+        let registry = DeviceRegistry::from_json(BUNDLED_DEVICES_JSON, None);
+        for kind in registry.types() {
+            assert_eq!(kind.style, "number", "{} 的默认样式必须是数字", kind.key);
+        }
+        let unknown = TypeConfig::fallback("pad");
+        assert_eq!(unknown.style, "number", "未知类型也走数字");
     }
 
     #[test]

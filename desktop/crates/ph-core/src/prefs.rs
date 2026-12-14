@@ -309,13 +309,13 @@ impl Preferences {
             .unwrap_or("#0A84FF")
     }
 
-    /// 所属类型的样式；类型缺失时用环形。
+    /// 所属类型的样式；类型缺失时用数字。
     #[must_use]
     pub fn style_for(&self, type_key: &str) -> &str {
         self.styles
             .get(type_key)
             .map(String::as_str)
-            .unwrap_or("ring")
+            .unwrap_or("number")
     }
 
     /// 设备自己的颜色优先，没设过就跟随所属类型。
@@ -516,7 +516,7 @@ mod tests {
         for raw in [Value::Null, serde_json::json!("garbage")] {
             let prefs = Preferences::from_json(&raw, &reg);
             assert_eq!(prefs.colors.get("mouse").map(String::as_str), Some("#0A84FF"));
-            assert_eq!(prefs.styles.get("keyboard").map(String::as_str), Some("ring"));
+            assert_eq!(prefs.styles.get("keyboard").map(String::as_str), Some("number"));
         }
     }
 
@@ -700,7 +700,7 @@ mod tests {
             "#222222"
         );
         assert_eq!(prefs.color_for_device("unknown", "mouse"), "#111111");
-        assert_eq!(prefs.style_for_device("unknown", "mouse"), "ring");
+        assert_eq!(prefs.style_for_device("unknown", "mouse"), "number");
     }
 
     #[test]

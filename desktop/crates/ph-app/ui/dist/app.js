@@ -410,7 +410,6 @@ function bindRowControls(body) {
       return;
     }
     if (event.target.matches('input[type="color"]')) {
-      updateColorLabel(event.target);
       queueColor(event.target);
     }
   });
@@ -424,7 +423,6 @@ function bindRowControls(body) {
     }
     if (event.target.matches('input[type="color"]')) {
       if (event.target.dataset.dirty !== "1") {
-        updateColorLabel(event.target);
         queueColor(event.target);
       }
     }
@@ -449,11 +447,6 @@ function applySegmentChoice(seg, choice, focus, skipConfirm = false) {
   });
   if (focus) choice.focus();
   act(() => invokeAction(readAction(seg), value));
-}
-
-function updateColorLabel(input) {
-  const value = input.closest("[data-row-key]")?.querySelector(".value");
-  if (value) value.textContent = input.value;
 }
 
 function queueColor(input) {
@@ -692,8 +685,8 @@ function renderControl(control, enabled, label) {
       </div>`;
     }
     case "color":
-      return `<input type="color" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>
-        <span class="value mono">${escapeHtml(control.value)}</span>`;
+      // 色块本身就是取值：整块着色，不再在右侧重复一遍 HEX。
+      return `<input type="color" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>`;
     case "tiles": {
       const choices = control.choices || [];
       return `<div class="tiles" role="radiogroup" aria-label="${escapeHtml(label)}" data-control-key="${key}" data-action="${action}">
@@ -838,8 +831,6 @@ function syncRowControl(element, control, enabled) {
   if (color) {
     if (document.activeElement !== color && color.dataset.dirty !== "1") {
       color.value = control.value;
-      const value = element.querySelector(".value");
-      if (value) value.textContent = control.value;
     }
     color.disabled = !enabled;
   }
@@ -1431,13 +1422,9 @@ function deviceCard(device) {
     : pending
       ? "等待首次扫描"
       : snap.state_label || (state === "offline" ? "已断开" : "正常");
-  const color = disabled || kind === "offline"
-    ? "var(--ink-3)"
-    : kind === "charging"
-      ? "var(--ok)"
-      : kind === "low"
-        ? "var(--danger)"
-        : device.color;
+  // 卡片配色只跟「能不能用」有关：停用与断连走灰，其余一律用设备色。
+  // 充电、低电只改状态文字与圆点的颜色，不再覆盖设备色。
+  const color = disabled || kind === "offline" ? "var(--ink-3)" : device.color;
 
   const link = snap && snap.link ? snap.link : "";
   const metaLeft = [device.type_label, link].filter(Boolean).join(" · ");

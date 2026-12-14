@@ -805,17 +805,24 @@ input[type="range"] {
 }
 .path:hover { text-decoration: underline; }
 
+/* 设备颜色：色块本身就是取值，整块都是选中的颜色（原生色块铺满整个控件）。 */
 input[type="color"] {
   width: 44px;
   height: 26px;
-  padding: 2px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: var(--radius-ctl);
   background: var(--card);
+  overflow: hidden;
 }
+input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 0; }
 .icon-btn {
   width: 24px;
   height: 24px;
+  /* 必须清零：浏览器默认按钮内边距 1px 6px 会把内容区压到 10px，
+     14px 的图标溢出后靠左贴边，看着就是没居中。 */
+  padding: 0;
   display: grid;
   place-items: center;
   border: 1px solid var(--line);

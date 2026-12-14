@@ -696,6 +696,55 @@ mod tests {
         }
     }
 
+    /// 截一段静态文本：从 `start` 到其后第一个 `end`，把断言锁在单条规则内部。
+    fn slice_between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+        let from = text
+            .find(start)
+            .unwrap_or_else(|| panic!("缺少片段起点：{start}"));
+        let rest = &text[from..];
+        let to = rest
+            .find(end)
+            .unwrap_or_else(|| panic!("缺少片段终点：{end}"));
+        &rest[..to]
+    }
+
+    /// 卡片配色只跟「能不能用」有关：充电与低电不许再盖掉设备色（2.6.0）。
+    #[test]
+    fn card_color_only_follows_availability() {
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains(
+                r#"const color = disabled || kind === "offline" ? "var(--ink-3)" : device.color;"#
+            ),
+            "设备卡配色只用设备色：停用与断连走灰，充电与低电只改状态文字"
+        );
+        for banned in ["var(--ok)", "var(--danger)"] {
+            assert!(!js.contains(banned), "卡片不再借用状态色：{banned}");
+        }
+    }
+
+    /// 设备弹窗：关闭按钮的叉居中、颜色整块着色、不再重复 HEX（2.6.0）。
+    #[test]
+    fn device_dialog_close_and_color_controls_stay_fixed() {
+        let css = include_str!("../ui/dist/styles.css");
+        let close = slice_between(css, ".icon-btn {", "}");
+        assert!(
+            close.contains("padding: 0;"),
+            "关闭按钮必须清零内边距：浏览器默认 1px 6px 会把 14px 图标挤到右边"
+        );
+        let swatch = slice_between(css, "input[type=\"color\"] {", "}");
+        assert!(swatch.contains("padding: 0;"), "色块控件不能留内边距");
+        assert!(
+            css.contains("input[type=\"color\"]::-webkit-color-swatch-wrapper { padding: 0; }")
+                && css
+                    .contains("input[type=\"color\"]::-webkit-color-swatch { border: 0; border-radius: 0; }"),
+            "原生色块必须铺满整个控件，不能只显示中间一小块"
+        );
+        let js = include_str!("../ui/dist/app.js");
+        let control = slice_between(js, "case \"color\":", "case \"tiles\":");
+        assert!(!control.contains("mono"), "设备颜色右侧不再显示 HEX");
+    }
+
     /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。
     #[test]
     fn theme_tiles_and_swatches_contract_is_intact() {

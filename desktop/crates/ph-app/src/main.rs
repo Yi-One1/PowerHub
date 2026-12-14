@@ -896,6 +896,49 @@ mod tests {
         );
     }
 
+    /// 安装包的内部名仍是 PowerHub，但桌面 / 开始菜单的快捷方式要显示「电量中枢PowerHub」。
+    #[test]
+    fn installer_shortcuts_carry_the_chinese_name() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json"))
+            .expect("tauri.conf.json 不是合法 JSON");
+        assert_eq!(
+            conf["productName"],
+            serde_json::json!("PowerHub"),
+            "内部名变了要同步 hooks.nsh 的 SHORTCUT_OLD"
+        );
+        let nsis = &conf["bundle"]["windows"]["nsis"];
+        assert_eq!(
+            nsis["installerHooks"],
+            serde_json::json!("nsis/hooks.nsh"),
+            "hooks 没接进 NSIS，快捷方式不会改名"
+        );
+        assert!(
+            nsis.get("startMenuFolder").is_none(),
+            "开始菜单不能配子目录：hooks 里的改名与卸载按平铺路径写"
+        );
+        let hooks = include_str!("../nsis/hooks.nsh");
+        for needle in [
+            "!define SHORTCUT_NAME \"电量中枢PowerHub\"",
+            "IfFileExists \"$DESKTOP\\${SHORTCUT_OLD}.lnk\"",
+            "Rename \"$DESKTOP\\${SHORTCUT_OLD}.lnk\" \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
+            "Rename \"$SMPROGRAMS\\${SHORTCUT_OLD}.lnk\" \"$SMPROGRAMS\\${SHORTCUT_NAME}.lnk\"",
+            "Delete \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
+            "Call CreateOrUpdateDesktopShortcut",
+            "!macro NSIS_HOOK_POSTINSTALL",
+            "!macro NSIS_HOOK_PREFINISHPAGE",
+            "!undef MUI_FINISHPAGE_SHOWREADME_FUNCTION",
+            "!macro NSIS_HOOK_PREUNINSTALL",
+        ] {
+            assert!(hooks.contains(needle), "hooks.nsh 缺少：{needle}");
+        }
+        let raw = include_bytes!("../nsis/hooks.nsh");
+        assert_eq!(
+            &raw[..3],
+            &[0xEF, 0xBB, 0xBF],
+            "hooks.nsh 必须存成 UTF-8 BOM，否则 makensis 会把中文名读成乱码"
+        );
+    }
+
     /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。
     #[test]
     fn theme_tiles_and_swatches_contract_is_intact() {

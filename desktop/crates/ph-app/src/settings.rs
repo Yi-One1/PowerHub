@@ -493,7 +493,7 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
     let row_tray_click = Row::new(
         "tray_click_action",
         "托盘图标单击动作",
-        "单击要等一个系统双击间隔（约 0.5 秒）才执行，用来区分双击",
+        "",
         segment(
             "tray_click_action",
             json!(prefs.tray_click_action),
@@ -504,7 +504,7 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
     let row_tray_double = Row::new(
         "tray_double_click_action",
         "托盘图标双击动作",
-        "双击立即执行，不等待；「查看设备状态」只在光标旁弹该设备的卡片",
+        "",
         segment(
             "tray_double_click_action",
             json!(prefs.tray_double_click_action),
@@ -967,6 +967,11 @@ mod tests {
             .unwrap();
         let labels: Vec<&str> = tray.rows.iter().map(|row| row.label.as_str()).collect();
         assert_eq!(labels, ["托盘图标单击动作", "托盘图标双击动作"]);
+        // 两行都不带说明小字：单击/双击的等待行为不该在界面上解释一遍。
+        assert!(
+            tray.rows.iter().all(|row| row.description.is_empty()),
+            "托盘动作两行不应再有说明小字"
+        );
         let choices: Vec<&str> = tray.rows[0]
             .control
             .choices

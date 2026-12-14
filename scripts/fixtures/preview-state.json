@@ -524,7 +524,7 @@
               {
                 "id": "tray_click_action",
                 "label": "托盘图标单击动作",
-                "description": "单击要等一个系统双击间隔（约 0.5 秒）才执行，用来区分双击",
+                "description": "",
                 "hideLabel": false,
                 "atDefaults": true,
                 "enabledWhen": null,
@@ -548,7 +548,7 @@
               {
                 "id": "tray_double_click_action",
                 "label": "托盘图标双击动作",
-                "description": "双击立即执行，不等待；「查看设备状态」只在光标旁弹该设备的卡片",
+                "description": "",
                 "hideLabel": false,
                 "atDefaults": true,
                 "enabledWhen": null,

@@ -37,6 +37,9 @@ pub const SOURCE_AUTO: &str = "auto";
 /// 用户层配置的格式版本（写进 `"version"` 字段）。
 pub const USER_SCHEMA_VERSION: &str = "1";
 
+/// 设备显示名上限（字符数）：卡片名 20px 单行省略，超过就没法从卡片认出设备。
+pub const MAX_DISPLAY_NAME_CHARS: usize = 24;
+
 /// 一条设备配置。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceConfig {
@@ -366,6 +369,29 @@ impl DeviceRegistry {
             return false;
         };
         self.removed.remove(position);
+        self.rebuild();
+        true
+    }
+
+    /// 改设备显示名（写入用户层覆盖）。空白或超长返回 `false`。调用方决定何时保存。
+    pub fn set_display_name(&mut self, device_id: &str, name: &str) -> bool {
+        let name = name.trim();
+        if name.is_empty() || name.chars().count() > MAX_DISPLAY_NAME_CHARS {
+            return false;
+        }
+        let Some(device) = self.get(device_id).cloned() else {
+            return false;
+        };
+        let mut raw = device.to_raw_value();
+        raw["display_name"] = Value::String(name.to_string());
+        if self.is_builtin(device_id) && source_of(&raw).unwrap_or(SOURCE_USER) == SOURCE_BUILTIN
+        {
+            raw["based_on"] = Value::String(self.version.clone());
+        }
+        match self.user_raw.iter_mut().find(|(id, _)| id == device_id) {
+            Some(slot) => slot.1 = raw,
+            None => self.user_raw.push((device_id.to_string(), raw)),
+        }
         self.rebuild();
         true
     }
@@ -835,6 +861,28 @@ mod tests {
         }
         let unknown = TypeConfig::fallback("pad");
         assert_eq!(unknown.style, "number", "未知类型也走数字");
+    }
+
+    #[test]
+    fn display_name_override_reaches_the_user_layer() {
+        let mut registry = bundled();
+        let id = "logitech-gpx-superlight";
+        assert!(registry.set_display_name(id, "  我的主力鼠  "));
+        assert_eq!(registry.get(id).expect("设备还在").display_name, "我的主力鼠");
+        assert!(!registry.set_display_name(id, "   "), "空白名字必须拒绝");
+        assert!(
+            !registry.set_display_name(id, &"名".repeat(MAX_DISPLAY_NAME_CHARS + 1)),
+            "超长名字必须拒绝"
+        );
+        assert!(!registry.set_display_name("no-such-device", "随便"));
+
+        let dir = temp_dir("rename");
+        assert!(registry.save_to(&dir));
+        let written = std::fs::read_to_string(DeviceRegistry::user_config_path(&dir)).expect("读用户层");
+        assert!(written.contains("我的主力鼠"), "改名要落进用户层：{written}");
+
+        let reloaded = DeviceRegistry::from_json(BUNDLED_DEVICES_JSON, Some(&written));
+        assert_eq!(reloaded.get(id).expect("设备还在").display_name, "我的主力鼠");
     }
 
     #[test]

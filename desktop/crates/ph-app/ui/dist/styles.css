@@ -817,6 +817,20 @@ input[type="color"] {
 }
 input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 0; }
+
+/* 设备名输入框：回车或失焦提交，空值与超长由提交逻辑回退。 */
+.text-input {
+  width: 180px;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-ctl);
+  background: var(--ctl);
+  color: var(--ink);
+  font-family: var(--font-text);
+  font-size: 14px;
+}
+.text-input:disabled { color: var(--ink-3); }
 .icon-btn {
   width: 24px;
   height: 24px;

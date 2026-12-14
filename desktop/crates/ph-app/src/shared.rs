@@ -255,6 +255,30 @@ impl Shared {
         Ok(())
     }
 
+    /// 改设备显示名（写进用户层 `devices.json` 的覆盖条目）。
+    ///
+    /// 名字空白或超过 [`ph_core::config::MAX_DISPLAY_NAME_CHARS`] 一律拒绝，
+    /// 由界面提示后回退，不做静默截断。
+    pub fn rename_device(&self, device_id: &str, name: &str) -> Result<(), String> {
+        let renamed = {
+            let mut registry = self
+                .registry
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            registry.set_display_name(device_id, name)
+        };
+        if !renamed {
+            return Err(format!(
+                "设备名不能为空，且不超过 {} 个字",
+                ph_core::config::MAX_DISPLAY_NAME_CHARS
+            ));
+        }
+        if !self.save_registry() {
+            return Err(String::from("设备清单保存失败"));
+        }
+        Ok(())
+    }
+
     /// 设置单台设备的颜色。
     pub fn set_device_color(&self, device_id: &str, color: &str) -> Result<(), String> {
         if !color.starts_with('#') || color.len() != 7 {
@@ -761,6 +785,28 @@ mod tests {
         assert!(!shared.prefs_snapshot().device_order.is_empty());
         shared.set_device_order(natural).unwrap();
         assert!(shared.prefs_snapshot().device_order.is_empty());
+    }
+
+    #[test]
+    fn rename_device_trims_and_rejects_bad_names() {
+        let shared = shared();
+        let id = "mchose-g98pro";
+        shared.rename_device(id, "  我的键盘  ").unwrap();
+        assert_eq!(
+            shared.registry_snapshot().get(id).unwrap().display_name,
+            "我的键盘"
+        );
+        assert!(shared.rename_device(id, "   ").is_err(), "空名字要报错");
+        assert!(
+            shared.rename_device(id, &"名".repeat(ph_core::config::MAX_DISPLAY_NAME_CHARS + 1)).is_err(),
+            "超长名字要报错"
+        );
+        assert!(shared.rename_device("no-such-device", "随便").is_err());
+        assert_eq!(
+            shared.registry_snapshot().get(id).unwrap().display_name,
+            "我的键盘",
+            "失败的改名不能污染现有名字"
+        );
     }
 
     #[test]

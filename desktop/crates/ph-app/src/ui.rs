@@ -93,6 +93,7 @@ pub fn open(
                     crate::commands::set_window_theme,
                     crate::commands::set_device_enabled,
                     crate::commands::set_device_color,
+                    crate::commands::rename_device,
                     crate::commands::set_device_style,
                     crate::commands::set_device_tray_visible,
                     crate::commands::set_device_order,

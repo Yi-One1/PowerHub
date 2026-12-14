@@ -803,6 +803,36 @@ mod tests {
         );
     }
 
+    /// 设备名可自定义：弹窗里一行文本框，长度上限与后端常量一致（2.6.0）。
+    #[test]
+    fn device_name_can_be_edited_in_the_dialog() {
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains(r#"row("name", "设备名称", { kind: "text""#),
+            "设备弹窗第一行是设备名称"
+        );
+        assert!(
+            js.contains(r#"action: action("rename_device")"#),
+            "改名要打到 rename_device 命令"
+        );
+        assert!(
+            js.contains(&format!(
+                "const MAX_DEVICE_NAME = {};",
+                ph_core::config::MAX_DISPLAY_NAME_CHARS
+            )),
+            "前端名字上限必须与 ph-core 的 MAX_DISPLAY_NAME_CHARS 一致"
+        );
+        assert!(
+            js.contains("async function commitDeviceName("),
+            "失焦与回车要提交改名"
+        );
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            slice_between(css, ".text-input {", "}").contains("height: 32px;"),
+            "输入框按 32px 控件档"
+        );
+    }
+
     /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。
     #[test]
     fn theme_tiles_and_swatches_contract_is_intact() {

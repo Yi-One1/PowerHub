@@ -66,6 +66,14 @@ pub fn set_device_color(
     Ok(shared.state())
 }
 
+/// 改设备显示名。
+#[tauri::command]
+pub fn rename_device(id: String, name: String, shared: State<'_, Arc<Shared>>) -> Result<Value, String> {
+    shared.rename_device(&id, &name)?;
+    shared.trigger_refresh();
+    Ok(shared.state())
+}
+
 /// 设置单台设备的样式。
 #[tauri::command]
 pub fn set_device_style(

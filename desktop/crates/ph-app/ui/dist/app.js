@@ -47,6 +47,8 @@ let nativeDark = null;
 /* 卡片底色 / 墨色的探针缓存：theme + accent 变了才重建。 */
 let cardPaint = null;
 const COLOR_DEBOUNCE_MS = 350;
+/* 设备名上限，与后端 ph-core 的 MAX_DISPLAY_NAME_CHARS 保持一致。 */
+const MAX_DEVICE_NAME = 24;
 /* 图形元素（电量条、曲线、大数字）在卡片底色上的最低对比度，WCAG 非文本 3:1。 */
 const CARD_CONTRAST_MIN = 3;
 
@@ -388,6 +390,11 @@ function bindRowControls(body) {
   });
 
   body.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target.matches('input[type="text"]')) {
+      event.preventDefault();
+      event.target.blur();
+      return;
+    }
     const radio = event.target.closest('button[role="radio"]');
     if (!radio || radio.disabled) return;
     const keys = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"];
@@ -423,6 +430,10 @@ function bindRowControls(body) {
     if (!control) return;
     if (event.target.matches('input[type="range"]')) {
       act(() => invokeAction(readAction(control), Number(event.target.value)));
+      return;
+    }
+    if (event.target.matches('input[type="text"]')) {
+      commitDeviceName(event.target);
       return;
     }
     if (event.target.matches('input[type="color"]')) {
@@ -691,6 +702,9 @@ function renderControl(control, enabled, label) {
     case "color":
       // 色块本身就是取值：整块着色，不再在右侧重复一遍 HEX。
       return `<input type="color" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>`;
+    case "text":
+      // 失焦或回车时提交；空值与超长由提交逻辑回退并提示。
+      return `<input type="text" class="text-input" value="${escapeHtml(control.value)}" maxlength="${MAX_DEVICE_NAME}" spellcheck="false" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>`;
     case "tiles": {
       const choices = control.choices || [];
       return `<div class="tiles" role="radiogroup" aria-label="${escapeHtml(label)}" data-control-key="${key}" data-action="${action}">
@@ -837,6 +851,11 @@ function syncRowControl(element, control, enabled) {
       color.value = control.value;
     }
     color.disabled = !enabled;
+  }
+  const text = element.querySelector('input[type="text"]');
+  if (text) {
+    if (document.activeElement !== text) text.value = control.value;
+    text.disabled = !enabled;
   }
   const path = element.querySelector(".path");
   if (path) {
@@ -1254,6 +1273,7 @@ function deviceDialogRows(device) {
   });
   const action = (command) => ({ command, id });
   return [
+    row("name", "设备名称", { kind: "text", value: device.display_name, key: `devices.${id}.display_name`, action: action("rename_device"), choices: [], extras: [] }, false),
     row("enabled", "启用设备", { kind: "toggle", value: device.enabled, key: `devices.${id}.enabled`, action: action("set_device_enabled"), choices: [], extras: [] }, false),
     row("tray_visible", "显示托盘图标", { kind: "toggle", value: device.tray_visible, key: `devices.${id}.tray_visible`, action: action("set_device_tray_visible"), choices: [], extras: [] }, true),
     row("style", "托盘样式", { kind: "segment", value: device.style, key: `devices.${id}.style`, action: action("set_device_style"), choices: [{ value: "number", label: "数字" }, { value: "ring", label: "环" }, { value: "bar", label: "条" }], extras: [] }, true),
@@ -1612,6 +1632,31 @@ async function act(run) {
       /* 读不到就保持错误提示 */
     }
   }
+}
+
+async function commitDeviceName(input) {
+  const action = readAction(input);
+  const current = deviceById(action && action.id)?.display_name ?? "";
+  const name = input.value.trim();
+  input.value = name || current;
+  if (!name) {
+    flashError("设备名不能为空");
+    return;
+  }
+  if (!action || name === current) {
+    input.value = current;
+    return;
+  }
+  try {
+    render(await invoke("rename_device", { id: action.id, name }));
+  } catch (error) {
+    input.value = current;
+    flashError(String(error));
+  }
+}
+
+function deviceById(id) {
+  return state && state.devices ? state.devices.find((device) => device.id === id) : null;
 }
 
 function flashError(message) {

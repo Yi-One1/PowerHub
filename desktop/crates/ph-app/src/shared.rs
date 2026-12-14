@@ -110,7 +110,6 @@ impl Shared {
             .clone();
         let now = unix_seconds();
         let devices = registry.devices();
-        let hide_seconds = presence::effective_hide_seconds(&prefs);
         let data_dir = self.data_dir.display().to_string();
         let autostart = ph_shell::autostart::is_enabled();
         let device_refs: Vec<&ph_core::config::DeviceConfig> = devices.iter().collect();
@@ -120,12 +119,7 @@ impl Shared {
             .iter()
             .map(|device| {
                 let type_config = registry.type_of(device);
-                let hidden = !presence::is_present(
-                    snapshots.get(&device.id),
-                    now,
-                    hide_seconds,
-                    prefs.last_seen.get(&device.id).copied(),
-                );
+                let hidden = !presence::device_present(device, snapshots.get(&device.id), &prefs, now);
                 json!({
                     "id": device.id,
                     "display_name": device.display_name,

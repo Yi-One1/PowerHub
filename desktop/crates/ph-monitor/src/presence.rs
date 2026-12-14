@@ -76,6 +76,24 @@ fn keep_visible(device: &DeviceConfig) -> bool {
         .unwrap_or(false)
 }
 
+/// 这台设备该不该出现在界面上：`keep_visible` 的设备断开也留着，
+/// 其余按「断连多久收起」判定。
+#[must_use]
+pub fn device_present(
+    device: &DeviceConfig,
+    snapshot: Option<&Snapshot>,
+    prefs: &Preferences,
+    now: f64,
+) -> bool {
+    keep_visible(device)
+        || is_present(
+            snapshot,
+            now,
+            effective_hide_seconds(prefs),
+            prefs.last_seen.get(&device.id).copied(),
+        )
+}
+
 /// 按「自动收起断连设备」规则过滤出要显示的设备。
 #[must_use]
 pub fn filter_visible<'a>(
@@ -84,21 +102,10 @@ pub fn filter_visible<'a>(
     prefs: &Preferences,
     now: f64,
 ) -> Vec<&'a DeviceConfig> {
-    let seconds = effective_hide_seconds(prefs);
-    if seconds <= 0 {
-        return devices.iter().filter(|device| device.enabled).collect();
-    }
     devices
         .iter()
         .filter(|device| {
-            device.enabled
-                && (keep_visible(device)
-                    || is_present(
-                        snapshots.get(&device.id),
-                        now,
-                        seconds,
-                        prefs.last_seen.get(&device.id).copied(),
-                    ))
+            device.enabled && device_present(device, snapshots.get(&device.id), prefs, now)
         })
         .collect()
 }
@@ -111,21 +118,10 @@ pub fn hidden_devices<'a>(
     prefs: &Preferences,
     now: f64,
 ) -> Vec<&'a DeviceConfig> {
-    let seconds = effective_hide_seconds(prefs);
-    if seconds <= 0 {
-        return Vec::new();
-    }
     devices
         .iter()
         .filter(|device| {
-            device.enabled
-                && !keep_visible(device)
-                && !is_present(
-                    snapshots.get(&device.id),
-                    now,
-                    seconds,
-                    prefs.last_seen.get(&device.id).copied(),
-                )
+            device.enabled && !device_present(device, snapshots.get(&device.id), prefs, now)
         })
         .collect()
 }

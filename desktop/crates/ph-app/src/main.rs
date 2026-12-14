@@ -867,6 +867,35 @@ mod tests {
         );
     }
 
+    /// 浮层只是那张卡片：窗口透明、页面底色让开、也不留「打开设备设置」的悬停提示。
+    #[test]
+    fn peek_overlay_drops_the_window_shell() {
+        let src = include_str!("ui.rs");
+        let builder = slice_between(src, "fn build_peek_window(", "match built");
+        assert!(
+            builder.contains(".transparent(true)"),
+            "浮层窗口必须透明，否则卡片外面会多一圈窗口底色"
+        );
+        assert!(
+            !builder.contains(".shadow(true)"),
+            "透明窗再叠原生阴影会在卡片边缘留一道壳"
+        );
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            css.contains("html.peek,\nbody.peek { background: transparent; }"),
+            "html 和 body 都要透明：底色挂在 html 上，只清 body 仍会看到一层壳"
+        );
+        assert!(
+            css.contains("body.peek .card-hint { display: none; }"),
+            "浮层卡片不该出现「打开设备设置 ›」"
+        );
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains("document.documentElement.classList.add(\"peek\");"),
+            "浮层要给 html 也打上 peek 标记"
+        );
+    }
+
     /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。
     #[test]
     fn theme_tiles_and_swatches_contract_is_intact() {

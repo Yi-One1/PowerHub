@@ -93,6 +93,8 @@ async function init() {
 /* ---------- 设备状态浮层 ---------- */
 
 async function initPeek() {
+  /* html 也要打上 peek：页面底色是挂在 html 上的，只清 body 会剩一层壳。 */
+  document.documentElement.classList.add("peek");
   document.body.classList.add("peek");
   applyTheme();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);

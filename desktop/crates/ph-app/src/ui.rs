@@ -37,7 +37,7 @@ const LABEL: &str = "main";
 /// 设备状态浮层的窗口标签。
 const PEEK_LABEL: &str = "peek";
 
-/// 浮层尺寸：一张卡片（340×188）加 10px 边距，再留 2px 边框。
+/// 浮层尺寸就是那张卡片本身的大小（窗口透明，四周不留边距）。
 const PEEK_WIDTH: u32 = 360;
 const PEEK_HEIGHT: u32 = 210;
 
@@ -232,7 +232,9 @@ fn build_peek_window(app: &AppHandle) {
     .decorations(false)
     .always_on_top(true)
     .skip_taskbar(true)
-    .shadow(true)
+    /* 透明窗 + 无原生阴影：浮层里只该出现那张卡片，不要窗口底和窗口边。 */
+    .transparent(true)
+    .shadow(false)
     .visible(false)
     .build();
     match built {

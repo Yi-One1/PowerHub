@@ -806,8 +806,11 @@ input[type="range"] {
 .path:hover { text-decoration: underline; }
 
 /* 设备状态浮层：与主界面共用同一套卡片，只藏起外壳。
-   窗口尺寸 360×210 = 卡片 340×188 + 四周 10px 边距 + 边框。 */
-body.peek { padding: 10px; background: var(--bg); overflow: hidden; }
+   窗口尺寸 360×210 就是卡片本身的大小：外框透明，不留边距也不留底色。 */
+/* 浮层窗口是无边框透明窗：页面底色必须让开，否则卡片外面会多出一圈壳。 */
+html.peek,
+body.peek { background: transparent; }
+body.peek { padding: 0; overflow: hidden; }
 body.peek .titlebar,
 body.peek .sidebar,
 body.peek .page-head,
@@ -816,10 +819,12 @@ body.peek .toast { display: none; }
 body.peek .workspace { display: block; padding: 0; height: auto; }
 body.peek .content { padding: 0; overflow: hidden; }
 body.peek .page { padding: 0; }
-body.peek .device-grid { grid-template-columns: 1fr; gap: 0; }
+body.peek .device-grid { position: fixed; inset: 0; display: block; gap: 0; }
 /* 卡片要能在窄窗口里收窄：主界面网格给的是 300px 起，这里允许它跟着窗口走。 */
-body.peek .device-card { min-width: 0; width: 100%; padding: 16px; height: 188px; }
+body.peek .device-card { min-width: 0; width: 100%; padding: 16px; height: 100%; }
 body.peek .device-card .drag-handle { display: none; }
+/* 浮层只有一张卡片，没有「点进去改设置」这层入口，悬停提示一并收掉。 */
+body.peek .card-hint { display: none; }
 
 /* 设备颜色：色块本身就是取值，整块都是选中的颜色（原生色块铺满整个控件）。 */
 input[type="color"] {

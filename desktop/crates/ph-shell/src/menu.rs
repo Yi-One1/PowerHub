@@ -19,6 +19,7 @@
 //! 点击照常落到下层窗口；卡片外的阴影区域 `WM_NCHITTEST` 返回 `HTTRANSPARENT`。
 //! 动画没跑完前收到的关闭消息一律忽略（`ready` 标志），避免 use-after-free。
 
+use std::cell::Cell;
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::OnceLock;
@@ -28,7 +29,23 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{
     BOOL, COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM,
 };
+use windows::Win32::Graphics::Direct2D::Common::{
+    D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_COLOR_F, D2D1_PIXEL_FORMAT, D2D_RECT_F,
+};
+use windows::Win32::Graphics::Direct2D::{
+    D2D1CreateFactory, ID2D1Factory, ID2D1RenderTarget, ID2D1SolidColorBrush, ID2D1StrokeStyle,
+    D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_DRAW_TEXT_OPTIONS_CLIP, D2D1_FACTORY_TYPE_SINGLE_THREADED,
+    D2D1_FEATURE_LEVEL_DEFAULT, D2D1_RENDER_TARGET_PROPERTIES, D2D1_RENDER_TARGET_TYPE_DEFAULT,
+    D2D1_RENDER_TARGET_USAGE_NONE, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+};
+use windows::Win32::Graphics::DirectWrite::{
+    DWriteCreateFactory, IDWriteFactory, IDWriteTextFormat, DWRITE_FACTORY_TYPE_SHARED,
+    DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL,
+    DWRITE_MEASURING_MODE_NATURAL, DWRITE_PARAGRAPH_ALIGNMENT_CENTER, DWRITE_TEXT_ALIGNMENT_CENTER,
+    DWRITE_TEXT_ALIGNMENT_LEADING, DWRITE_TEXT_METRICS, DWRITE_WORD_WRAPPING_NO_WRAP,
+};
 use windows::Win32::Graphics::Dwm::DwmFlush;
+use windows::Win32::Graphics::Dxgi::Common::DXGI_FORMAT_B8G8R8A8_UNORM;
 use windows::Win32::Graphics::Gdi::{
     CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetMonitorInfoW,
     MonitorFromPoint, SelectObject, ValidateRect, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO,
@@ -36,21 +53,15 @@ use windows::Win32::Graphics::Gdi::{
     MONITOR_DEFAULTTONEAREST,
 };
 use windows::Win32::Graphics::GdiPlus::{
-    BitmapData, CompositingModeSourceOver, FillModeAlternate, FlushIntentionSync, GdipAddPathArc,
-    GdipAddPathLine, GdipBitmapLockBits, GdipBitmapUnlockBits, GdipClosePathFigure,
-    GdipCreateBitmapFromScan0, GdipCreateFont, GdipCreateFontFamilyFromName, GdipCreatePath,
-    GdipCreatePen1, GdipCreateSolidFill, GdipCreateStringFormat, GdipDeleteBrush, GdipDeleteFont,
-    GdipDeleteFontFamily, GdipDeleteGraphics, GdipDeletePath, GdipDeletePen,
-    GdipDeleteStringFormat, GdipDisposeImage, GdipDrawPath, GdipDrawString, GdipFillPath,
-    GdipFlush, GdipGetImageGraphicsContext, GdipGraphicsClear, GdipMeasureString,
-    GdipSetCompositingMode, GdipSetPixelOffsetMode, GdipSetSmoothingMode,
-    GdipSetStringFormatAlign, GdipSetStringFormatFlags, GdipSetStringFormatLineAlign,
-    GdipSetTextRenderingHint,
-    GdiplusStartup, GdiplusStartupInput, GdiplusStartupOutput, GpBitmap, GpBrush, GpFont,
-    GpFontFamily, GpGraphics, GpImage, GpPath, GpStringFormat, ImageLockModeRead, Ok as GdiplusOk,
-    PixelOffsetModeHighQuality, Rect as GRect, RectF, SmoothingModeAntiAlias,
-    StringAlignmentCenter, StringAlignmentNear,
-    StringFormatFlagsNoWrap, TextRenderingHintAntiAliasGridFit, UnitPixel,
+    GdipCreateFontFamilyFromName, GdiplusStartup, GdiplusStartupInput, GdiplusStartupOutput,
+    GpFontFamily, Ok as GdiplusOk,
+};
+use windows::Win32::Graphics::Imaging::{
+    IWICBitmap, IWICImagingFactory, CLSID_WICImagingFactory, GUID_WICPixelFormat32bppPBGRA,
+    WICBitmapCacheOnLoad,
+};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Registry::{
@@ -81,7 +92,7 @@ use crate::logging;
 /// 菜单窗口类名；测试与截图脚本按它查找窗口。
 pub const MENU_CLASS: &str = "PowerHub.TrayMenu";
 
-/// 阴影厚度（物理像素，按 DPI 缩放）。
+/// 阴影厚度（逻辑像素，按 DPI 缩放）。
 const SHADOW: f32 = 10.0;
 
 /// 卡片圆角。
@@ -116,9 +127,6 @@ const EDGE_GAP: f32 = 4.0;
 const ENTER_MS: u64 = 180;
 const LEAVE_MS: u64 = 110;
 const ANIMATION_LIMIT: u32 = 3;
-
-/// GDI+ 的 32bpp ARGB 像素格式（`PixelFormat32bppARGB`）。
-const PIXEL_FORMAT_ARGB: i32 = 0x0026_200A;
 
 /// 颜色按 Windows 菜单的中性灰，不跟随壁纸。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -257,6 +265,31 @@ pub(crate) fn gdiplus_token() -> Option<usize> {
         }
     });
     *slot
+}
+
+// 当前线程是否已初始化 COM（菜单的 WIC 工厂需要）。
+thread_local! {
+    static COM_READY: Cell<bool> = const { Cell::new(false) };
+}
+
+/// 初始化调用线程的 COM（STA）；已在同线程初始化过则跳过。
+fn ensure_com() {
+    COM_READY.with(|ready| {
+        if ready.get() {
+            return;
+        }
+        // SAFETY: 无参数；同一线程只初始化一次。
+        let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
+        if hr.is_ok() {
+            ready.set(true);
+        } else {
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "菜单",
+                &format!("COM 初始化失败：{hr:?}"),
+            );
+        }
+    });
 }
 
 /// 当前系统是否使用深色应用主题。
@@ -460,162 +493,97 @@ fn scale_for(cursor: POINT) -> f32 {
     1.0
 }
 
-/// 菜单文字字体（GDI+ 对象）。
+/// 菜单文字字体（DirectWrite 文本格式）。
 struct Fonts {
-    ui_family: *mut GpFontFamily,
-    ui_font: *mut GpFont,
-    icon_family: *mut GpFontFamily,
-    icon_font: *mut GpFont,
-    format: *mut GpStringFormat,
+    ui: IDWriteTextFormat,
+    icon: IDWriteTextFormat,
 }
 
 impl Fonts {
-    fn new(scale: f32) -> Option<Self> {
-        let ui_family =
-            create_family(&["Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI"])?;
-        let icon_family =
-            create_family(&["Segoe Fluent Icons", "Segoe MDL2 Assets", "Segoe UI Symbol"])
-                .unwrap_or(ui_family);
-        let mut ui_font = std::ptr::null_mut();
-        // SAFETY: ui_family 有效；ui_font 由 GDI+ 写出。
-        let ui_status = unsafe {
-            GdipCreateFont(
-                ui_family,
-                (UI_FONT_PX * scale).max(12.0),
-                0,
-                UnitPixel,
-                &mut ui_font,
-            )
-        };
-        if ui_status != GdiplusOk || ui_font.is_null() {
-            // SAFETY: ui_family 由 create_family 创建，只删除一次。
-            unsafe {
-                let _ = GdipDeleteFontFamily(ui_family);
-                if icon_family != ui_family {
-                    let _ = GdipDeleteFontFamily(icon_family);
-                }
-            }
-            return None;
-        }
-        let mut icon_font = std::ptr::null_mut();
-        // SAFETY: icon_family 有效；icon_font 由 GDI+ 写出。
-        let icon_status = unsafe {
-            GdipCreateFont(
-                icon_family,
-                (ICON_FONT_PX * scale).max(13.0),
-                0,
-                UnitPixel,
-                &mut icon_font,
-            )
-        };
-        if icon_status != GdiplusOk || icon_font.is_null() {
-            // SAFETY: 上面创建的对象均只删除一次。
-            unsafe {
-                let _ = GdipDeleteFont(ui_font);
-                let _ = GdipDeleteFontFamily(ui_family);
-                if icon_family != ui_family {
-                    let _ = GdipDeleteFontFamily(icon_family);
-                }
-            }
-            return None;
-        }
-        let mut format = std::ptr::null_mut();
-        // SAFETY: format 由 GDI+ 写出；格式属性随后设置。
-        if unsafe { GdipCreateStringFormat(0, 0x0409, &mut format) } != GdiplusOk {
-            // SAFETY: 已创建对象各删除一次。
-            unsafe {
-                let _ = GdipDeleteFont(icon_font);
-                let _ = GdipDeleteFont(ui_font);
-                let _ = GdipDeleteFontFamily(icon_family);
-                if icon_family != ui_family {
-                    let _ = GdipDeleteFontFamily(ui_family);
-                }
-            }
-            return None;
-        }
-        // SAFETY: format 有效；以下设置只影响排版。
-        unsafe {
-            let _ = GdipSetStringFormatAlign(format, StringAlignmentNear);
-            let _ = GdipSetStringFormatLineAlign(format, StringAlignmentCenter);
-            let _ = GdipSetStringFormatFlags(format, StringFormatFlagsNoWrap.0);
-        }
-        Some(Self {
-            ui_family,
-            ui_font,
-            icon_family,
-            icon_font,
-            format,
-        })
+    fn new(dwrite: &IDWriteFactory, scale: f32) -> Option<Self> {
+        let ui = create_format(
+            dwrite,
+            &[w!("Segoe UI Variable Text"), w!("Segoe UI"), w!("Microsoft YaHei UI")],
+            (UI_FONT_PX * scale).max(12.0),
+            false,
+        )?;
+        let icon = create_format(
+            dwrite,
+            &[
+                w!("Segoe Fluent Icons"),
+                w!("Segoe MDL2 Assets"),
+                w!("Segoe UI Symbol"),
+            ],
+            (ICON_FONT_PX * scale).max(13.0),
+            true,
+        )?;
+        Some(Self { ui, icon })
     }
 
-    /// 一次测量所有菜单文案的宽度：只建一张 1×1 位图，避免每行各建/删一遍 GDI+ 对象。
-    fn measure_widths(&self, labels: &[&str]) -> Vec<f32> {
+    /// 一次测量所有菜单文案的宽度（DIP = 物理像素）。
+    fn measure_widths(
+        &self,
+        dwrite: &IDWriteFactory,
+        labels: &[&str],
+        scale: f32,
+    ) -> Vec<f32> {
         let mut widths = vec![0.0; labels.len()];
-        let mut bmp = std::ptr::null_mut();
-        // SAFETY: 1×1 测量位图由 GDI+ 分配；空 scan0 表示内部缓冲。
-        if unsafe { GdipCreateBitmapFromScan0(1, 1, 4, PIXEL_FORMAT_ARGB, None, &mut bmp) }
-            != GdiplusOk
-        {
-            return widths;
-        }
-        let mut graphics = std::ptr::null_mut();
-        // SAFETY: bmp 有效；graphics 由 GDI+ 写出。
-        if unsafe { GdipGetImageGraphicsContext(bmp as *mut GpImage, &mut graphics) } != GdiplusOk {
-            // SAFETY: bmp 由本函数创建，只释放一次。
-            unsafe {
-                let _ = GdipDisposeImage(bmp as *mut GpImage);
-            }
-            return widths;
-        }
-        let layout = RectF {
-            X: 0.0,
-            Y: 0.0,
-            Width: 1000.0,
-            Height: 100.0,
-        };
         for (index, text) in labels.iter().enumerate() {
-            let wide = text.encode_utf16().collect::<Vec<_>>();
-            let mut bounds = RectF::default();
-            // SAFETY: graphics / font / format 有效；wide 在调用期间存活。
-            let status = unsafe {
-                GdipMeasureString(
-                    graphics,
-                    PCWSTR(wide.as_ptr()),
-                    wide.len() as i32,
-                    self.ui_font,
-                    &layout,
-                    self.format,
-                    &mut bounds,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                )
+            let wide: Vec<u16> = text.encode_utf16().collect();
+            // SAFETY: wide 生命周期覆盖调用；文本格式由本结构持有。
+            let Ok(layout) = (unsafe {
+                dwrite.CreateTextLayout(&wide, &self.ui, 1000.0 * scale, 100.0 * scale)
+            }) else {
+                continue;
             };
-            if status == GdiplusOk {
-                widths[index] = bounds.Width.max(0.0);
+            let mut metrics = DWRITE_TEXT_METRICS::default();
+            // SAFETY: metrics 由 GetMetrics 写出。
+            if unsafe { layout.GetMetrics(&mut metrics) }.is_ok()
+                && metrics.widthIncludingTrailingWhitespace.is_finite()
+            {
+                widths[index] = metrics.widthIncludingTrailingWhitespace.max(0.0);
             }
-        }
-        // SAFETY: 本函数创建的 graphics / bmp，各释放一次。
-        unsafe {
-            let _ = GdipDeleteGraphics(graphics);
-            let _ = GdipDisposeImage(bmp as *mut GpImage);
         }
         widths
     }
 }
 
-impl Drop for Fonts {
-    fn drop(&mut self) {
-        // SAFETY: 所有指针都由本结构创建；按依赖顺序各删除一次。
+/// 按候选字体族创建 DirectWrite 文本格式，首个可用者胜出。
+fn create_format(
+    dwrite: &IDWriteFactory,
+    families: &[PCWSTR],
+    size: f32,
+    centered: bool,
+) -> Option<IDWriteTextFormat> {
+    let locale = w!("zh-CN");
+    for family in families {
+        // SAFETY: 字体族与 locale 都是静态宽字符串；失败时换下一候选。
+        let Ok(format) = (unsafe {
+            dwrite.CreateTextFormat(
+                *family,
+                None,
+                DWRITE_FONT_WEIGHT_NORMAL,
+                DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH_NORMAL,
+                size,
+                locale,
+            )
+        }) else {
+            continue;
+        };
+        // SAFETY: format 刚创建；以下只改排版属性。
         unsafe {
-            let _ = GdipDeleteStringFormat(self.format);
-            let _ = GdipDeleteFont(self.icon_font);
-            let _ = GdipDeleteFont(self.ui_font);
-            if self.icon_family != self.ui_family {
-                let _ = GdipDeleteFontFamily(self.icon_family);
-            }
-            let _ = GdipDeleteFontFamily(self.ui_family);
+            let _ = format.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            let _ = format.SetTextAlignment(if centered {
+                DWRITE_TEXT_ALIGNMENT_CENTER
+            } else {
+                DWRITE_TEXT_ALIGNMENT_LEADING
+            });
+            let _ = format.SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
         }
+        return Some(format);
     }
+    None
 }
 
 /// 创建字体族，按候选名逐级回退。
@@ -634,20 +602,51 @@ pub(crate) fn create_family(candidates: &[&str]) -> Option<*mut GpFontFamily> {
     None
 }
 
-/// GDI+ 位图 + 与它共享像素的 DIB，用于 `UpdateLayeredWindow`。
+/// Direct2D / DirectWrite / WIC 工厂。
+struct D2d {
+    factory: ID2D1Factory,
+    dwrite: IDWriteFactory,
+    wic: IWICImagingFactory,
+}
+
+impl D2d {
+    fn new() -> windows::core::Result<Self> {
+        // SAFETY: 枚举都是常量；工厂由 COM 引用计数管理。
+        let factory: ID2D1Factory =
+            unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None)? };
+        // SAFETY: 共享工厂；返回对象由本结构持有。
+        let dwrite: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED)? };
+        // SAFETY: CLSID_WICImagingFactory 是系统注册的进程内组件；调用线程已初始化 COM。
+        let wic: IWICImagingFactory =
+            unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER)? };
+        Ok(Self {
+            factory,
+            dwrite,
+            wic,
+        })
+    }
+}
+
+/// WIC PBGRA 渲染目标 + 与它共享像素的 DIB，用于 `UpdateLayeredWindow`。
+///
+/// 与 Barline 的菜单一致：形状与文字由 Direct2D / DirectWrite 绘制到
+/// PM 位图，再拷进顶朝下 DIB；`UpdateLayeredWindow` 需要预乘 alpha，
+/// 因此像素格式固定 `GUID_WICPixelFormat32bppPBGRA` + `D2D1_ALPHA_MODE_PREMULTIPLIED`。
 struct Surface {
+    _d2d: D2d,
     dc: HDC,
     bmp: HBITMAP,
     old: HGDIOBJ,
     bits: *mut c_void,
     width: i32,
     height: i32,
-    bitmap: *mut GpBitmap,
-    graphics: *mut GpGraphics,
+    bitmap: IWICBitmap,
+    rt: ID2D1RenderTarget,
+    brushes: Vec<(u32, ID2D1SolidColorBrush)>,
 }
 
 impl Surface {
-    fn new(width: i32, height: i32) -> Option<Self> {
+    fn new(d2d: D2d, width: i32, height: i32) -> Option<Self> {
         let mut bmi = BITMAPINFO::default();
         bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
         bmi.bmiHeader.biWidth = width;
@@ -674,52 +673,58 @@ impl Surface {
         };
         // SAFETY: dc 与 bmp 有效；old 由 GDI 返回。
         let old = unsafe { SelectObject(dc, HGDIOBJ(bmp.0)) };
-        let mut bitmap = std::ptr::null_mut();
-        // SAFETY: GDI+ 分配位图；scan0 为空表示内部缓冲。
-        if unsafe {
-            GdipCreateBitmapFromScan0(
-                width,
-                height,
-                width * 4,
-                PIXEL_FORMAT_ARGB,
-                None,
-                &mut bitmap,
+        // SAFETY: 宽高来自布局（≥1）；像素格式 GUID 是静态常量。
+        let bitmap = match unsafe {
+            d2d.wic.CreateBitmap(
+                width.max(1) as u32,
+                height.max(1) as u32,
+                &GUID_WICPixelFormat32bppPBGRA,
+                WICBitmapCacheOnLoad,
             )
-        } != GdiplusOk
-        {
-            // SAFETY: 已创建资源各释放一次。
-            unsafe {
-                let _ = SelectObject(dc, old);
-                let _ = DeleteObject(HGDIOBJ(bmp.0));
-                let _ = DeleteDC(dc);
+        } {
+            Ok(bitmap) => bitmap,
+            Err(_) => {
+                // SAFETY: 已创建资源各释放一次。
+                unsafe {
+                    let _ = SelectObject(dc, old);
+                    let _ = DeleteObject(HGDIOBJ(bmp.0));
+                    let _ = DeleteDC(dc);
+                }
+                return None;
             }
-            return None;
-        }
-        let mut graphics = std::ptr::null_mut();
-        // SAFETY: bitmap 有效；graphics 由 GDI+ 写出。
-        if unsafe { GdipGetImageGraphicsContext(bitmap as *mut GpImage, &mut graphics) }
-            != GdiplusOk
-        {
-            // SAFETY: 已创建资源各释放一次。
-            unsafe {
-                let _ = GdipDisposeImage(bitmap as *mut GpImage);
-                let _ = SelectObject(dc, old);
-                let _ = DeleteObject(HGDIOBJ(bmp.0));
-                let _ = DeleteDC(dc);
+        };
+        // 坐标已是物理像素，渲染目标 DPI 固定 96，避免高 DPI 下再乘一次缩放。
+        let props = D2D1_RENDER_TARGET_PROPERTIES {
+            r#type: D2D1_RENDER_TARGET_TYPE_DEFAULT,
+            pixelFormat: D2D1_PIXEL_FORMAT {
+                format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+            },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            usage: D2D1_RENDER_TARGET_USAGE_NONE,
+            minLevel: D2D1_FEATURE_LEVEL_DEFAULT,
+        };
+        // SAFETY: bitmap 有效；props 在栈上；WIC 渲染目标必须用 PREMULTIPLIED。
+        let rt = match unsafe { d2d.factory.CreateWicBitmapRenderTarget(&bitmap, &props) } {
+            Ok(rt) => rt,
+            Err(_) => {
+                // SAFETY: 已创建资源各释放一次。
+                unsafe {
+                    let _ = SelectObject(dc, old);
+                    let _ = DeleteObject(HGDIOBJ(bmp.0));
+                    let _ = DeleteDC(dc);
+                }
+                return None;
             }
-            return None;
-        }
-        // SAFETY: graphics 有效；以下只设渲染质量与混合模式。
+        };
+        // SAFETY: rt 刚创建；WIC 渲染目标不支持 ClearType，必须显式改灰度抗锯齿。
         unsafe {
-            let _ = GdipSetSmoothingMode(graphics, SmoothingModeAntiAlias);
-            // GDI+ 默认像素偏移按整像素取样，圆角和边框会少掉约半像素、显得发硬；
-            // HighQuality 对齐到半像素，圆角的抗锯齿才和 Barline 的 Direct2D 一致。
-            let _ = GdipSetPixelOffsetMode(graphics, PixelOffsetModeHighQuality);
-            let _ = GdipSetTextRenderingHint(graphics, TextRenderingHintAntiAliasGridFit);
-            let _ = GdipSetCompositingMode(graphics, CompositingModeSourceOver);
-            let _ = GdipGraphicsClear(graphics, 0);
+            rt.SetAntialiasMode(D2D1_ANTIALIAS_MODE_PER_PRIMITIVE);
+            rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         }
         Some(Self {
+            _d2d: d2d,
             dc,
             bmp,
             old,
@@ -727,59 +732,140 @@ impl Surface {
             width,
             height,
             bitmap,
-            graphics,
+            rt,
+            brushes: Vec::new(),
         })
     }
 
-    /// 把 GDI+ 位图锁定的 BGRA 像素复制到 DIB。
-    fn sync_pixels(&self) -> bool {
-        // SAFETY: graphics 有效；Sync 让绘制立即完成。
-        unsafe {
-            let _ = GdipFlush(self.graphics, FlushIntentionSync);
+    /// 取（或创建）一个实色笔刷；随 Surface 一起释放。
+    fn brush(&mut self, color: u32) -> Option<ID2D1SolidColorBrush> {
+        if let Some((_, brush)) = self.brushes.iter().find(|(key, _)| *key == color) {
+            return Some(brush.clone());
         }
-        let rect = GRect {
-            X: 0,
-            Y: 0,
-            Width: self.width,
-            Height: self.height,
+        let rt = self.rt.clone();
+        let fill = color_f(color);
+        // SAFETY: fill 在栈上；brushproperties 传 None 为默认。
+        let brush = unsafe { rt.CreateSolidColorBrush(&fill, None) }.ok()?;
+        if self.brushes.len() >= 32 {
+            self.brushes.clear();
+        }
+        self.brushes.push((color, brush.clone()));
+        Some(brush)
+    }
+
+    fn fill_rounded(&mut self, x: f32, y: f32, w: f32, h: f32, radius: f32, color: u32) {
+        let Some(brush) = self.brush(color) else {
+            return;
         };
-        let mut data = BitmapData::default();
-        // SAFETY: bitmap / rect 有效；data 由 GDI+ 写出。
-        if unsafe {
-            GdipBitmapLockBits(
-                self.bitmap,
+        let rect = rounded_rect(x, y, w, h, radius);
+        // SAFETY: rect 在栈上；brush 与渲染目标绑定。
+        unsafe {
+            self.rt.FillRoundedRectangle(&rect, &brush);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn stroke_rounded(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        radius: f32,
+        color: u32,
+        width: f32,
+    ) {
+        let Some(brush) = self.brush(color) else {
+            return;
+        };
+        let rect = rounded_rect(x, y, w, h, radius);
+        // SAFETY: rect 在栈上；brush 与渲染目标绑定；strokestyle 传 None 为默认。
+        unsafe {
+            self.rt
+                .DrawRoundedRectangle(&rect, &brush, width, None::<&ID2D1StrokeStyle>);
+        }
+    }
+
+    fn fill_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: u32) {
+        let Some(brush) = self.brush(color) else {
+            return;
+        };
+        let rect = d2d_rect(x, y, w, h);
+        // SAFETY: rect 在栈上；brush 与渲染目标绑定。
+        unsafe {
+            self.rt.FillRectangle(&rect, &brush);
+        }
+    }
+
+    /// 画一行文字；`icon` 为 true 时用居中的图标格式。
+    #[allow(clippy::too_many_arguments)]
+    fn draw_text(
+        &mut self,
+        fonts: &Fonts,
+        icon: bool,
+        text: &str,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        color: u32,
+    ) {
+        if text.is_empty() {
+            return;
+        }
+        let Some(brush) = self.brush(color) else {
+            return;
+        };
+        let wide: Vec<u16> = text.encode_utf16().collect();
+        let format = if icon { &fonts.icon } else { &fonts.ui };
+        let rect = d2d_rect(x, y, w, h);
+        // SAFETY: wide 在调用期间存活；format 由 fonts 持有；rect 在栈上。
+        unsafe {
+            self.rt.DrawText(
+                &wide,
+                format,
                 &rect,
-                ImageLockModeRead.0 as u32,
-                PIXEL_FORMAT_ARGB,
-                &mut data,
-            )
-        } != GdiplusOk
-        {
+                &brush,
+                D2D1_DRAW_TEXT_OPTIONS_CLIP,
+                DWRITE_MEASURING_MODE_NATURAL,
+            );
+        }
+    }
+
+    /// 把 WIC 位图的 BGRA 像素复制到 DIB。
+    fn sync_pixels(&self) -> bool {
+        if self.bits.is_null() {
             return false;
         }
-        let copied = if data.Scan0.is_null() || self.bits.is_null() || data.Stride <= 0 {
-            false
-        } else {
-            let src_stride = data.Stride as usize;
-            let dst_stride = (self.width * 4) as usize;
-            // SAFETY: 源缓冲由 GDI+ 锁定，长度为 height * src_stride；
-            // 目标缓冲由 DIB 分配，长度为 height * dst_stride。
-            unsafe {
-                for row in 0..self.height as usize {
-                    std::ptr::copy_nonoverlapping(
-                        (data.Scan0 as *const u8).add(row * src_stride),
-                        (self.bits as *mut u8).add(row * dst_stride),
-                        dst_stride,
-                    );
-                }
-            }
-            true
+        // SAFETY: Lock 传 null rect = 整张位图；flags=1 = WICBitmapLockRead。
+        let lock = match unsafe { self.bitmap.Lock(std::ptr::null(), 1) } {
+            Ok(lock) => lock,
+            Err(_) => return false,
         };
-        // SAFETY: data 来自上面的锁定；只解锁一次。
-        unsafe {
-            let _ = GdipBitmapUnlockBits(self.bitmap, &mut data);
+        let mut buf_size = 0u32;
+        let mut src: *mut u8 = std::ptr::null_mut();
+        // SAFETY: lock 有效；输出指针在 lock 存活期间有效。
+        if unsafe { lock.GetDataPointer(&mut buf_size, &mut src) }.is_err() || src.is_null() {
+            return false;
         }
-        copied
+        // SAFETY: lock 有效；stride 由 WIC 给出。
+        let Ok(src_stride) = (unsafe { lock.GetStride() }) else {
+            return false;
+        };
+        let src_stride = src_stride as usize;
+        let dst_stride = (self.width * 4) as usize;
+        let row_bytes = dst_stride.min(src_stride);
+        // SAFETY: 源缓冲由 WIC 锁定；目标缓冲由 DIB 分配。
+        unsafe {
+            for row in 0..self.height as usize {
+                std::ptr::copy_nonoverlapping(
+                    src.add(row * src_stride),
+                    (self.bits as *mut u8).add(row * dst_stride),
+                    row_bytes,
+                );
+            }
+        }
+        true
     }
 
     /// 把 DIB 内容提交给分层窗口。`pptDst` 同时移动窗口，动画每帧只调这一处，
@@ -819,8 +905,6 @@ impl Drop for Surface {
     fn drop(&mut self) {
         // SAFETY: 所有句柄都由本结构创建；先恢复旧对象再删除位图，最后删 DC。
         unsafe {
-            let _ = GdipDeleteGraphics(self.graphics);
-            let _ = GdipDisposeImage(self.bitmap as *mut GpImage);
             let _ = SelectObject(self.dc, self.old);
             let _ = DeleteObject(HGDIOBJ(self.bmp.0));
             let _ = DeleteDC(self.dc);
@@ -874,140 +958,38 @@ const fn argb(a: u8, r: u8, g: u8, b: u8) -> u32 {
     ((a as u32) << 24) | ((r as u32) << 16) | ((g as u32) << 8) | (b as u32)
 }
 
-/// 生成圆角矩形路径；调用方负责删除。
-fn rounded_path(x: f32, y: f32, w: f32, h: f32, radius: f32) -> Option<*mut GpPath> {
-    let mut path = std::ptr::null_mut();
-    // SAFETY: path 由 GDI+ 写出；以下调用都在 path 有效时进行。
-    if unsafe { GdipCreatePath(FillModeAlternate, &mut path) } != GdiplusOk {
-        return None;
-    }
-    let radius = radius.min(w / 2.0).min(h / 2.0);
-    let d = radius * 2.0;
-    // SAFETY: path 有效；各段坐标在卡片范围内。
-    let status = unsafe {
-        let _ = GdipAddPathArc(path, x, y, d, d, 180.0, 90.0);
-        let _ = GdipAddPathArc(path, x + w - d, y, d, d, 270.0, 90.0);
-        let _ = GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0.0, 90.0);
-        let _ = GdipAddPathArc(path, x, y + h - d, d, d, 90.0, 90.0);
-        GdipClosePathFigure(path)
-    };
-    if status == GdiplusOk {
-        Some(path)
-    } else {
-        // SAFETY: path 由上面创建，只删除一次。
-        unsafe {
-            let _ = GdipDeletePath(path);
-        }
-        None
+/// ARGB 整数 → Direct2D 颜色（直通 alpha，由渲染目标自行预乘）。
+fn color_f(color: u32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F {
+        r: ((color >> 16) & 0xFF) as f32 / 255.0,
+        g: ((color >> 8) & 0xFF) as f32 / 255.0,
+        b: (color & 0xFF) as f32 / 255.0,
+        a: ((color >> 24) & 0xFF) as f32 / 255.0,
     }
 }
 
-/// 用纯色填充圆角矩形。
-fn fill_rounded(
-    graphics: *mut GpGraphics,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    radius: f32,
-    color: u32,
-) {
-    let Some(path) = rounded_path(x, y, w, h, radius) else {
-        return;
-    };
-    let mut brush = std::ptr::null_mut();
-    // SAFETY: brush 由 GDI+ 写出；path / graphics 有效。
-    if unsafe { GdipCreateSolidFill(color, &mut brush) } == GdiplusOk {
-        // SAFETY: graphics / path / brush 有效。
-        unsafe {
-            let _ = GdipFillPath(graphics, brush as *mut GpBrush, path);
-            let _ = GdipDeleteBrush(brush as *mut GpBrush);
-        }
-    }
-    // SAFETY: path 由 fill_rounded 创建，只删除一次。
-    unsafe {
-        let _ = GdipDeletePath(path);
+/// 矩形 → `D2D_RECT_F`。
+fn d2d_rect(x: f32, y: f32, w: f32, h: f32) -> D2D_RECT_F {
+    D2D_RECT_F {
+        left: x,
+        top: y,
+        right: x + w,
+        bottom: y + h,
     }
 }
 
-/// 用纯色描边圆角矩形。
-///
-/// 绘制几何参数按 x / y / w / h 平铺，调用处一目了然；不为两三个像素值另建结构。
-#[allow(clippy::too_many_arguments)]
-fn stroke_rounded(
-    graphics: *mut GpGraphics,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    radius: f32,
-    color: u32,
-    width: f32,
-) {
-    let Some(path) = rounded_path(x, y, w, h, radius) else {
-        return;
-    };
-    let mut pen = std::ptr::null_mut();
-    // SAFETY: pen 由 GDI+ 写出；path / graphics 有效。
-    if unsafe { GdipCreatePen1(color, width, UnitPixel, &mut pen) } == GdiplusOk {
-        // SAFETY: graphics / path / pen 有效。
-        unsafe {
-            let _ = GdipDrawPath(graphics, pen, path);
-            let _ = GdipDeletePen(pen);
-        }
-    }
-    // SAFETY: path 由 stroke_rounded 创建，只删除一次。
-    unsafe {
-        let _ = GdipDeletePath(path);
+/// 构造圆角矩形。
+fn rounded_rect(x: f32, y: f32, w: f32, h: f32, radius: f32) -> D2D1_ROUNDED_RECT {
+    D2D1_ROUNDED_RECT {
+        rect: d2d_rect(x, y, w, h),
+        radiusX: radius,
+        radiusY: radius,
     }
 }
 
-/// 画一行文字；字体由调用方选择。
-///
-/// 几何参数平铺，避免每个绘制调用都临时拼一个矩形结构。
-#[allow(clippy::too_many_arguments)]
-fn draw_text(
-    graphics: *mut GpGraphics,
-    fonts: &Fonts,
-    icon: bool,
-    text: &str,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    color: u32,
-) {
-    let wide = text.encode_utf16().collect::<Vec<_>>();
-    let mut brush = std::ptr::null_mut();
-    // SAFETY: brush 由 GDI+ 写出。
-    if unsafe { GdipCreateSolidFill(color, &mut brush) } != GdiplusOk {
-        return;
-    }
-    let font = if icon { fonts.icon_font } else { fonts.ui_font };
-    let layout = RectF {
-        X: x,
-        Y: y,
-        Width: w,
-        Height: h,
-    };
-    // SAFETY: graphics / font / format / brush 有效；wide 在调用期间存活。
-    unsafe {
-        let _ = GdipDrawString(
-            graphics,
-            PCWSTR(wide.as_ptr()),
-            wide.len() as i32,
-            font,
-            &layout,
-            fonts.format,
-            brush as *mut GpBrush,
-        );
-        let _ = GdipDeleteBrush(brush as *mut GpBrush);
-    }
-}
-
-/// 绘制一帧菜单。
+/// 绘制一帧菜单（Direct2D，与 Barline 的 flyout 画法一致）。
 fn draw_menu(
-    surface: &Surface,
+    surface: &mut Surface,
     fonts: &Fonts,
     spec: &MenuSpec,
     metrics: &MenuMetrics,
@@ -1020,29 +1002,34 @@ fn draw_menu(
     let h = metrics.card_h as f32;
     let shadow = SHADOW * scale;
     let radius = RADIUS * scale;
-    // SAFETY: graphics 有效；清成透明后绘制。
+    // SAFETY: 渲染目标有效；BeginDraw / Clear 配对。
     unsafe {
-        let _ = GdipGraphicsClear(surface.graphics, 0);
+        surface.rt.BeginDraw();
+        surface.rt.Clear(Some(&D2D1_COLOR_F {
+            r: 0.0,
+            g: 0.0,
+            b: 0.0,
+            a: 0.0,
+        }));
     }
-    // 阴影：几层极淡的圆角矩形，卡片会盖住内部，只留贴边一圈。
-    for layer in 0..4 {
-        let grow = (layer as f32 + 1.0) * 2.0 * scale;
-        let alpha = if palette.card >> 24 > 200 { 6 } else { 10 };
-        let shadow_color = argb(alpha, 0, 0, 0);
-        fill_rounded(
-            surface.graphics,
+    // 阴影：7 层逐渐外扩的极淡圆角矩形，只留贴边一圈，和 Barline 一致。
+    let steps = 7;
+    for i in (0..steps).rev() {
+        let t = i as f32 / (steps - 1) as f32;
+        let grow = 1.0 * scale + (shadow - 1.0 * scale) * t;
+        let alpha = (1.0 + 3.0 * (1.0 - t)) as u8;
+        surface.fill_rounded(
             shadow - grow,
-            shadow - grow + 2.0 * scale,
-            w + grow * 2.0,
-            h + grow * 2.0,
+            shadow - grow,
+            w + 2.0 * grow,
+            h + 2.0 * grow,
             radius + grow,
-            shadow_color,
+            argb(alpha, 0, 0, 0),
         );
     }
     // 卡片与 1px 边框。
-    fill_rounded(surface.graphics, shadow, shadow, w, h, radius, palette.card);
-    stroke_rounded(
-        surface.graphics,
+    surface.fill_rounded(shadow, shadow, w, h, radius, palette.card);
+    surface.stroke_rounded(
         shadow,
         shadow,
         w,
@@ -1053,8 +1040,15 @@ fn draw_menu(
     );
     // 分隔线。
     if let Some(sep_y) = metrics.separator_y {
-        let y = shadow + sep_y as f32;
-        draw_separator(surface.graphics, shadow, y, w, scale, palette.separator);
+        let thickness = scale.max(1.0);
+        let y = shadow + sep_y as f32 - thickness / 2.0;
+        surface.fill_rect(
+            shadow + SIDE_PADDING * scale,
+            y,
+            w - 2.0 * SIDE_PADDING * scale,
+            thickness,
+            palette.separator,
+        );
     }
     for row in &metrics.rows {
         let Some(item) = spec.items.get(row.index) else {
@@ -1066,8 +1060,7 @@ fn draw_menu(
             && (hover == Some(row.index)
                 || (keyboard_selected == Some(row.index) && hover.is_none()));
         if active {
-            fill_rounded(
-                surface.graphics,
+            surface.fill_rounded(
                 shadow + 4.0 * scale,
                 top + 2.0 * scale,
                 w - 8.0 * scale,
@@ -1089,8 +1082,7 @@ fn draw_menu(
         let icon_x = shadow + SIDE_PADDING * scale;
         let icon_w = ICON_SLOT * scale;
         if item.checked {
-            draw_text(
-                surface.graphics,
+            surface.draw_text(
                 fonts,
                 true,
                 "\u{E73E}",
@@ -1101,8 +1093,7 @@ fn draw_menu(
                 palette.accent,
             );
         } else if let Some(icon) = &item.icon {
-            draw_text(
-                surface.graphics,
+            surface.draw_text(
                 fonts,
                 true,
                 icon,
@@ -1115,8 +1106,7 @@ fn draw_menu(
         }
         let text_x = shadow + (SIDE_PADDING + ICON_SLOT + ICON_GAP) * scale;
         let text_w = w - (SIDE_PADDING + ICON_SLOT + ICON_GAP + SIDE_PADDING) * scale;
-        draw_text(
-            surface.graphics,
+        surface.draw_text(
             fonts,
             false,
             &item.label,
@@ -1127,40 +1117,13 @@ fn draw_menu(
             text_color,
         );
     }
-}
-
-/// 画一条 1px 分隔线。
-fn draw_separator(
-    graphics: *mut GpGraphics,
-    shadow: f32,
-    y: f32,
-    card_w: f32,
-    scale: f32,
-    color: u32,
-) {
-    let mut path = std::ptr::null_mut();
-    // SAFETY: path 由 GDI+ 写出。
-    if unsafe { GdipCreatePath(FillModeAlternate, &mut path) } != GdiplusOk {
-        return;
-    }
-    let x1 = shadow + SIDE_PADDING * scale;
-    let x2 = shadow + card_w - SIDE_PADDING * scale;
-    // SAFETY: path 有效；坐标在卡片内。
-    unsafe {
-        let _ = GdipAddPathLine(path, x1, y, x2, y);
-    }
-    let mut pen = std::ptr::null_mut();
-    // SAFETY: pen 由 GDI+ 写出。
-    if unsafe { GdipCreatePen1(color, scale.max(1.0), UnitPixel, &mut pen) } == GdiplusOk {
-        // SAFETY: graphics / path / pen 有效。
-        unsafe {
-            let _ = GdipDrawPath(graphics, pen, path);
-            let _ = GdipDeletePen(pen);
-        }
-    }
-    // SAFETY: path 由本函数创建，只删除一次。
-    unsafe {
-        let _ = GdipDeletePath(path);
+    // SAFETY: 与 BeginDraw 配对；错误只记日志，菜单仍可关闭。
+    if let Err(error) = unsafe { surface.rt.EndDraw(None, None) } {
+        logging::note(
+            ph_core::LOG_FILE_NAME,
+            "菜单",
+            &format!("菜单 EndDraw 失败：{error}"),
+        );
     }
 }
 
@@ -1196,9 +1159,9 @@ struct MenuState {
 
 impl MenuState {
     /// 只重画内容并同步像素，不提交窗口位置。
-    fn paint(&self) {
+    fn paint(&mut self) {
         draw_menu(
-            &self.surface,
+            &mut self.surface,
             &self.fonts,
             &self.spec,
             &self.metrics,
@@ -1214,7 +1177,7 @@ impl MenuState {
     }
 
     /// 交互重绘（hover / 键盘选中 / 鼠标离开）：内容变了才重画并提交。
-    fn render(&self, alpha: u8) {
+    fn render(&mut self, alpha: u8) {
         self.paint();
         self.present_at(self.current_x, self.current_y, alpha);
     }
@@ -1345,7 +1308,7 @@ impl MenuState {
             let alpha = ((1.0 - t).clamp(0.0, 1.0) * 255.0).round() as u8;
             self.current_x = self.final_x;
             self.current_y = y;
-            // 收起动画不改菜单内容，只需带透明度与位置提交，不必每帧重画 GDI+。
+            // 收起动画不改菜单内容，只需带透明度与位置提交，不必每帧重画。
             self.present_at(self.current_x, self.current_y, alpha);
             if t >= 1.0 || elapsed >= guard {
                 break;
@@ -1642,11 +1605,14 @@ fn sign_extend_16(value: i32) -> i32 {
     (value as i16) as i32
 }
 
-/// 预热 GDI+、窗口类与字体，避免第一次右键才付出初始化开销。
+/// 预热 COM、GDI+、窗口类与字体，避免第一次右键才付出初始化开销。
 pub fn warm_up() {
     let _ = gdiplus_token();
+    ensure_com();
     let _ = ensure_class();
-    let _ = Fonts::new(1.0);
+    if let Ok(d2d) = D2d::new() {
+        let _ = Fonts::new(&d2d.dwrite, 1.0);
+    }
 }
 
 /// 丢弃旧菜单（立即销毁，不跑收起动画）。
@@ -1672,7 +1638,7 @@ fn close_now(previous: isize) {
 /// 传递裸 `HWND`）。同一时间只保留一份菜单；再次调用会立即销毁旧的。
 ///
 /// 调用线程必须已运行消息循环（PowerHub 是隐藏宿主窗口线程）。在宿主线程上
-/// 直接创建可复用已预热的 GDI+ 资源，也避免每次右键新建线程带来的延迟。
+/// 直接创建已预热的 Direct2D 图形资源，也避免每次右键新建线程带来的延迟。
 pub fn open_at_cursor(owner: isize, spec: MenuSpec) {
     if spec.items.is_empty() {
         return;
@@ -1687,7 +1653,8 @@ pub fn open_at_cursor(owner: isize, spec: MenuSpec) {
 /// 菜单主体：创建窗口、显示、跑完入场动画后返回。
 fn run_menu(owner: isize, spec: MenuSpec) {
     let started = Instant::now();
-    if gdiplus_token().is_none() || !ensure_class() {
+    ensure_com();
+    if !ensure_class() {
         return;
     }
     let Some(cursor) = cursor_pos() else {
@@ -1695,14 +1662,25 @@ fn run_menu(owner: isize, spec: MenuSpec) {
         return;
     };
     let scale = scale_for(cursor);
-    let Some(fonts) = Fonts::new(scale) else {
+    let d2d = match D2d::new() {
+        Ok(d2d) => d2d,
+        Err(error) => {
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "菜单",
+                &format!("Direct2D 初始化失败：{error}"),
+            );
+            return;
+        }
+    };
+    let Some(fonts) = Fonts::new(&d2d.dwrite, scale) else {
         logging::note(ph_core::LOG_FILE_NAME, "菜单", "菜单字体创建失败");
         return;
     };
     let mut metrics = layout_rows(&spec.items, scale);
     let labels: Vec<&str> = spec.items.iter().map(|item| item.label.as_str()).collect();
     let longest = fonts
-        .measure_widths(&labels)
+        .measure_widths(&d2d.dwrite, &labels, scale)
         .into_iter()
         .fold(0.0_f32, f32::max);
     metrics.card_w = card_width_for(longest, scale);
@@ -1721,7 +1699,7 @@ fn run_menu(owner: isize, spec: MenuSpec) {
         };
     let window_w = metrics.card_w + shadow * 2;
     let window_h = metrics.card_h + shadow * 2;
-    let Some(surface) = Surface::new(window_w, window_h) else {
+    let Some(surface) = Surface::new(d2d, window_w, window_h) else {
         logging::note(ph_core::LOG_FILE_NAME, "菜单", "菜单位图创建失败");
         return;
     };
@@ -2045,5 +2023,45 @@ mod tests {
         let action = MenuItem::action("设置", "\u{E713}", 6);
         assert!(action.enabled);
         assert_eq!(action.command, 6);
+    }
+
+    #[test]
+    fn direct2d_renders_rounded_card_corners() {
+        ensure_com();
+        let d2d = D2d::new().expect("Direct2D / WIC 工厂");
+        let fonts = Fonts::new(&d2d.dwrite, 1.0).expect("DirectWrite 字体");
+        let mut metrics = layout_rows(&[item("设置", false)], 1.0);
+        metrics.card_w = 224;
+        let mut surface = Surface::new(
+            d2d,
+            metrics.card_w + (SHADOW * 2.0) as i32,
+            metrics.card_h + (SHADOW * 2.0) as i32,
+        )
+        .expect("渲染表面");
+        let spec = MenuSpec {
+            theme: MenuTheme::Light,
+            accent: None,
+            items: vec![item("设置", false)],
+        };
+        let palette = Palette::new(false, None);
+        draw_menu(&mut surface, &fonts, &spec, &metrics, palette, None, None);
+        assert!(surface.sync_pixels(), "像素应同步到 DIB");
+        assert!(!surface.bits.is_null());
+        let alpha_at = |x: i32, y: i32| -> u8 {
+            // SAFETY: 坐标都在 surface 宽高内；DIB 为顶朝下 BGRA。
+            unsafe {
+                let offset = ((y * surface.width + x) as usize) * 4 + 3;
+                *((surface.bits as *const u8).add(offset))
+            }
+        };
+        let corner = alpha_at(10, 10);
+        let top_edge = alpha_at(18, 10);
+        let left_edge = alpha_at(10, 18);
+        assert!(top_edge > 220, "卡片顶边应不透明，实际 alpha={top_edge}");
+        assert!(left_edge > 220, "卡片左边应不透明，实际 alpha={left_edge}");
+        assert!(
+            corner < top_edge / 2,
+            "圆角像素应被切掉，corner={corner} 顶边={top_edge}"
+        );
     }
 }

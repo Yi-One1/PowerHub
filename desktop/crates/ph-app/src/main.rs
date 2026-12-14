@@ -140,7 +140,7 @@ fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
     logging::rotate_on_start(ph_core::LOG_FILE_NAME);
     // 崩溃留证据：release 是 panic=abort，钩子是崩溃前唯一能写日志的地方。
     logging::install_panic_hook(ph_core::LOG_FILE_NAME);
-    // 预热菜单的 GDI+ / 窗口类 / 字体，第一次右键不再付初始化开销。
+    // 预热菜单的 COM / 图形工厂 / 窗口类 / 字体，第一次右键不再付初始化开销。
     ph_shell::menu::warm_up();
     let mut app = App::new(&prepared, autostart, start_page);
 
@@ -1576,7 +1576,12 @@ mod tests {
             "set_arrow_cursor",
             "SetCursor(arrow)",
             "WM_SETCURSOR",
-            "GdipSetPixelOffsetMode(graphics, PixelOffsetModeHighQuality)",
+            "CreateWicBitmapRenderTarget",
+            "D2D1_ANTIALIAS_MODE_PER_PRIMITIVE",
+            "FillRoundedRectangle",
+            "DrawRoundedRectangle",
+            "let steps = 7;",
+            "radius + grow",
             "fn present_at",
             "self.present_at",
             "measure_widths",
@@ -1589,6 +1594,10 @@ mod tests {
             !menu.contains("ph-tray-menu") && !menu.contains("GetMessageW(&mut msg"),
             "菜单必须在宿主消息循环线程上创建，不许每次右键新建线程和自建消息循环"
         );
+        assert!(
+            !menu.contains("GdipFillPath") && !menu.contains("GdipDrawPath"),
+            "菜单形状必须由 Direct2D 绘制，与 Barline 使用同一套圆角与抗锯齿"
+        );
         assert_eq!(
             menu.matches("SetWindowPos(").count(),
             1,
@@ -1596,7 +1605,7 @@ mod tests {
         );
         assert!(
             include_str!("main.rs").contains("ph_shell::menu::warm_up()"),
-            "启动时要预热菜单资源，避免第一次右键才初始化 GDI+"
+            "启动时要预热菜单资源，避免第一次右键才初始化图形工厂"
         );
     }
 

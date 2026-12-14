@@ -15,10 +15,16 @@ ph-core = { path = "../ph-core" }
 # 宿主窗口要 LibraryLoader / WindowsAndMessaging，日志要 SystemInformation，
 # 全屏检测要 Graphics_Gdi，开机自启要 System_Registry。
 windows = { version = "=0.58.0", features = [
+    "Foundation_Numerics",
     "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dwm",
+    "Win32_Graphics_Dxgi_Common",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_GdiPlus",
+    "Win32_Graphics_Imaging",
     "Win32_Security",
     "Win32_System_Com",
     "Win32_System_LibraryLoader",

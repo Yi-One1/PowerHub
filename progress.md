@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
-> 更新：2026-12-15　版本：**v2.6.0（验收中）**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.6.0 九条需求已按五组开发完毕，每组一次本地提交；320 项测试通过、clippy 零警告。**尚未打包、未 tag、未发布**，等用户验收。
+> 更新：2026-12-15　版本：**v2.6.0**　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：2.6.0 已完成开发、两轮验收（第二轮「没问题」）、打包与发布；320 项测试通过、clippy 零警告。2.5.0 及更早细节见 [`CHANGELOG.md`](CHANGELOG.md) 与 [`docs/`](docs/)。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 
 ## 一、当前状态
@@ -10,10 +10,10 @@
 |---|---|
 | 版本 | **2.6.0**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳 `v2.6.0` 由单测锁死 |
 | 测试 | `cargo test --workspace` **320 项**（ph-app 112 / ph-core 45 / ph-hid 59 / ph-monitor 37 / ph-shell 67）；clippy 无警告 |
-| 发布 | 2.6.0 **未发布**（等验收）；线上最新仍是 tag `v2.5.0` |
-| 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗、六点手柄拖动排序；24 小时电量曲线；自绘 Direct2D 托盘菜单；新增设备状态浮层（360×210 置顶小窗） |
-| 产物 | `dist/` 里仍是 v2.5.0 安装包；2.6.0 待验收后打包 |
-| 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版（含 v2.4.0） |
+| 发布 | tag `v2.6.0` + GitHub Release：安装版 / 便携版 |
+| 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗（可改名）、六点手柄拖动排序；24 小时电量曲线；自绘 Direct2D 托盘菜单；设备状态浮层（360×210 置顶小窗） |
+| 产物 | `dist/电量中枢PowerHub-v2.6.0-setup.exe` / `-portable.exe`；v2.5.0 已移入 `dist/历史版本/` |
+| 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版（含 v2.5.0） |
 | 启动 | 右键 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」；中文提示；只编译调试版、不打包 |
 
 ## 二、2.6.0 本次完成（2026-12-15）
@@ -35,12 +35,19 @@
 
 ### 第一轮验收整改（2026-12-15）
 
-用户按验收单走完第一轮，报两处问题，均已定位到根因并修复，提交 `见下`：
+用户按验收单走完第一轮，报两处问题，均已定位到根因并修复，提交 `38c93c7`：
 
 - **「恢复默认」后变成环**：旧版启动时用 `sanitize_types` 把当时的默认样式（环）抄进 `preferences.json` 的 `styles` 键，`reset_device` 清掉 `device_styles` 覆盖后就落回这份旧副本。改法：默认样式只认设备清单的 `types[].style`，偏好层只记按设备的覆盖，`styles` 键退役（不读、不写回）；`style_for_device` 改为接收类型默认样式，`shared` / `worker` 两处调用改为取 `registry.type_of(device).style`。
 - **浮层一片空白**：`capabilities/default.json` 的 `windows` 只有 `main`，浮层窗口不在名单内，`core:event` 的 `listen` 被拒绝 → `initPeek()` 在挂监听那一步抛错，`refreshPeek()` 根本没执行。改法：名单加 `peek`；并把「先渲染再挂监听」提到前面，另加窗口 `focus` 时重读状态（事件丢一帧也不会停在旧卡片上）。
 - 真机冒烟（临时钩子，验完已删）：浮层窗口按 `show_peek` 弹出并画出鼠标卡片，截图存 `.screenshots/verify-peek.png`（gitignore）。
 - 新增/改写测试：`legacy_type_style_key_is_ignored`（ph-core）、`reset_device_clears_overrides_and_reenables` 加断言「恢复默认落回数字」、`style_from_prefs_reaches_the_icon_spec` 改为「默认数字 / 覆盖优先 / 非法值回落数字」、`peek_overlay_reuses_the_main_card` 加权限名单断言。320 项通过、clippy 零警告。
+- 用户复验后回复「没问题」，进入收尾。
+
+### 收尾（本次）
+
+- 版本保持 **2.6.0**（SemVer MINOR：新增托盘动作、浮层、改名；配置只增两个偏好键、退役一个旧键）。
+- 全量测试 320 项 + clippy 零警告；文档与截图更新；仓库体检；打包与 Release。
+- 新增 `docs/RELEASE_NOTES_v2.6.0.md`、`docs/ACCEPTANCE_2.6.0.md`；`docs/images/powerhub-devices.png` 重渲染为 2.6.0。
 
 ## 三、关键决策及理由
 
@@ -75,14 +82,14 @@
 
 | 版本 | 日期 | tag | 摘要 |
 |---|---|---|---|
-| v2.6.0 | 2026-12-15 | 待打 | MINOR：托盘单击 / 双击动作与设备状态浮层、设备改名、卡片配色与弹窗修正（验收中） |
+| v2.6.0 | 2026-12-15 | `v2.6.0` | MINOR：托盘单击 / 双击动作与设备状态浮层、设备改名、卡片配色与弹窗修正 |
 | v2.5.0 | 2026-12-14 | `v2.5.0` | MINOR：导航改名、主题对齐 Barline、状态词与光标统一、首页卡片始终保留、托盘菜单 Direct2D |
 | v2.4.0 | 2026-12-14 | `v2.4.0` | MINOR：降噪、图标统一、卡片密度与 24h 曲线、拖动排序、手柄保留、开机自启默认开 |
 | v2.3.0 | 2026-12-14 | `v2.3.0` | MINOR：托盘菜单跟光标、图标体系重做、首页设备卡 C 设备优先、设备设置移入卡片弹窗 |
 | v2.2.3 | 2026-12-13 | `v2.2.3` | PATCH：安装版识别修复；窗口按钮 / 左栏图标 / 白底入口 / 「首页」命名 |
 
 - 完整历史（含 2.2.2 / 2.2.1 / 2.2.0 / 2.1.0 / 2.0.0 与 1.x 归档说明）见 [`CHANGELOG.md`](CHANGELOG.md)。
-- 最新线上 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.5.0>
+- 最新线上 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0>
 - 2.6.0 发布说明：[`docs/RELEASE_NOTES_v2.6.0.md`](docs/RELEASE_NOTES_v2.6.0.md)；验收单：[`docs/ACCEPTANCE_2.6.0.md`](docs/ACCEPTANCE_2.6.0.md)。
 - 1.x 源码已移除；回滚从 tag `v1.10.1` 取。
 
@@ -119,22 +126,24 @@
 - 502 / schannel：`git config --global --unset http.proxy`、`--unset https.proxy` 后重试。
 - Release 资产名被 GitHub 剥掉中文是正常现象；更新器按英文名匹配。
 
-## 七、文档检查记录（2026-12-15，2.6.0 验收前）
+## 七、文档检查记录（2026-12-15，2.6.0 收尾）
 
 | 文档 | 处理 |
 |---|---|
-| `README.md` | 已更新：最新版指向 2.6.0、下载表文件名、测试 320、文档索引「第八至十一节」；功能段补托盘单击 / 双击动作 |
-| `progress.md` | 已重写为 2.6.0 验收中状态：五组提交、关键决策、待办与阻塞、发布记录（待打 tag）、接续要点 |
-| `CHANGELOG.md` | 「未发布」改为 `[2.6.0] - 2026-12-15`，补文档与测试条目、补 2.6.0 版本链接 |
-| `PROJECT-DESIGN.md` | 第十一节标题改为「开发完成，待验收」，补设备改名 / 托盘点击动作 / 设备状态浮层三行口径与小结 |
-| `docs/RELEASE_NOTES_v2.6.0.md` | 新建：用户可见变化、兼容性、资产表（体积待打包回填） |
-| `docs/ACCEPTANCE_2.6.0.md` | 新建：27 步验收单、按组对应九条需求、已知取舍 |
-| `scripts/fixtures/preview-state.json` | 补「托盘图标」组两行，保持 camelCase、JSON 合法 |
-| 历史文档（`docs/RELEASE_NOTES_v2.0.0`～`v2.5.0`、`docs/ACCEPTANCE_2.2.0`～`2.5.0`、`docs/design/2.3.0-*`、`docs/UI_*`、`docs/RUST_2.0_ALIGNMENT.md`、`docs/adr/0003-*`） | 已检查，2.6.0 不改变其结论，无需修改 |
-| `docs/images/powerhub-devices.png` | **待收尾**：仍是 v2.5.0 首页，2.6.0 打包时按授权重渲染 |
+| `README.md` | 已更新：最新版指向 2.6.0、下载表文件名、测试 320、文档索引「第八至十一节」；功能段补托盘单击 / 双击动作与弹窗五项（含设备名称）；结构仍是简介 / 功能 / 设备 / 安装 / 使用 / 配置 / 构建测试 / 目录 / 文档 / 版本发布 / 已知限制 / 许可证 |
+| `progress.md` | 已重写为 2.6.0 已发布状态：五组提交 + 两轮验收 + 收尾、关键决策、待办与阻塞、发布记录、接续要点 |
+| `CHANGELOG.md` | 「未发布」改为 `[2.6.0] - 2026-12-15`，补文档与测试条目、两处验收整改、2.6.0 版本链接 |
+| `PROJECT-DESIGN.md` | 第十一节标题「开发完成，待验收」，补改名 / 托盘点击动作 / 设备状态浮层三行口径、`styles` 键退役与权限名单两条约束 |
+| `docs/RELEASE_NOTES_v2.6.0.md` | 新建：用户可见变化、兼容性（含 `styles` 退役）、资产表 |
+| `docs/ACCEPTANCE_2.6.0.md` | 新建：27 步验收单、按组对应九条需求、第一轮整改说明、已知取舍 |
+| `docs/RUST_2.0_ALIGNMENT.md` | 「截至 2.6.0」，能力表补托盘左键动作 / 设备状态浮层 / 设备改名三行，并注明设备增删仍是差异 |
+| `scripts/fixtures/preview-state.json` | 补「托盘图标」组两行、版本号改 2.6.0，保持 camelCase、JSON 合法 |
+| 历史文档（`docs/RELEASE_NOTES_v2.0.0`～`v2.5.0`、`docs/ACCEPTANCE_2.2.0`～`2.5.0`、`docs/design/2.3.0-*`、`docs/UI_*`、`docs/adr/*`、`docs/flydigi-battery-design.md`） | 已检查，属历史记录与选型材料，与 2.6.0 现状不冲突，无需修改 |
+| `docs/images/powerhub-devices.png` | 已用无头 Edge 重渲染为 v2.6.0 首页（标题栏与侧栏版本号同步 2.6.0），顺带把「充电中不改卡片色」这条新口径拍进了图里 |
 
 ## 八、仓库体检与清理清单
 
-- 2.5.0 时已完成一次（`.gitignore` 覆盖 `AGENTS.md` / `.workbuddy/` / `data/` / `dist/` / `desktop/target/` / `gen/`；`git grep` 无个人绝对路径、Token；`dist/验证包/` 与临时更新包已删）。
-- 2.6.0 期间新增的临时文件（`ui/dist/__preview.html`、`__peek_preview.html`、`.screenshots/measure*.html`）均已删除；`.screenshots/` 本身在 `.gitignore` 内。
-- **待收尾再做**：全量 `git grep` 复扫、`dist/历史版本/` 归档 v2.5.0、打包 2.6.0、Release 与线上资产哈希记录。
+- `.gitignore` 覆盖 `AGENTS.md`、`.workbuddy/`、`.screenshots/`、`data/`、`dist/`、`desktop/target/`、`desktop/crates/ph-app/gen/`，未入库。
+- `git grep` 扫描已跟踪文本：无个人绝对路径、用户名、Token 或密钥；命中的 `C:\Users\Me` / `C:\Users\me` 是单测示例路径。
+- 2.6.0 期间的临时文件（`ui/dist/__preview.html`、`__peek_preview.html`、`.screenshots/measure*.html`、临时冒烟钩子）均已清理，`TEMP-PEEK-SMOKE` 代码已从 `ui.rs` 删除。
+- 待用户确认后清理的候选见本轮对话末尾的清单；`desktop/target/`、`dist/` 当前版本与 `dist/历史版本/` 全部安装包一律保留。

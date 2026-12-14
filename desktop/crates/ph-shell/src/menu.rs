@@ -43,11 +43,13 @@ use windows::Win32::Graphics::GdiPlus::{
     GdipDeleteFontFamily, GdipDeleteGraphics, GdipDeletePath, GdipDeletePen,
     GdipDeleteStringFormat, GdipDisposeImage, GdipDrawPath, GdipDrawString, GdipFillPath,
     GdipFlush, GdipGetImageGraphicsContext, GdipGraphicsClear, GdipMeasureString,
-    GdipSetCompositingMode, GdipSetSmoothingMode, GdipSetStringFormatAlign,
-    GdipSetStringFormatFlags, GdipSetStringFormatLineAlign, GdipSetTextRenderingHint,
+    GdipSetCompositingMode, GdipSetPixelOffsetMode, GdipSetSmoothingMode,
+    GdipSetStringFormatAlign, GdipSetStringFormatFlags, GdipSetStringFormatLineAlign,
+    GdipSetTextRenderingHint,
     GdiplusStartup, GdiplusStartupInput, GdiplusStartupOutput, GpBitmap, GpBrush, GpFont,
     GpFontFamily, GpGraphics, GpImage, GpPath, GpStringFormat, ImageLockModeRead, Ok as GdiplusOk,
-    Rect as GRect, RectF, SmoothingModeAntiAlias, StringAlignmentCenter, StringAlignmentNear,
+    PixelOffsetModeHighQuality, Rect as GRect, RectF, SmoothingModeAntiAlias,
+    StringAlignmentCenter, StringAlignmentNear,
     StringFormatFlagsNoWrap, TextRenderingHintAntiAliasGridFit, UnitPixel,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -710,6 +712,9 @@ impl Surface {
         // SAFETY: graphics 有效；以下只设渲染质量与混合模式。
         unsafe {
             let _ = GdipSetSmoothingMode(graphics, SmoothingModeAntiAlias);
+            // GDI+ 默认像素偏移按整像素取样，圆角和边框会少掉约半像素、显得发硬；
+            // HighQuality 对齐到半像素，圆角的抗锯齿才和 Barline 的 Direct2D 一致。
+            let _ = GdipSetPixelOffsetMode(graphics, PixelOffsetModeHighQuality);
             let _ = GdipSetTextRenderingHint(graphics, TextRenderingHintAntiAliasGridFit);
             let _ = GdipSetCompositingMode(graphics, CompositingModeSourceOver);
             let _ = GdipGraphicsClear(graphics, 0);

@@ -1576,6 +1576,7 @@ mod tests {
             "set_arrow_cursor",
             "SetCursor(arrow)",
             "WM_SETCURSOR",
+            "GdipSetPixelOffsetMode(graphics, PixelOffsetModeHighQuality)",
             "fn present_at",
             "self.present_at",
             "measure_widths",

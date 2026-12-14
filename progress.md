@@ -219,4 +219,5 @@
 
 - 契约测试更新：`tray_menu_cursor_and_entrance_contract_is_intact`（宿主线程、`present_at`、`WM_SETCURSOR`、`warm_up`、SetWindowPos 只调用一次）；`gamepad_link_contract_is_intact`（首页不按 `hidden` 过滤、托盘走 `filter_tray_visible`、`keep_visible` 退役）；`preview_script_is_utf8_bom_and_crlf`（5 处青色步骤）。
 - 新增测试：`tray_icon_auto_hides_offline_device_after_configured_time`、`legacy_keep_visible_option_no_longer_keeps_tray_icon`、`home_keeps_all_devices_after_tray_auto_hide_expires`。
+- 复验补充：托盘菜单圆角与 Barline 观感不一致，根因是 GDI+ 默认整像素取样让圆角少半像素、边缘发硬；画布改设 `PixelOffsetModeHighQuality`（半径仍 8px），契约测试锁住该设置。
 - 状态：**等待用户复验**；复验通过后再按用户安排收尾。

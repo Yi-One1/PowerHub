@@ -21,6 +21,7 @@
 ### 修复
 
 - **托盘右键菜单慢、转圈与两段动画**：菜单改回在宿主消息循环线程创建（不再每次右键新建线程），启动时预热 GDI+ / 窗口类 / 字体，文案一次测量；入场 / 收起每帧只调一次 `UpdateLayeredWindow` 的 `pptDst`，不再逐帧 `SetWindowPos`，首帧不透明并 `DwmFlush`；窗口类与 `WM_SETCURSOR` 都强制箭头光标。
+- **托盘菜单圆角不够圆润**：GDI+ 画布改用 `PixelOffsetModeHighQuality` 对齐半像素，修正默认整像素取样导致的圆角缩水与边缘发硬，与 Barline 的 Direct2D 圆角观感一致；圆角半径仍为 8px。
 - **「启动与关闭」恢复默认后自启仍为关**：恢复该节时改用 `Preferences::default()`，开机自启回到默认「开」，并只在值真变化时同步注册表。
 
 ### 文档

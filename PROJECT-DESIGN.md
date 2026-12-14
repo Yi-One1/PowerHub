@@ -143,7 +143,7 @@
 
 | 项 | 设计口径 |
 |---|---|
-| 托盘菜单 | 在宿主消息循环线程创建，不再每次右键新建线程；启动预热 GDI+ / 窗口类 / 字体；文本宽度一次测量；入场 / 收起每帧只调 `UpdateLayeredWindow` 的 `pptDst`，不逐帧重绘或重复 `SetWindowPos`；窗口类与 `WM_SETCURSOR` 都强制箭头光标 |
+| 托盘菜单 | 在宿主消息循环线程创建，不再每次右键新建线程；启动预热 GDI+ / 窗口类 / 字体；文本宽度一次测量；入场 / 收起每帧只调 `UpdateLayeredWindow` 的 `pptDst`，不逐帧重绘或重复 `SetWindowPos`；窗口类与 `WM_SETCURSOR` 都强制箭头光标；GDI+ 画布设 `PixelOffsetModeHighQuality`，圆角半径 8px 与 Barline 的 Direct2D 观感一致 |
 | 首页与托盘 | 首页卡片始终保留全部设备（含已断开、已停用）；托盘图标按「断连多久后收起」自动收起；`options.keep_visible` 退役；设置页「自动收起断连设备」文案明确只影响托盘图标 |
 | 预览脚本 | 操作步骤 `[1/4]`～`[4/4]` 等步骤标题用青色 `Cyan`；保持 UTF-8 BOM + CRLF |
 

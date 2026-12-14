@@ -1572,6 +1572,11 @@ mod tests {
             settings.contains(".at_defaults(autostart)"),
             "开机自启开关「开」才算在默认态"
         );
+        let shared = include_str!("shared.rs");
+        assert!(
+            shared.contains("prefs.autostart = defaults.autostart;"),
+            "恢复默认设置必须把开机自启恢复到默认的「开」"
+        );
     }
 
     /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。

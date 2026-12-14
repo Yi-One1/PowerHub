@@ -417,50 +417,59 @@ impl Shared {
             );
             return Ok(());
         }
-        if section == "startup"
-            && ph_shell::autostart::is_enabled()
-            && !ph_shell::autostart::apply(false)
-        {
-            return Err(String::from("写开机自启注册表失败"));
+        let mut next = self.prefs_snapshot();
+        reset_prefs_section(&mut next, section)?;
+        if section == "startup" {
+            let current = ph_shell::autostart::is_enabled();
+            if next.autostart != current && !ph_shell::autostart::apply(next.autostart) {
+                return Err(String::from("写开机自启注册表失败"));
+            }
         }
         {
             let mut prefs = self
                 .prefs
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            match section {
-                "monitor" => {
-                    prefs.refresh_seconds = 60;
-                    prefs.low_battery_threshold = 20;
-                    prefs.notifications = true;
-                    prefs.mute_in_fullscreen = true;
-                    prefs.auto_hide_offline = true;
-                    prefs.offline_hide_seconds = 600;
-                }
-                "display" => {
-                    prefs.background_mode = BACKGROUND_LIVE_GLASS.to_string();
-                    prefs.theme = THEME_SYSTEM.to_string();
-                    prefs.accent = ACCENT_SYSTEM.to_string();
-                }
-                "startup" => {
-                    prefs.start_minimized = true;
-                    prefs.autostart = false;
-                    prefs.close_behavior = ph_core::prefs::CLOSE_HIDE.to_string();
-                }
-                "devices" => {
-                    prefs.device_colors.clear();
-                    prefs.device_styles.clear();
-                    prefs.device_order.clear();
-                    prefs.tray_hidden_devices.clear();
-                }
-                other => return Err(format!("未知设置节：{other}")),
-            }
+            *prefs = next;
         }
         if !self.save_prefs() {
             return Err(String::from("偏好保存失败"));
         }
         Ok(())
     }
+}
+
+/// 只改偏好副本；注册表等外部副作用由调用方处理，便于单测。
+fn reset_prefs_section(prefs: &mut Preferences, section: &str) -> Result<(), String> {
+    match section {
+        "monitor" => {
+            prefs.refresh_seconds = 60;
+            prefs.low_battery_threshold = 20;
+            prefs.notifications = true;
+            prefs.mute_in_fullscreen = true;
+            prefs.auto_hide_offline = true;
+            prefs.offline_hide_seconds = 600;
+        }
+        "display" => {
+            prefs.background_mode = BACKGROUND_LIVE_GLASS.to_string();
+            prefs.theme = THEME_SYSTEM.to_string();
+            prefs.accent = ACCENT_SYSTEM.to_string();
+        }
+        "startup" => {
+            let defaults = Preferences::default();
+            prefs.start_minimized = defaults.start_minimized;
+            prefs.autostart = defaults.autostart;
+            prefs.close_behavior = defaults.close_behavior;
+        }
+        "devices" => {
+            prefs.device_colors.clear();
+            prefs.device_styles.clear();
+            prefs.device_order.clear();
+            prefs.tray_hidden_devices.clear();
+        }
+        other => return Err(format!("未知设置节：{other}")),
+    }
+    Ok(())
 }
 
 /// 快照的前端视图。
@@ -594,6 +603,22 @@ mod tests {
         assert_eq!(view["state"], "low");
         assert_eq!(view["state_label"], "低电");
         assert_eq!(view["status"], "2.4G · 低电");
+    }
+
+    #[test]
+    fn reset_startup_section_restores_autostart_default() {
+        let mut prefs = Preferences {
+            autostart: false,
+            start_minimized: false,
+            close_behavior: ph_core::prefs::CLOSE_EXIT.to_string(),
+            ..Preferences::default()
+        };
+        reset_prefs_section(&mut prefs, "startup").unwrap();
+        let defaults = Preferences::default();
+        assert!(prefs.autostart, "2.4.0 起开机自启默认是开");
+        assert_eq!(prefs.autostart, defaults.autostart);
+        assert_eq!(prefs.start_minimized, defaults.start_minimized);
+        assert_eq!(prefs.close_behavior, defaults.close_behavior);
     }
 
     #[test]

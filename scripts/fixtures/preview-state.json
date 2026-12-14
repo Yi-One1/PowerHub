@@ -435,19 +435,19 @@
         "title": "启动与关闭",
         "subtitle": "开机自启、启动时最小化与关闭行为。",
         "resettable": true,
-        "atDefaults": false,
+        "atDefaults": true,
         "groups": [
           {
             "id": "startup",
             "title": "启动与退出",
-            "atDefaults": false,
+            "atDefaults": true,
             "rows": [
               {
                 "id": "autostart",
                 "label": "开机自启动",
                 "description": "写入当前用户的启动项，无需管理员权限",
                 "hideLabel": false,
-                "atDefaults": false,
+                "atDefaults": true,
                 "enabledWhen": null,
                 "choiceWhen": null,
                 "visibleWhen": null,

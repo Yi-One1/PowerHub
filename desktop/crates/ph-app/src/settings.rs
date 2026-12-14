@@ -460,7 +460,7 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
             json!({ "command": "set_autostart" }),
         ),
     )
-    .at_defaults(!autostart);
+    .at_defaults(autostart);
     let row_minimized = Row::new(
         "start_minimized",
         "启动时最小化",
@@ -488,7 +488,7 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
         "启动与退出",
         vec![row_autostart, row_minimized, row_close],
     )];
-    let at_defaults = !autostart
+    let at_defaults = autostart
         && prefs.start_minimized == defaults.start_minimized
         && prefs.close_behavior == defaults.close_behavior;
     Section {
@@ -666,7 +666,8 @@ mod tests {
     use super::*;
 
     fn model_default() -> SettingsModel {
-        model(&Preferences::default(), "C:/PowerHub/data", false, "2.0.0", false)
+        // 开机自启现在默认开启，模型默认值跟着传 true，否则「启动」节永远不是默认态。
+        model(&Preferences::default(), "C:/PowerHub/data", true, "2.0.0", false)
     }
 
     #[test]

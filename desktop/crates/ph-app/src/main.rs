@@ -209,6 +209,15 @@ impl App {
             note("配置", "用户层的协议段已按最新内置版本刷新并写回");
         }
 
+        // 开机自启默认开启：偏好要开、注册表却没有时补写一次（老配置已是开的不重复写）。
+        if prefs.autostart && !ph_shell::autostart::is_enabled() {
+            if ph_shell::autostart::apply(true) {
+                note("启动", "已按偏好开启开机自启动");
+            } else {
+                note("启动", "开机自启动写注册表失败（可在设置里重试）");
+            }
+        }
+
         Self {
             hwnd: None,
             window: None,
@@ -1499,6 +1508,23 @@ mod tests {
         for needle in ["level === null ? \"在线\"", "offline ? \"已断开\""] {
             assert!(js.contains(needle), "卡片状态行缺少：{needle}");
         }
+    }
+
+    /// 开机自启默认开启：偏好默认值、启动时补写注册表、设置页默认态三处要一致。
+    #[test]
+    fn autostart_defaults_to_on() {
+        let prefs = include_str!("../../ph-core/src/prefs.rs");
+        assert!(prefs.contains("autostart: true,"), "偏好默认值必须是开启");
+        let main = include_str!("main.rs");
+        assert!(
+            main.contains("已按偏好开启开机自启动"),
+            "启动时要按偏好把注册表补齐"
+        );
+        let settings = include_str!("settings.rs");
+        assert!(
+            settings.contains(".at_defaults(autostart)"),
+            "开机自启开关「开」才算在默认态"
+        );
     }
 
     /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。

@@ -115,7 +115,7 @@ impl Default for Preferences {
             device_colors: BTreeMap::new(),
             device_styles: BTreeMap::new(),
             refresh_seconds: 60,
-            autostart: false,
+            autostart: true,
             start_minimized: true,
             close_behavior: String::from(CLOSE_HIDE),
             low_battery_threshold: 20,
@@ -504,7 +504,7 @@ mod tests {
         assert!(prefs.mute_in_fullscreen);
         assert!(prefs.auto_add);
         assert!(prefs.auto_hide_offline);
-        assert!(!prefs.autostart);
+        assert!(prefs.autostart);
         assert_eq!(prefs.background_mode, BACKGROUND_LIVE_GLASS);
         assert_eq!(prefs.theme, THEME_SYSTEM);
         assert_eq!(prefs.accent, ACCENT_SYSTEM);

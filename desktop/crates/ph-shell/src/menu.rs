@@ -59,13 +59,14 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
-    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, PostMessageW, PostQuitMessage,
-    RegisterClassW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
-    TranslateMessage, UpdateLayeredWindow, CREATESTRUCTW, GWLP_USERDATA, HTCLIENT, HTTRANSPARENT,
-    HWND_TOPMOST, MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_SHOWWINDOW, SW_SHOW,
-    ULW_ALPHA, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_COMMAND, WM_DESTROY, WM_ERASEBKGND,
-    WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE, WM_NCDESTROY,
-    WM_NCHITTEST, WM_PAINT, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_POPUP,
+    GetSystemMetrics, GetWindowLongPtrW, GetWindowRect, IDC_ARROW, LoadCursorW, PostMessageW,
+    PostQuitMessage, RegisterClassW, SetCursor, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos,
+    ShowWindow, TranslateMessage, UpdateLayeredWindow, CREATESTRUCTW, GWLP_USERDATA, HTCLIENT,
+    HTTRANSPARENT, HWND_TOPMOST, MSG, SM_CXSCREEN, SM_CYSCREEN, SWP_NOACTIVATE, SWP_SHOWWINDOW,
+    SW_SHOW, ULW_ALPHA, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_COMMAND, WM_DESTROY,
+    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCCREATE,
+    WM_NCDESTROY, WM_NCHITTEST, WM_PAINT, WNDCLASSW, WS_EX_LAYERED, WS_EX_TOOLWINDOW,
+    WS_EX_TOPMOST, WS_POPUP,
 };
 
 /// `WM_MOUSELEAVE`（windows crate 未导出该常量）。
@@ -303,9 +304,13 @@ fn ensure_class() -> bool {
         let Ok(instance) = (unsafe { GetModuleHandleW(None) }) else {
             return false;
         };
+        // 窗口类必须带箭头光标：没有 hCursor 时，窗口出现后系统可能把
+        // 「正在启动」的等待圈一直留在屏幕上，表现为右键菜单出来后鼠标一直转圈。
+        let arrow = unsafe { LoadCursorW(None, IDC_ARROW) }.ok();
         let wc = WNDCLASSW {
             lpfnWndProc: Some(menu_wndproc),
             hInstance: instance.into(),
+            hCursor: arrow.unwrap_or_default(),
             lpszClassName: w!("PowerHub.TrayMenu"),
             ..Default::default()
         };
@@ -1217,6 +1222,8 @@ impl MenuState {
             }
             let _ = SetFocus(self.hwnd);
         }
+        // 入场前先清一次等待圈：窗口刚出现时系统可能还挂着「正在启动」光标。
+        set_arrow_cursor();
         // SAFETY: 无参数；把首帧交给 DWM 合成一次。
         unsafe {
             let _ = DwmFlush();
@@ -1225,7 +1232,10 @@ impl MenuState {
         let duration = Duration::from_millis(ENTER_MS);
         let limit = duration * ANIMATION_LIMIT;
         let mut last = self.start_y;
+        let mut frames = 0u32;
+        let mut worst = Duration::from_millis(0);
         loop {
+            let frame_start = Instant::now();
             let elapsed = start.elapsed();
             if elapsed >= duration {
                 break;
@@ -1248,8 +1258,9 @@ impl MenuState {
                     );
                 }
                 last = y;
-                self.render(255);
             }
+            frames += 1;
+            worst = worst.max(frame_start.elapsed());
             if elapsed >= limit {
                 break;
             }
@@ -1267,7 +1278,19 @@ impl MenuState {
                 SWP_NOACTIVATE | SWP_SHOWWINDOW,
             );
         }
-        self.render(255);
+        // 入场只移动窗口，不逐帧重绘：菜单内容在这 180ms 里不变，
+        // 每帧重画 GDI+ 文字反而会把帧率拖垮，形成肉眼可见的顿挫。
+        logging::note(
+            ph_core::LOG_FILE_NAME,
+            "菜单",
+            &format!(
+                "菜单入场：{frames} 帧 / {} ms（单帧最慢 {} ms）",
+                start.elapsed().as_millis(),
+                worst.as_millis()
+            ),
+        );
+        // 动画期间线程没有处理鼠标消息，收尾再清一次，避免等待圈留到下一次鼠标移动。
+        set_arrow_cursor();
         self.ready = true;
         !self.pending_close
     }
@@ -1802,6 +1825,16 @@ fn run_menu(owner: isize, spec: MenuSpec) {
         unsafe {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
+        }
+    }
+}
+
+/// 把鼠标指针明确设回箭头，清掉系统可能残留的「正在启动」等待圈。
+fn set_arrow_cursor() {
+    // SAFETY: 两个调用都只涉及系统共享光标句柄，无所有权转移。
+    if let Ok(arrow) = unsafe { LoadCursorW(None, IDC_ARROW) } {
+        unsafe {
+            let _ = SetCursor(arrow);
         }
     }
 }

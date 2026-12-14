@@ -1520,6 +1520,21 @@ mod tests {
         }
     }
 
+    /// 托盘菜单：窗口类必须带箭头光标，入场只移动窗口、不逐帧重绘。
+    #[test]
+    fn tray_menu_cursor_and_entrance_contract_is_intact() {
+        let menu = include_str!("../../ph-shell/src/menu.rs");
+        for needle in [
+            "LoadCursorW(None, IDC_ARROW)",
+            "hCursor: arrow.unwrap_or_default()",
+            "set_arrow_cursor",
+            "SetCursor(arrow)",
+            "菜单入场",
+        ] {
+            assert!(menu.contains(needle), "托盘菜单缺少：{needle}");
+        }
+    }
+
     /// 开机自启默认开启：偏好默认值、启动时补写注册表、设置页默认态三处要一致。
     #[test]
     fn autostart_defaults_to_on() {

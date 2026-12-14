@@ -66,6 +66,16 @@ pub fn effective_hide_seconds(prefs: &Preferences) -> i64 {
     prefs.offline_hide_seconds.max(1)
 }
 
+/// 配置里 `options.keep_visible = true` 的设备：断开也不收起，卡片留着标「已断开」。
+#[must_use]
+fn keep_visible(device: &DeviceConfig) -> bool {
+    device
+        .options
+        .get("keep_visible")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false)
+}
+
 /// 按「自动收起断连设备」规则过滤出要显示的设备。
 #[must_use]
 pub fn filter_visible<'a>(
@@ -82,12 +92,13 @@ pub fn filter_visible<'a>(
         .iter()
         .filter(|device| {
             device.enabled
-                && is_present(
-                    snapshots.get(&device.id),
-                    now,
-                    seconds,
-                    prefs.last_seen.get(&device.id).copied(),
-                )
+                && (keep_visible(device)
+                    || is_present(
+                        snapshots.get(&device.id),
+                        now,
+                        seconds,
+                        prefs.last_seen.get(&device.id).copied(),
+                    ))
         })
         .collect()
 }
@@ -108,6 +119,7 @@ pub fn hidden_devices<'a>(
         .iter()
         .filter(|device| {
             device.enabled
+                && !keep_visible(device)
                 && !is_present(
                     snapshots.get(&device.id),
                     now,
@@ -253,8 +265,7 @@ mod tests {
     }
 
     #[test]
-    fn filter_visible_and_hidden_split_by_expiry_and_enabled() {
-        let devices = vec![device("a", true), device("b", true), device("c", false)];
+    fn filter_visible_and_hidden_split_by_expiry_and_enabled() {        let devices = vec![device("a", true), device("b", true), device("c", false)];
         let mut snapshots = HashMap::new();
         snapshots.insert("a".to_string(), online("a", 100.0));
         snapshots.insert("b".to_string(), offline("b", 100.0));
@@ -274,6 +285,32 @@ mod tests {
             vec!["a"]
         );
         let hidden = hidden_devices(&devices, &snapshots, &prefs, 120.0);
+        assert_eq!(
+            hidden.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
+            vec!["b"]
+        );
+    }
+
+    #[test]
+    fn keep_visible_device_never_gets_hidden() {
+        let mut pad = device("pad", true);
+        pad.options
+            .insert("keep_visible".into(), serde_json::Value::Bool(true));
+        let devices = vec![pad, device("b", true)];
+        let mut snapshots = HashMap::new();
+        snapshots.insert("pad".to_string(), offline("pad", 100.0));
+        snapshots.insert("b".to_string(), offline("b", 100.0));
+        let prefs = Preferences {
+            offline_hide_seconds: 10,
+            ..Preferences::default()
+        };
+
+        let visible = filter_visible(&devices, &snapshots, &prefs, 500.0);
+        assert_eq!(
+            visible.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
+            vec!["pad"]
+        );
+        let hidden = hidden_devices(&devices, &snapshots, &prefs, 500.0);
         assert_eq!(
             hidden.iter().map(|device| device.id.as_str()).collect::<Vec<_>>(),
             vec!["b"]

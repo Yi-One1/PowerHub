@@ -1432,7 +1432,7 @@ function deviceCard(device) {
 
   const disabled = !device.enabled;
   const kind = disabled ? "disabled" : offline ? "offline" : charging ? "charging" : low ? "low" : sleeping ? "sleeping" : "normal";
-  const statusLabel = disabled ? "已停用" : offline ? "未连接" : charging ? "充电中" : low ? "低电" : sleeping ? "休眠中" : level === null ? "在线" : "正常";
+  const statusLabel = disabled ? "已停用" : offline ? "已断开" : charging ? "充电中" : low ? "低电" : sleeping ? "休眠中" : level === null ? "在线" : "正常";
   const color = disabled || offline ? "var(--ink-3)" : charging ? "var(--ok)" : low ? "var(--danger)" : device.color;
 
   const link = snap && snap.link ? snap.link : "";

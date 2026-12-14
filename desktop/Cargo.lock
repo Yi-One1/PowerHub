@@ -2477,6 +2477,7 @@ version = "2.3.0"
 dependencies = [
  "ph-core",
  "ph-hid",
+ "serde_json",
 ]
 
 [[package]]

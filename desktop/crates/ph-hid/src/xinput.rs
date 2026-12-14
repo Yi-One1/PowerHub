@@ -117,14 +117,14 @@ pub fn connected_slots() -> Vec<u32> {
 
 /// 读不到手柄时的统一读数。
 ///
-/// 手柄闲置会自动休眠（飞智这类 2.4G 手柄拿起来才连），这跟"关机"在
-/// XInput 上无法区分，因此按休眠处理：卡片继续保留，只是没有实时读数。
+/// 手柄闲置会自动休眠、关机、超出范围，XInput 上无法区分，一律按"已断开"处理；
+/// 卡片由配置里的 `keep_visible` 决定是否保留，不靠这里猜。
 fn missing_pad(slot: Option<u32>) -> Reading {
     let detail = match slot {
-        Some(slot) => format!("手柄 {slot} · 未连接（可能已休眠）"),
-        None => String::from("未检测到 XInput 手柄（可能已休眠）"),
+        Some(slot) => format!("手柄 {slot} · 已断开（休眠或超出范围）"),
+        None => String::from("未检测到 XInput 手柄（已断开）"),
     };
-    Reading::fail_sleeping(detail)
+    Reading::offline(detail)
 }
 
 /// 按槽位读电量。
@@ -240,12 +240,12 @@ mod tests {
     }
 
     #[test]
-    fn missing_pad_reads_as_sleeping() {
+    fn missing_pad_reads_as_offline() {
         let reading = missing_pad(None);
         assert!(!reading.ok);
-        assert!(reading.sleeping, "读不到手柄时按休眠处理，卡片要留下");
-        assert!(!reading.offline, "不能当成已关闭");
+        assert!(reading.offline, "读不到手柄要明确判成已断开");
+        assert!(!reading.sleeping);
         let reading = reading_from_battery(2, BATTERY_TYPE_DISCONNECTED, 0);
-        assert!(reading.sleeping);
+        assert!(reading.offline);
     }
 }

@@ -11,3 +11,4 @@ publish.workspace = true
 [dependencies]
 ph-core = { path = "../ph-core" }
 ph-hid = { path = "../ph-hid" }
+serde_json = { version = "1", features = ["preserve_order"] }

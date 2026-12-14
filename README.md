@@ -37,7 +37,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 | 罗技 GPW2（PRO X SUPERLIGHT） | HID++ 2.0（Lightspeed 接收器 / 有线） | 电量、充电、休眠 |
 | 迈从 G98 PRO | 厂商问答报文（2.4G / 有线 Feature） | 电量、充电位 |
 | 漫步者 G3 MAX（HECATE） | 厂商问答报文 | 电量、充电位、关机判定 |
-| 飞智冰原狼 4 | XInput + USB 端口判链路 | 2.4G / 有线 / 休眠中；硬件不输出电量 |
+| 飞智冰原狼 4 | XInput + USB 端口判链路 | 2.4G / 有线 / 已断开；硬件不输出电量 |
 
 新增型号通常只需在 [`config/devices.json`](config/devices.json) 里复制一条最接近的规则，改 `id`、`display_name`、`match` 和协议参数；只有遇到新协议时才需要改 Rust。
 
@@ -111,7 +111,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ```powershell
 cd desktop
 
-cargo test --workspace        # 当前 292 项
+cargo test --workspace        # 当前 293 项
 cargo clippy --workspace --all-targets -- -D warnings
 
 cargo run -p ph-app --bin powerhub              # 启动主程序
@@ -188,7 +188,7 @@ PowerHub/
 - 没有「新增设备 / 自动发现 / 删除管理」图形界面，新设备需要手改 `devices.json`。
 - 没有演示数据模式；主题磁贴的预览由 CSS 绘制。
 - 每台设备一枚托盘图标是有意取舍，理由见 [ADR-0002](docs/adr/0002-per-device-tray-icons.md)；自绘托盘菜单见 [ADR-0003](docs/adr/0003-self-drawn-tray-menu.md)。
-- 飞智冰原狼 4 的电量由硬件决定，软件只能显示链路（2.4G / 有线）与「有线 · 充电中」；手柄闲置休眠时卡片保留，状态写「休眠中」。
+- 飞智冰原狼 4 的电量由硬件决定，软件只能显示链路（2.4G / 有线）与「有线 · 充电中」；手柄断开时卡片保留、状态写「已断开」（配置里 `options.keep_visible` 控制）。
 
 ## 参与贡献
 

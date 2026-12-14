@@ -17,7 +17,7 @@
     "    reply_prefix —— 只认以此开头的应答，避免把别的报文当电量",
     "    level_offset —— 电量字节在应答里的下标",
     "  logitech_hidpp.device_name_contains —— 通过 HID++ 0x0005 读到的无线设备名关键字",
-    "options          —— demo_level 仅用于演示模式；notes 为维护备注，不参与运行",
+    "options          —— demo_level 仅用于演示模式；keep_visible=true 表示断开也不收起（卡片留着标「已断开」）；notes 为维护备注，不参与运行",
     "  protocol.link —— 静态链路声明（wired / wireless）：配的是接收器本身时写 wireless，界面会显示「2.4G 连接」"
   ],
   "types": {
@@ -97,9 +97,10 @@
         }
       },
       "options": {
-        "demo_level": 76
+        "demo_level": 76,
+        "keep_visible": true
       },
-      "notes": "结论（2026-10-20）：这台手柄**不输出电量百分比**，是硬件/固件设计。但能区分 2.4G / 有线 / 休眠三态：接收器和有线手柄共用 USB 实例 ID 045E:028E\\FLYDIGI_DIREWOLF_4，却占不同物理端口；程序读取注册表 LocationInformation 判别链路。link 配置为 {mode:port, wireless_port:Port_#0011.Hub_#0001, wired_charging:true}，因此插线时显示「有线 · 充电中」，无线时显示「2.4G 连接」。手柄闲置会自动休眠、XInput 读不到，此时按休眠处理（卡片保留、状态「休眠中」），不判成未连接被收起。注意：它的 HID 接口不暴露序列号，端口要靠 VID:PID 列子键兜底（2026-12-14）。电量百分比与底座无线充电状态仍不可得。证据与实现细节见 docs/flydigi-battery-design.md。"
+      "notes": "结论（2026-10-20）：这台手柄**不输出电量百分比**，是硬件/固件设计。但能区分 2.4G / 有线 / 休眠三态：接收器和有线手柄共用 USB 实例 ID 045E:028E\\FLYDIGI_DIREWOLF_4，却占不同物理端口；程序读取注册表 LocationInformation 判别链路。link 配置为 {mode:port, wireless_port:Port_#0011.Hub_#0001, wired_charging:true}，因此插线时显示「有线 · 充电中」，无线时显示「2.4G 连接」。手柄闲置会自动休眠、XInput 读不到，此时判「已断开」；卡片因 options.keep_visible 保留，不被「断连收起」清掉。注意：它的 HID 接口不暴露序列号，端口要靠 VID:PID 列子键兜底（2026-12-14）。电量百分比与底座无线充电状态仍不可得。证据与实现细节见 docs/flydigi-battery-design.md。"
     },
     {
       "id": "mchose-g98pro",

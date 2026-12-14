@@ -1486,14 +1486,19 @@ mod tests {
         );
         let xinput = include_str!("../../ph-hid/src/xinput.rs");
         assert!(
-            xinput.contains("Reading::fail_sleeping(detail)"),
-            "读不到手柄要按休眠处理，不能判成离线"
+            xinput.contains("Reading::offline(detail)"),
+            "读不到手柄要明确判成已断开"
+        );
+        let presence = include_str!("../../ph-monitor/src/presence.rs");
+        assert!(
+            presence.contains("keep_visible")
+                && presence.contains("fn keep_visible"),
+            "断开也保留的设备要靠 options.keep_visible 兜住，不能被收起"
         );
         let js = include_str!("../ui/dist/app.js");
-        assert!(
-            js.contains("level === null ? \"在线\""),
-            "没有电量、但在线的设备状态行要写「在线」而不是「正常」"
-        );
+        for needle in ["level === null ? \"在线\"", "offline ? \"已断开\""] {
+            assert!(js.contains(needle), "卡片状态行缺少：{needle}");
+        }
     }
 
     /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。

@@ -714,7 +714,7 @@ mod tests {
         let js = include_str!("../ui/dist/app.js");
         assert!(
             js.contains(
-                r#"const color = disabled || kind === "offline" ? "var(--ink-3)" : device.color;"#
+                r#"const picked = disabled || kind === "offline" ? "var(--ink-3)" : device.color;"#
             ),
             "设备卡配色只用设备色：停用与断连走灰，充电与低电只改状态文字"
         );
@@ -771,6 +771,35 @@ mod tests {
         assert!(
             js.contains("首页的排列顺序不变"),
             "恢复默认的确认文案要说明顺序不受影响"
+        );
+    }
+
+    /// 设备色和卡片底色撞在一起时必须自动加深，别让电量条与曲线消失（2.6.0）。
+    #[test]
+    fn device_color_is_kept_readable_on_the_card() {
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains("const CARD_CONTRAST_MIN = 3;"),
+            "图形元素的对比度下限固定为 3:1"
+        );
+        assert!(
+            js.contains("contrastRatio(mixed, card) >= CARD_CONTRAST_MIN"),
+            "达不到下限就朝墨色继续混合"
+        );
+        assert!(
+            js.contains(r##"const color = picked.startsWith("#") ? readableOnCard(picked) : picked;"##),
+            "卡片上的设备色必须先过可读性处理"
+        );
+        // 十六进制必须能解析，否则纯白 / 纯黑这类值会被原样放行。
+        let parse = slice_between(js, "function rgbOf(value) {", "function luminance");
+        assert!(
+            parse.contains(r##"text.startsWith("#")"##) && parse.contains("Number.parseInt"),
+            "rgbOf 必须支持 #RRGGBB"
+        );
+        // 探针缓存要跟着主题走，否则换主题后仍按旧底色判断。
+        assert!(
+            js.contains("cardPaint.signature !== `${theme}/${accent}`"),
+            "换主题或主题色要让探针缓存失效"
         );
     }
 

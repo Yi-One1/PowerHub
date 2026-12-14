@@ -44,7 +44,11 @@ let settingsRowElements = new Map();
 let colorTimers = new Map();
 let errorTimer = 0;
 let nativeDark = null;
+/* 卡片底色 / 墨色的探针缓存：theme + accent 变了才重建。 */
+let cardPaint = null;
 const COLOR_DEBOUNCE_MS = 350;
+/* 图形元素（电量条、曲线、大数字）在卡片底色上的最低对比度，WCAG 非文本 3:1。 */
+const CARD_CONTRAST_MIN = 3;
 
 init();
 
@@ -1367,6 +1371,8 @@ function applyTheme() {
   document.documentElement.dataset.theme = theme;
   document.documentElement.dataset.accent = accent;
   document.documentElement.dataset.accentDot = storedAccent;
+  // 换主题或换主题色都会换掉卡片底色，探针缓存跟着失效。
+  if (cardPaint && cardPaint.signature !== `${theme}/${accent}`) cardPaint = null;
   const isDark = theme === "dark";
   if (isDark !== nativeDark) {
     nativeDark = isDark;
@@ -1410,6 +1416,69 @@ function renderDevices() {
   }
 }
 
+/* ---------- 设备色可读性 ---------- */
+
+/* 卡片底色与墨色的实际值：用探针读计算值，避免在脚本里复制 theme.css 的令牌。 */
+function cardPaintOf() {
+  if (cardPaint) return cardPaint;
+  const layers = ["background:var(--card)", "color:var(--ink)"].map((style) => {
+    const probe = document.createElement("span");
+    probe.setAttribute("aria-hidden", "true");
+    probe.style.cssText = `position:fixed;left:-10px;top:-10px;width:1px;height:1px;${style}`;
+    return probe;
+  });
+  document.body.append(...layers);
+  const [cardProbe, inkProbe] = layers;
+  cardPaint = {
+    signature: `${document.documentElement.dataset.theme}/${document.documentElement.dataset.accent}`,
+    card: rgbOf(getComputedStyle(cardProbe).backgroundColor),
+    ink: rgbOf(getComputedStyle(inkProbe).color),
+  };
+  layers.forEach((probe) => probe.remove());
+  return cardPaint;
+}
+
+function rgbOf(value) {
+  const text = String(value).trim();
+  if (text.startsWith("#")) {
+    const hex = text.slice(1);
+    const full = hex.length === 3 ? hex.split("").map((unit) => unit + unit).join("") : hex;
+    if (full.length < 6) return null;
+    return [0, 2, 4].map((index) => Number.parseInt(full.slice(index, index + 2), 16));
+  }
+  const parts = text.match(/[\d.]+/g);
+  if (!parts || parts.length < 3) return null;
+  return parts.slice(0, 3).map(Number);
+}
+
+/* WCAG 相对亮度与对比度。 */
+function luminance([r, g, b]) {
+  const channel = (value) => {
+    const unit = value / 255;
+    return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+}
+
+function contrastRatio(a, b) {
+  const [high, low] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (high + 0.05) / (low + 0.05);
+}
+
+/* 设备色和卡片底色撞在一起时（电量条、曲线、数字都会看不见），
+   朝墨色方向逐步混合，直到图形元素达到 3:1 的对比度为止。 */
+function readableOnCard(color) {
+  const base = rgbOf(color);
+  const { card, ink } = cardPaintOf();
+  if (!base || !card || !ink) return color;
+  for (let step = 0; step <= 10; step += 1) {
+    const ratio = step / 10;
+    const mixed = base.map((value, index) => Math.round(value + (ink[index] - value) * ratio));
+    if (contrastRatio(mixed, card) >= CARD_CONTRAST_MIN) return `rgb(${mixed.join(", ")})`;
+  }
+  return `rgb(${ink.join(", ")})`;
+}
+
 function deviceCard(device) {
   const snap = device.snapshot;
   const level = snap && snap.level !== null ? Number(snap.level) : null;
@@ -1424,7 +1493,9 @@ function deviceCard(device) {
       : snap.state_label || (state === "offline" ? "已断开" : "正常");
   // 卡片配色只跟「能不能用」有关：停用与断连走灰，其余一律用设备色。
   // 充电、低电只改状态文字与圆点的颜色，不再覆盖设备色。
-  const color = disabled || kind === "offline" ? "var(--ink-3)" : device.color;
+  // 设备色和卡片底色太接近时自动加深，别让电量条与曲线糊在背景里。
+  const picked = disabled || kind === "offline" ? "var(--ink-3)" : device.color;
+  const color = picked.startsWith("#") ? readableOnCard(picked) : picked;
 
   const link = snap && snap.link ? snap.link : "";
   const metaLeft = [device.type_label, link].filter(Boolean).join(" · ");

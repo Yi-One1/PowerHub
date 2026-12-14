@@ -4,9 +4,9 @@
 版本号遵循 [SemVer 2.0.0](https://semver.org/lang/zh-CN/)：不兼容变更升 MAJOR，向下兼容的新功能升 MINOR，
 向下兼容的修复升 PATCH。每次发布的详细说明在 [`docs/`](docs/)，1.x 的实现从 tag `v1.10.1` 取回。
 
-## [未发布]
+## [2.6.0] - 2026-12-15
 
-2.6.0 开发中：托盘单击 / 双击动作、设备重命名、卡片与设备弹窗修正。按组提交，每组补测试与文档。
+设备交互补强：托盘单击 / 双击可分别指定动作，新增「查看设备状态」浮层，支持给设备改名；同时修正卡片配色、颜色控件、关闭按钮、默认样式顺序与确认框层级。配置格式新增两个偏好键（缺省时按默认值补齐），设备协议不变，属 MINOR。
 
 ### 新增
 
@@ -26,6 +26,15 @@
 - **关闭按钮**：设备弹窗右上角的叉回到正中（清零浏览器默认内边距，图标不再右偏 2px）。
 - **恢复默认不再重排顺序**：设备弹窗的「恢复默认」只复位启用 / 托盘显示 / 样式 / 颜色四项，首页拖动出来的顺序原样保留。
 - **二次确认被设备弹窗盖住**：确认框显式抬到所有弹窗之上，不再「看不见也点不到」。
+
+### 文档
+
+- 新增 `docs/RELEASE_NOTES_v2.6.0.md`、`docs/ACCEPTANCE_2.6.0.md`；README、progress、PROJECT-DESIGN 同步。
+
+### 测试
+
+- `cargo test --workspace`：319 项通过（ph-app 112 / ph-core 44 / ph-hid 59 / ph-monitor 37 / ph-shell 67）。
+- `cargo clippy --workspace --all-targets -- -D warnings`：无警告。
 
 ## [2.5.0] - 2026-12-14
 
@@ -218,6 +227,7 @@
 
 Python 实现，最后版本 `v1.10.1`。源码已从仓库移除，需要时从该 tag 取回；发布记录见 GitHub Releases。
 
+[2.6.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0
 [2.5.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.5.0
 [2.4.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.4.0
 [2.3.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.3.0

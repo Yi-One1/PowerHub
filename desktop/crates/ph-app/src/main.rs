@@ -976,12 +976,22 @@ mod tests {
             "PowerHub 已退出",
             "不打包安装包或便携版",
             "Read-Host",
+            "Get-Process -Name powerhub",
+            "PowerHubPreviewJob",
+            "CreateKillOnCloseJob",
+            "Show-PowerHubLog",
+            "app.log",
+            "Start-Process",
         ] {
             assert!(ps1_text.contains(needle), "预览脚本缺少：{needle}");
         }
         assert!(
             !ps1_text.contains("PSVersionTable"),
             "脚本不再拦截 PowerShell 5.1，右键「使用 PowerShell 运行」可直接启动"
+        );
+        assert!(
+            !ps1_text.contains("Get-Content -Wait"),
+            "日志跟随必须轮询读取，不能用阻塞的 Get-Content -Wait"
         );
         assert!(
             !ps1_text.contains("explorer.exe"),

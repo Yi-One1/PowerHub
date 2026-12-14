@@ -833,6 +833,35 @@ mod tests {
         );
     }
 
+    /// 设备状态浮层：同一份页面切浮层模式，隐藏外壳只留一张卡片（2.6.0）。
+    #[test]
+    fn peek_overlay_reuses_the_main_card() {
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains("const PEEK_MODE = Boolean(window.__POWERHUB_PEEK__);"),
+            "浮层靠初始化脚本标记，不另开页面"
+        );
+        assert!(
+            js.contains("if (PEEK_MODE)") && js.contains("await initPeek();"),
+            "浮层模式要走独立初始化，不能绑主界面的交互"
+        );
+        let peek = slice_between(js, "function renderPeek(snapshot) {", "/* ---------- 窗口与导航");
+        assert!(
+            peek.contains("deviceCard(device)"),
+            "浮层卡片必须复用主界面那一个渲染函数"
+        );
+        let css = include_str!("../ui/dist/styles.css");
+        let rules = slice_between(css, "body.peek {", "/* 设备颜色");
+        assert!(
+            rules.contains(".device-card .drag-handle { display: none; }"),
+            "浮层卡片不带给拖动手柄"
+        );
+        assert!(
+            rules.contains(".sidebar"),
+            "浮层要藏起侧栏"
+        );
+    }
+
     /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。
     #[test]
     fn theme_tiles_and_swatches_contract_is_intact() {

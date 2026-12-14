@@ -12,6 +12,7 @@
 
 pub mod autostart;
 pub mod chrome;
+pub mod cursor;
 pub mod folder_picker;
 pub mod fullscreen;
 pub mod host;

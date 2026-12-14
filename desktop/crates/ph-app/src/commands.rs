@@ -66,6 +66,19 @@ pub fn set_device_color(
     Ok(shared.state())
 }
 
+/// 设备状态浮层用：整份状态 + 当前要显示的设备 id。
+#[tauri::command]
+pub fn peek_state(shared: State<'_, Arc<Shared>>) -> Value {
+    let mut snapshot = shared.state();
+    if let Value::Object(ref mut map) = snapshot {
+        map.insert(
+            "peek_id".into(),
+            shared.peek_target().map_or(Value::Null, Value::String),
+        );
+    }
+    snapshot
+}
+
 /// 改设备显示名。
 #[tauri::command]
 pub fn rename_device(id: String, name: String, shared: State<'_, Arc<Shared>>) -> Result<Value, String> {

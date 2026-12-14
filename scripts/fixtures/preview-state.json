@@ -515,6 +515,61 @@
                 }
               }
             ]
+          },
+          {
+            "id": "tray-clicks",
+            "title": "托盘图标",
+            "atDefaults": true,
+            "rows": [
+              {
+                "id": "tray_click_action",
+                "label": "托盘图标单击动作",
+                "description": "单击要等一个系统双击间隔（约 0.5 秒）才执行，用来区分双击",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "segment",
+                  "value": "peek",
+                  "key": "tray_click_action",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "tray_click_action"
+                  },
+                  "choices": [
+                    { "value": "none", "label": "无操作" },
+                    { "value": "open", "label": "打开主界面" },
+                    { "value": "peek", "label": "查看设备状态" }
+                  ]
+                }
+              },
+              {
+                "id": "tray_double_click_action",
+                "label": "托盘图标双击动作",
+                "description": "双击立即执行，不等待；「查看设备状态」只在光标旁弹该设备的卡片",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "segment",
+                  "value": "open",
+                  "key": "tray_double_click_action",
+                  "action": {
+                    "command": "update_pref",
+                    "key": "tray_double_click_action"
+                  },
+                  "choices": [
+                    { "value": "none", "label": "无操作" },
+                    { "value": "open", "label": "打开主界面" },
+                    { "value": "peek", "label": "查看设备状态" }
+                  ]
+                }
+              }
+            ]
           }
         ]
       },

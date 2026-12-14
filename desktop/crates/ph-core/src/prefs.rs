@@ -62,6 +62,15 @@ pub const CLOSE_EXIT: &str = "exit";
 /// 关闭行为白名单。
 pub const CLOSE_BEHAVIORS: [&str; 2] = [CLOSE_HIDE, CLOSE_EXIT];
 
+/// 托盘点击动作：不做任何事。
+pub const TRAY_ACTION_NONE: &str = "none";
+/// 托盘点击动作：打开主界面。
+pub const TRAY_ACTION_OPEN: &str = "open";
+/// 托盘点击动作：在光标旁弹出该设备的卡片。
+pub const TRAY_ACTION_PEEK: &str = "peek";
+/// 托盘点击动作白名单。
+pub const TRAY_ACTIONS: [&str; 3] = [TRAY_ACTION_NONE, TRAY_ACTION_OPEN, TRAY_ACTION_PEEK];
+
 /// 用户偏好。字段与 `preferences.json` 的键一一对应。
 #[derive(Debug, Clone, PartialEq)]
 pub struct Preferences {
@@ -81,6 +90,10 @@ pub struct Preferences {
     pub start_minimized: bool,
     /// 关闭窗口时的行为（[`CLOSE_BEHAVIORS`] 之一）。
     pub close_behavior: String,
+    /// 托盘图标单击动作（[`TRAY_ACTIONS`] 之一）。
+    pub tray_click_action: String,
+    /// 托盘图标双击动作（[`TRAY_ACTIONS`] 之一）。
+    pub tray_double_click_action: String,
     /// 低电量提醒阈值（%），0~90。
     pub low_battery_threshold: i64,
     /// 是否提醒。
@@ -118,6 +131,8 @@ impl Default for Preferences {
             autostart: true,
             start_minimized: true,
             close_behavior: String::from(CLOSE_HIDE),
+            tray_click_action: String::from(TRAY_ACTION_PEEK),
+            tray_double_click_action: String::from(TRAY_ACTION_OPEN),
             low_battery_threshold: 20,
             notifications: true,
             mute_in_fullscreen: true,
@@ -177,6 +192,12 @@ impl Preferences {
         }
         if let Some(value) = obj.get("close_behavior").and_then(Value::as_str) {
             prefs.close_behavior = value.to_string();
+        }
+        if let Some(value) = obj.get("tray_click_action").and_then(Value::as_str) {
+            prefs.tray_click_action = value.to_string();
+        }
+        if let Some(value) = obj.get("tray_double_click_action").and_then(Value::as_str) {
+            prefs.tray_double_click_action = value.to_string();
         }
         if let Some(value) = obj.get("low_battery_threshold").and_then(int_value) {
             prefs.low_battery_threshold = value;
@@ -257,6 +278,12 @@ impl Preferences {
         if !ACCENTS.contains(&self.accent.as_str()) {
             self.accent = String::from(ACCENT_SYSTEM);
         }
+        if !TRAY_ACTIONS.contains(&self.tray_click_action.as_str()) {
+            self.tray_click_action = String::from(TRAY_ACTION_PEEK);
+        }
+        if !TRAY_ACTIONS.contains(&self.tray_double_click_action.as_str()) {
+            self.tray_double_click_action = String::from(TRAY_ACTION_OPEN);
+        }
         self.refresh_seconds = self.refresh_seconds.clamp(10, 600);
         self.low_battery_threshold = self.low_battery_threshold.clamp(0, 90);
         self.offline_hide_seconds = self
@@ -307,6 +334,16 @@ impl Preferences {
             .get(type_key)
             .map(String::as_str)
             .unwrap_or("#0A84FF")
+    }
+
+    /// 托盘点击动作的取值：`double = true` 取双击，否则取单击。
+    #[must_use]
+    pub fn tray_action(&self, double: bool) -> &str {
+        if double {
+            &self.tray_double_click_action
+        } else {
+            &self.tray_click_action
+        }
     }
 
     /// 所属类型的样式；类型缺失时用数字。
@@ -361,6 +398,14 @@ impl Preferences {
         obj.insert(
             "close_behavior".into(),
             Value::String(self.close_behavior.clone()),
+        );
+        obj.insert(
+            "tray_click_action".into(),
+            Value::String(self.tray_click_action.clone()),
+        );
+        obj.insert(
+            "tray_double_click_action".into(),
+            Value::String(self.tray_double_click_action.clone()),
         );
         obj.insert(
             "low_battery_threshold".into(),
@@ -508,6 +553,31 @@ mod tests {
         assert_eq!(prefs.background_mode, BACKGROUND_LIVE_GLASS);
         assert_eq!(prefs.theme, THEME_SYSTEM);
         assert_eq!(prefs.accent, ACCENT_SYSTEM);
+        assert_eq!(prefs.tray_action(false), TRAY_ACTION_PEEK);
+        assert_eq!(prefs.tray_action(true), TRAY_ACTION_OPEN);
+    }
+
+    /// 托盘动作用三档白名单：认不出的值一律退回默认。
+    #[test]
+    fn tray_actions_fall_back_to_defaults() {
+        let reg = registry();
+        let raw = serde_json::json!({
+            "tray_click_action": "explode",
+            "tray_double_click_action": 42
+        });
+        let prefs = Preferences::from_json(&raw, &reg);
+        assert_eq!(prefs.tray_click_action, TRAY_ACTION_PEEK);
+        assert_eq!(prefs.tray_double_click_action, TRAY_ACTION_OPEN);
+
+        let kept = serde_json::json!({
+            "tray_click_action": "none",
+            "tray_double_click_action": "peek"
+        });
+        let prefs = Preferences::from_json(&kept, &reg);
+        assert_eq!(prefs.tray_action(false), TRAY_ACTION_NONE);
+        assert_eq!(prefs.tray_action(true), TRAY_ACTION_PEEK);
+        let round_trip = Preferences::from_json(&prefs.to_json(), &reg);
+        assert_eq!(round_trip, prefs, "新键必须原样写回并读回");
     }
 
     #[test]

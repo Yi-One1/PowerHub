@@ -5,7 +5,7 @@
 
 use ph_core::prefs::{
     Preferences, ACCENT_SYSTEM, ACCENTS, CLOSE_EXIT, CLOSE_HIDE, THEME_CUSTOM, THEME_DARK,
-    THEME_LIGHT, THEME_SYSTEM, THEMES,
+    THEME_LIGHT, THEME_SYSTEM, THEMES, TRAY_ACTION_NONE, TRAY_ACTION_OPEN, TRAY_ACTION_PEEK,
 };
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -483,14 +483,52 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
         ),
     )
     .at_defaults(prefs.close_behavior == defaults.close_behavior);
-    let groups = vec![Group::new(
-        "startup",
-        "启动与退出",
-        vec![row_autostart, row_minimized, row_close],
-    )];
+    let tray_choices = || {
+        vec![
+            (json!(TRAY_ACTION_NONE), "无操作"),
+            (json!(TRAY_ACTION_OPEN), "打开主界面"),
+            (json!(TRAY_ACTION_PEEK), "查看设备状态"),
+        ]
+    };
+    let row_tray_click = Row::new(
+        "tray_click_action",
+        "托盘图标单击动作",
+        "单击要等一个系统双击间隔（约 0.5 秒）才执行，用来区分双击",
+        segment(
+            "tray_click_action",
+            json!(prefs.tray_click_action),
+            &tray_choices(),
+        ),
+    )
+    .at_defaults(prefs.tray_click_action == defaults.tray_click_action);
+    let row_tray_double = Row::new(
+        "tray_double_click_action",
+        "托盘图标双击动作",
+        "双击立即执行，不等待；「查看设备状态」只在光标旁弹该设备的卡片",
+        segment(
+            "tray_double_click_action",
+            json!(prefs.tray_double_click_action),
+            &tray_choices(),
+        ),
+    )
+    .at_defaults(prefs.tray_double_click_action == defaults.tray_double_click_action);
+    let groups = vec![
+        Group::new(
+            "startup",
+            "启动与退出",
+            vec![row_autostart, row_minimized, row_close],
+        ),
+        Group::new(
+            "tray-clicks",
+            "托盘图标",
+            vec![row_tray_click, row_tray_double],
+        ),
+    ];
     let at_defaults = autostart
         && prefs.start_minimized == defaults.start_minimized
-        && prefs.close_behavior == defaults.close_behavior;
+        && prefs.close_behavior == defaults.close_behavior
+        && prefs.tray_click_action == defaults.tray_click_action
+        && prefs.tray_double_click_action == defaults.tray_double_click_action;
     Section {
         id: "startup".to_string(),
         title: "启动与关闭".to_string(),
@@ -880,8 +918,9 @@ mod tests {
             .find(|section| section.id == "startup")
             .unwrap();
         assert_eq!(startup.title, "启动与关闭");
-        assert_eq!(startup.groups.len(), 1);
+        assert_eq!(startup.groups.len(), 2);
         assert_eq!(startup.groups[0].title, "启动与退出");
+        assert_eq!(startup.groups[1].title, "托盘图标");
         let labels: Vec<&str> = startup.groups[0]
             .rows
             .iter()
@@ -911,6 +950,46 @@ mod tests {
                 .collect::<Vec<_>>(),
             [json!(CLOSE_HIDE), json!(CLOSE_EXIT)]
         );
+    }
+
+    /// 托盘单击 / 双击：三档选项一致，默认单击「查看设备状态」、双击「打开主界面」。
+    #[test]
+    fn tray_click_rows_default_to_peek_and_open() {
+        let model = model_default();
+        let tray = model
+            .sections
+            .iter()
+            .find(|section| section.id == "startup")
+            .unwrap()
+            .groups
+            .iter()
+            .find(|group| group.id == "tray-clicks")
+            .unwrap();
+        let labels: Vec<&str> = tray.rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(labels, ["托盘图标单击动作", "托盘图标双击动作"]);
+        let choices: Vec<&str> = tray.rows[0]
+            .control
+            .choices
+            .iter()
+            .map(|choice| choice.label.as_str())
+            .collect();
+        assert_eq!(choices, ["无操作", "打开主界面", "查看设备状态"]);
+        assert_eq!(tray.rows[0].control.value, json!(TRAY_ACTION_PEEK));
+        assert_eq!(tray.rows[1].control.value, json!(TRAY_ACTION_OPEN));
+        assert_eq!(
+            tray.rows[1]
+                .control
+                .choices
+                .iter()
+                .map(|choice| choice.value.clone())
+                .collect::<Vec<_>>(),
+            [
+                json!(TRAY_ACTION_NONE),
+                json!(TRAY_ACTION_OPEN),
+                json!(TRAY_ACTION_PEEK)
+            ]
+        );
+        assert!(tray.rows.iter().all(|row| row.at_defaults));
     }
 
     #[test]

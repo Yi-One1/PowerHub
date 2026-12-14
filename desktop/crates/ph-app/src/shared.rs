@@ -33,6 +33,8 @@ pub struct Shared {
     pub worker: Mutex<Option<ScanWorker>>,
     /// 更新检查状态（节流与下载都在这里）。
     pub update: UpdateManager,
+    /// 设备状态浮层当前要显示的设备（托盘单击「查看设备状态」时写入）。
+    pub peek_target: Mutex<Option<String>>,
 }
 
 impl Shared {
@@ -47,7 +49,26 @@ impl Shared {
             data_dir,
             worker: Mutex::new(None),
             update: UpdateManager::new(env!("CARGO_PKG_VERSION"), installed),
+            peek_target: Mutex::new(None),
         }
+    }
+
+    /// 记录浮层要显示的设备。
+    pub fn set_peek_target(&self, device_id: &str) {
+        let mut slot = self
+            .peek_target
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        *slot = Some(device_id.to_string());
+    }
+
+    /// 浮层当前要显示的设备；没有就是 `None`。
+    #[must_use]
+    pub fn peek_target(&self) -> Option<String> {
+        self.peek_target
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
     }
 
     /// 设备清单快照。
@@ -228,6 +249,19 @@ impl Shared {
             }
             "device_order" => prefs.device_order = string_vec(value, key)?,
             "tray_hidden_devices" => prefs.tray_hidden_devices = string_vec(value, key)?,
+            "tray_click_action" | "tray_double_click_action" => {
+                let action = value
+                    .as_str()
+                    .ok_or_else(|| format!("{key} 需要字符串"))?;
+                if !ph_core::prefs::TRAY_ACTIONS.contains(&action) {
+                    return Err(format!("不认识的托盘动作：{action}"));
+                }
+                if key == "tray_click_action" {
+                    prefs.tray_click_action = action.to_string();
+                } else {
+                    prefs.tray_double_click_action = action.to_string();
+                }
+            }
             other => return Err(format!("未知设置项：{other}")),
         }
         drop(prefs);
@@ -480,6 +514,8 @@ fn reset_prefs_section(prefs: &mut Preferences, section: &str) -> Result<(), Str
             prefs.start_minimized = defaults.start_minimized;
             prefs.autostart = defaults.autostart;
             prefs.close_behavior = defaults.close_behavior;
+            prefs.tray_click_action = defaults.tray_click_action;
+            prefs.tray_double_click_action = defaults.tray_double_click_action;
         }
         "devices" => {
             prefs.device_colors.clear();

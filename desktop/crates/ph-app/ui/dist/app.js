@@ -8,6 +8,9 @@ const invoke = tauri.core ? tauri.core.invoke : async () => { throw new Error("T
 const listen = tauri.event ? tauri.event.listen : async () => () => {};
 const appWindow = tauri.window ? tauri.window.getCurrentWindow() : null;
 
+/* 设备状态浮层：同一个页面，靠初始化脚本切成只显示一张卡片。 */
+const PEEK_MODE = Boolean(window.__POWERHUB_PEEK__);
+
 const SECTION_NAMES = {
   monitor: "监测与提醒",
   display: "外观",
@@ -55,6 +58,10 @@ const CARD_CONTRAST_MIN = 3;
 init();
 
 async function init() {
+  if (PEEK_MODE) {
+    await initPeek();
+    return;
+  }
   const startupPage = window.__POWERHUB_START_PAGE__;
   applyTheme();
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
@@ -81,6 +88,42 @@ async function init() {
   } catch (error) {
     flashError(`读取状态失败：${error}`);
   }
+}
+
+/* ---------- 设备状态浮层 ---------- */
+
+async function initPeek() {
+  document.body.classList.add("peek");
+  applyTheme();
+  window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && appWindow) appWindow.hide();
+  });
+  await listen("powerhub:state", (event) => {
+    if (event && event.payload) renderPeek(event.payload);
+  });
+  await listen("powerhub:peek", () => {
+    refreshPeek();
+  });
+  await refreshPeek();
+}
+
+async function refreshPeek() {
+  try {
+    renderPeek(await invoke("peek_state"));
+  } catch (error) {
+    // 读不到就保持上次的内容：浮层宁可旧一点，也不要空白。
+  }
+}
+
+function renderPeek(snapshot) {
+  state = snapshot;
+  applyTheme();
+  const device = (snapshot.devices || []).find((item) => item.id === snapshot.peek_id);
+  const grid = $("#device-grid");
+  if (grid) grid.innerHTML = device ? deviceCard(device) : "";
+  const empty = $("#devices-empty");
+  if (empty) empty.classList.toggle("hidden", Boolean(device));
 }
 
 /* ---------- 窗口与导航 ---------- */

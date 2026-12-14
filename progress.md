@@ -68,7 +68,6 @@
 5. **手柄电量**：需要硬件侧方案（飞智不开放电量查询），软件侧不编数字。
 6. **拖动排序的键盘等价操作**：当前明确不做，若以后要可访问性再加「上移 / 下移」菜单项。
 7. **可能的后继能力**：每设备独立阈值、诊断包导出、tag → CI 自动构建。
-8. **README 首页截图**：`docs/images/powerhub-devices.png` 仍显示 v2.4.0 标题栏与侧栏版本号；首页视觉与 2.5.0 基本一致，如需完全同步可授权后用无头 Edge 重新渲染。
 
 ### 阻塞项
 
@@ -135,7 +134,7 @@
 | `docs/RUST_2.0_ALIGNMENT.md` | 更新「截至 2.5.0」；历史曲线与设置节数同步现状 |
 | `docs/adr/0003-self-drawn-tray-menu.md` | 已在开发中更新：宿主线程 + Direct2D/WIC 方案 |
 | `docs/RELEASE_NOTES_v2.0.0`～`v2.4.0`、`docs/ACCEPTANCE_2.2.0`～`2.4.0`、`docs/design/2.3.0-*`、`docs/UI_*`、`docs/flydigi-battery-design.md` | 已检查，无需修改（历史记录 / 选型材料，与现状不冲突） |
-| `docs/images/powerhub-devices.png` | 已检查，无本地绝对路径、个人信息或 Token；图内版本号仍为 v2.4.0（见待办 8） |
+| `docs/images/powerhub-devices.png` | 已授权后用无头 Edge 重新渲染并替换为 v2.5.0 首页（标题栏与侧栏版本号同步为 2.5.0）；已检查无本地绝对路径、个人信息或 Token |
 
 ## 八、仓库体检与清理清单（2026-12-14，2.5.0 收尾）
 

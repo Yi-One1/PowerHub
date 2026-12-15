@@ -492,13 +492,13 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
     let tray_choices = || {
         vec![
             (json!(TRAY_ACTION_NONE), "无操作"),
-            (json!(TRAY_ACTION_OPEN), "打开主界面"),
+            (json!(TRAY_ACTION_OPEN), "打开软件界面"),
             (json!(TRAY_ACTION_PEEK), "查看设备状态"),
         ]
     };
     let row_tray_click = Row::new(
         "tray_click_action",
-        "托盘图标单击动作",
+        "左键单击托盘图标",
         "",
         segment(
             "tray_click_action",
@@ -509,7 +509,7 @@ fn startup_section(prefs: &Preferences, defaults: &Preferences, autostart: bool)
     .at_defaults(prefs.tray_click_action == defaults.tray_click_action);
     let row_tray_double = Row::new(
         "tray_double_click_action",
-        "托盘图标双击动作",
+        "左键双击托盘图标",
         "",
         segment(
             "tray_double_click_action",
@@ -958,7 +958,7 @@ mod tests {
         );
     }
 
-    /// 托盘单击 / 双击：三档选项一致，默认单击「查看设备状态」、双击「打开主界面」。
+    /// 托盘单击 / 双击：三档选项一致，默认单击「查看设备状态」、双击「打开软件界面」。
     #[test]
     fn tray_click_rows_default_to_peek_and_open() {
         let model = model_default();
@@ -972,7 +972,7 @@ mod tests {
             .find(|group| group.id == "tray-clicks")
             .unwrap();
         let labels: Vec<&str> = tray.rows.iter().map(|row| row.label.as_str()).collect();
-        assert_eq!(labels, ["托盘图标单击动作", "托盘图标双击动作"]);
+        assert_eq!(labels, ["左键单击托盘图标", "左键双击托盘图标"]);
         // 两行都不带说明小字：单击/双击的等待行为不该在界面上解释一遍。
         assert!(
             tray.rows.iter().all(|row| row.description.is_empty()),
@@ -984,7 +984,7 @@ mod tests {
             .iter()
             .map(|choice| choice.label.as_str())
             .collect();
-        assert_eq!(choices, ["无操作", "打开主界面", "查看设备状态"]);
+        assert_eq!(choices, ["无操作", "打开软件界面", "查看设备状态"]);
         assert_eq!(tray.rows[0].control.value, json!(TRAY_ACTION_PEEK));
         assert_eq!(tray.rows[1].control.value, json!(TRAY_ACTION_OPEN));
         assert_eq!(

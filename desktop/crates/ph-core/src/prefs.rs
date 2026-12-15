@@ -64,7 +64,7 @@ pub const CLOSE_BEHAVIORS: [&str; 2] = [CLOSE_HIDE, CLOSE_EXIT];
 
 /// 托盘点击动作：不做任何事。
 pub const TRAY_ACTION_NONE: &str = "none";
-/// 托盘点击动作：打开主界面。
+/// 托盘点击动作：打开软件界面（保持上次的页面）。
 pub const TRAY_ACTION_OPEN: &str = "open";
 /// 托盘点击动作：在光标旁弹出该设备的卡片。
 pub const TRAY_ACTION_PEEK: &str = "peek";

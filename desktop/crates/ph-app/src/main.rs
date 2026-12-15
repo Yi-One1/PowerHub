@@ -54,6 +54,8 @@ pub(crate) const CMD_SETTINGS: u32 = 6;
 pub(crate) const CMD_OPEN_TRAY_MENU: u32 = 7;
 /// 托盘菜单：切换开机自启动。
 pub(crate) const CMD_TOGGLE_AUTOSTART: u32 = 8;
+/// 托盘左键动作：打开软件界面，保持上次的页面（不强行切回首页）。
+pub(crate) const CMD_SHOW_LAST: u32 = 9;
 
 /// 启动后要显示的页面。第二实例也用它表达“跳设置页”。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,6 +242,14 @@ impl App {
                 self.open_window();
                 if let Some(window) = &self.window {
                     window.show_page("devices");
+                }
+                HostAction::Continue
+            }
+            HostMessage::Command(CMD_SHOW_LAST) => {
+                // 托盘左键的「打开软件界面」：只显示窗口，页面保持隐藏前的样子。
+                self.open_window();
+                if let Some(window) = &self.window {
+                    window.show();
                 }
                 HostAction::Continue
             }
@@ -1896,6 +1906,40 @@ mod tests {
         assert!(
             shared.contains("prefs.autostart = defaults.autostart;"),
             "恢复默认设置必须把开机自启恢复到默认的「开」"
+        );
+    }
+
+    /// 托盘左键「打开软件界面」：只显示窗口、不切页，回到隐藏前的界面；
+    /// 托盘菜单的「主界面」仍固定回首页。
+    #[test]
+    fn tray_open_action_keeps_the_last_page() {
+        let ui = include_str!("ui.rs");
+        assert!(
+            ui.contains("host::post_command_raw(hwnd, CMD_SHOW_LAST)"),
+            "托盘左键「打开软件界面」必须走「只显示、不切页」的命令"
+        );
+        assert!(
+            !ui.contains("CMD_SHOW_WINDOW"),
+            "托盘左键不能再借用菜单的「主界面」命令，否则会强行切回首页"
+        );
+
+        let main = include_str!("main.rs");
+        let handler = slice_between(
+            main,
+            "HostMessage::Command(CMD_SHOW_LAST) => {",
+            "HostAction::Continue",
+        );
+        assert!(handler.contains("window.show();"), "只显示窗口即可");
+        assert!(!handler.contains("show_page"), "切页就记不住上次界面");
+
+        let menu_handler = slice_between(
+            main,
+            "HostMessage::Command(CMD_SHOW_WINDOW) => {",
+            "HostAction::Continue",
+        );
+        assert!(
+            menu_handler.contains("show_page(\"devices\")"),
+            "托盘菜单的「主界面」语义不变，仍回首页"
         );
     }
 

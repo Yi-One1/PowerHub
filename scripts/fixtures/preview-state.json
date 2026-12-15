@@ -527,7 +527,7 @@
             "rows": [
               {
                 "id": "tray_click_action",
-                "label": "托盘图标单击动作",
+                "label": "左键单击托盘图标",
                 "description": "",
                 "hideLabel": false,
                 "atDefaults": true,
@@ -544,14 +544,14 @@
                   },
                   "choices": [
                     { "value": "none", "label": "无操作" },
-                    { "value": "open", "label": "打开主界面" },
+                    { "value": "open", "label": "打开软件界面" },
                     { "value": "peek", "label": "查看设备状态" }
                   ]
                 }
               },
               {
                 "id": "tray_double_click_action",
-                "label": "托盘图标双击动作",
+                "label": "左键双击托盘图标",
                 "description": "",
                 "hideLabel": false,
                 "atDefaults": true,
@@ -568,7 +568,7 @@
                   },
                   "choices": [
                     { "value": "none", "label": "无操作" },
-                    { "value": "open", "label": "打开主界面" },
+                    { "value": "open", "label": "打开软件界面" },
                     { "value": "peek", "label": "查看设备状态" }
                   ]
                 }

@@ -9,7 +9,7 @@
 //! # 托盘
 //!
 //! 每台可见设备一枚图标（与主界面同序），全部隐藏时留一枚灰色占位图标；
-//! 左键按设置执行单击 / 双击动作（打开主界面或弹设备卡片），右键请求宿主弹出自绘
+//! 左键按设置执行单击 / 双击动作（打开软件界面并保持上次页面，或弹设备卡片），右键请求宿主弹出自绘
 //! Win11 菜单（`ph_shell::menu`）。
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,7 +29,7 @@ use ph_shell::host;
 use ph_shell::logging;
 
 use crate::shared::Shared;
-use crate::{CMD_OPEN_TRAY_MENU, CMD_SHOW_WINDOW};
+use crate::{CMD_OPEN_TRAY_MENU, CMD_SHOW_LAST};
 
 /// 窗口标签。只有一个窗口，标签写成常量避免前后端各写一份字符串。
 const LABEL: &str = "main";
@@ -322,8 +322,8 @@ fn run_tray_action(app: &AppHandle, tray_id: &str, double: bool, hwnd: isize) {
     if action == TRAY_ACTION_PEEK && tray_id != "placeholder" && show_peek(app, tray_id) {
         return;
     }
-    // 占位图标没有对应设备，浮层也要不回来，一律退回主界面。
-    host::post_command_raw(hwnd, CMD_SHOW_WINDOW);
+    // 占位图标没有对应设备，浮层也要不回来，一律退回软件界面（保留上次页面）。
+    host::post_command_raw(hwnd, CMD_SHOW_LAST);
 }
 
 /// 在光标旁弹出某台设备的卡片；窗口不在就返回 `false`。

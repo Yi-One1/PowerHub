@@ -1909,6 +1909,35 @@ mod tests {
         );
     }
 
+    /// 署名单一写法「毅One」：关于页、包元数据、发布者/版权、LICENSE 五处必须一致。
+    #[test]
+    fn author_name_is_the_same_everywhere() {
+        let settings = include_str!("settings.rs");
+        assert!(
+            settings.contains("value(\"作者\", \"about.author\", \"毅One\", false)"),
+            "关于页的作者必须写「毅One」"
+        );
+        let cargo = include_str!("../../../Cargo.toml");
+        assert!(
+            cargo.contains("authors = [\"毅One\"]"),
+            "workspace 包元数据里的作者必须写「毅One」"
+        );
+        let tauri = include_str!("../tauri.conf.json");
+        assert!(
+            tauri.contains("\"publisher\": \"毅One\""),
+            "安装包发布者必须写「毅One」"
+        );
+        assert!(
+            tauri.contains("\"copyright\": \"© 2026 毅One\""),
+            "版权声明必须写「毅One」"
+        );
+        let license = include_str!("../../../../LICENSE");
+        assert!(
+            license.contains("Copyright (c) 2026 毅One"),
+            "LICENSE 的版权人必须写「毅One」"
+        );
+    }
+
     /// 托盘左键「打开软件界面」：只显示窗口、不切页，回到隐藏前的界面；
     /// 托盘菜单的「主界面」仍固定回首页。
     #[test]

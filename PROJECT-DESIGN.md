@@ -174,6 +174,6 @@
 | 浮层窗口 | 卡片不透明、窗口透明：`transparent(true)` + `shadow(false)`，`html.peek` 与 `body.peek` 底色都改 `transparent`（底色挂在 `html` 上，只清 `body` 会剩一层壳）。窗口尺寸 360×210 就是卡片尺寸，`.device-grid` 用 `position: fixed; inset: 0` 铺满，不再靠 10px 内边距凑 |
 | 浮层提示 | 浮层里没有「进设置」这条路径，`body.peek .card-hint` 直接 `display: none` |
 | 托盘动作说明 | 两行不写说明小字：单击延迟 / 双击即时属实现细节，界面上不解释。`Row.description` 传空串即整行不渲染 `<small>` |
-| 快捷方式名 | 内部名（productName、安装目录、卸载注册表键、更新器匹配名）保持 `PowerHub`，只改用户看得见的 `.lnk` 名：`nsis/hooks.nsh` 在 POSTINSTALL（静默 / 被动 / 升级）与完成页动作（图形安装）后把 `PowerHub.lnk` 改名「电量中枢PowerHub」，PREUNINSTALL 清掉中文名。hooks 存 UTF-8 BOM，makensis 才认中文 |
+| 快捷方式名 | 内部名（productName、安装目录、卸载注册表键、更新器匹配名）保持 `PowerHub`，只改用户看得见的名字：`nsis/hooks.nsh` 在 POSTINSTALL（静默 / 被动 / 升级）与完成页动作（图形安装）后把 `PowerHub.lnk` 改名「电量中枢PowerHub」，并把卸载注册表键的 `DisplayName` 覆盖为「电量中枢 PowerHub」（键路径不动，卸载照原路走）；PREUNINSTALL 清掉中文名 `.lnk`。hooks 存 UTF-8 BOM，makensis 才认中文 |
 
 2.6.1 未新增 §0.1 数值例外。四条需求按四组落地，每组一次提交、各补测试；验收单见 [`docs/ACCEPTANCE_2.6.1.md`](docs/ACCEPTANCE_2.6.1.md)。

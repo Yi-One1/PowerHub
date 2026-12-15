@@ -29,7 +29,7 @@ pub use windows::Win32::Foundation::HWND as HostHwnd;
 /// 本模块收到后翻译成 [`HostMessage::Activate`]。
 pub const ACTIVATE_MSG: u32 = WM_APP + 1;
 
-/// 托盘回调消息号（`WM_APP + 2`）。G5 接入托盘时写进 `TrayRequest::callback_msg`。
+/// 托盘回调消息号（`WM_APP + 2`）。注册图标时写进 `NOTIFYICONDATAW::uCallbackMessage`。
 pub const TRAY_MSG: u32 = WM_APP + 2;
 
 /// `ERROR_CLASS_ALREADY_EXISTS`（1410）：同一进程重复注册窗口类不算错误。
@@ -43,8 +43,14 @@ static TASKBAR_CREATED: AtomicU32 = AtomicU32::new(0);
 pub enum HostMessage {
     /// `WM_COMMAND`：菜单项被点击，带命令 ID。
     Command(u32),
-    /// 托盘回调：`u32` 是鼠标事件（如 `WM_LBUTTONUP`）。
-    Tray(u32),
+    /// 托盘回调：`id` 是图标编号（`Shell_NotifyIconW` 的 uID），
+    /// `mouse` 是鼠标事件（如 `WM_LBUTTONUP`）。
+    Tray {
+        /// 图标编号。
+        id: u32,
+        /// 鼠标事件。
+        mouse: u32,
+    },
     /// 第二实例请求激活；`u32` 是目标页（0 主界面，1 设置页）。
     Activate(u32),
     /// explorer 重启（`TaskbarCreated` 广播）：托盘图标需要重新挂载。
@@ -215,7 +221,11 @@ fn classify(msg: u32, wp: WPARAM, lp: LPARAM, taskbar_created: u32) -> Option<Ho
         return Some(HostMessage::Command(low_word(wp.0)));
     }
     if msg == TRAY_MSG {
-        return Some(HostMessage::Tray(low_word(lp.0 as usize)));
+        // 托盘回调：wParam 是图标 uID，lParam 是鼠标事件。
+        return Some(HostMessage::Tray {
+            id: wp.0 as u32,
+            mouse: low_word(lp.0 as usize),
+        });
     }
     if msg == ACTIVATE_MSG {
         return Some(HostMessage::Activate(wp.0 as u32));
@@ -241,9 +251,20 @@ mod tests {
             classify(WM_COMMAND, WPARAM(7), LPARAM(0), 0),
             Some(HostMessage::Command(7))
         );
+        // 托盘回调：wParam 是图标 uID，lParam 低 16 位是鼠标事件。
         assert_eq!(
-            classify(TRAY_MSG, WPARAM(0), LPARAM(0x0402), 0),
-            Some(HostMessage::Tray(0x0402))
+            classify(TRAY_MSG, WPARAM(3), LPARAM(0x0402), 0),
+            Some(HostMessage::Tray {
+                id: 3,
+                mouse: 0x0402
+            })
+        );
+        assert_eq!(
+            classify(TRAY_MSG, WPARAM(0), LPARAM(0x0205), 0),
+            Some(HostMessage::Tray {
+                id: 0,
+                mouse: 0x0205
+            })
         );
         // 高位属于通知码/扩展信息，不得混进命令 ID 或鼠标事件。
         assert_eq!(

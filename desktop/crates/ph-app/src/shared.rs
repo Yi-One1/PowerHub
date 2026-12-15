@@ -14,6 +14,7 @@ use ph_core::prefs::{
     Preferences, ACCENT_SYSTEM, BACKGROUND_LIVE_GLASS, BACKGROUND_WHITE, THEME_SYSTEM,
 };
 use ph_monitor::{presence, Snapshot};
+use ph_shell::tray::TrayItem;
 use serde_json::{json, Value};
 
 use crate::update::UpdateManager;
@@ -35,6 +36,10 @@ pub struct Shared {
     pub update: UpdateManager,
     /// 设备状态浮层当前要显示的设备（托盘单击「查看设备状态」时写入）。
     pub peek_target: Mutex<Option<String>>,
+    /// 最近一轮托盘图标：扫描线程写入，主线程取走后交给托盘。
+    pub trays: Mutex<Vec<TrayItem>>,
+    /// 待弹出的系统通知（标题, 正文）：扫描线程写入，主线程取走后弹气泡。
+    pub notices: Mutex<Vec<(String, String)>>,
 }
 
 impl Shared {
@@ -50,7 +55,47 @@ impl Shared {
             worker: Mutex::new(None),
             update: UpdateManager::new(env!("CARGO_PKG_VERSION"), installed),
             peek_target: Mutex::new(None),
+            trays: Mutex::new(Vec::new()),
+            notices: Mutex::new(Vec::new()),
         }
+    }
+
+    /// 写入本轮托盘图标（扫描线程调用，主线程取走后交给托盘）。
+    pub fn set_trays(&self, items: Vec<TrayItem>) {
+        let mut slot = self
+            .trays
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        *slot = items;
+    }
+
+    /// 取走本轮托盘图标。
+    #[must_use]
+    pub fn take_trays(&self) -> Vec<TrayItem> {
+        let mut slot = self
+            .trays
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        std::mem::take(&mut *slot)
+    }
+
+    /// 记一条待弹的提示（扫描线程调用）。
+    pub fn push_notice(&self, title: &str, message: &str) {
+        let mut slot = self
+            .notices
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        slot.push((title.to_string(), message.to_string()));
+    }
+
+    /// 取走全部待弹提示。
+    #[must_use]
+    pub fn take_notices(&self) -> Vec<(String, String)> {
+        let mut slot = self
+            .notices
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        std::mem::take(&mut *slot)
     }
 
     /// 记录浮层要显示的设备。

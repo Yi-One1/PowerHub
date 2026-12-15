@@ -1,7 +1,8 @@
 # 项目进展（progress）
 
 > 更新：2026-12-15　版本：**v2.6.1**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.6.1 已通过两轮验收（用户回复「没问题」）、已打包，本次收尾创建 tag 与 Release。323 项测试通过、clippy 零警告。
+> 状态：2.6.1 已通过两轮验收（用户回复「没问题」）、已打包，本次收尾创建 tag 与 Release。338 项测试通过、clippy 零警告。
+> 进行中：常驻内存优化（拆进程），当前完成 G2，见第十节。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 
 ## 〇、本轮（未发布，开发完成待验收）
@@ -213,3 +214,30 @@
 - **2.6.1 仓库体检**：`git grep` 扫描已跟踪文本无个人绝对路径、用户名、Token；命中的 `C:\Users\Public\PowerHub\data` 是预览夹具里的示例路径；`.gitignore` 继续覆盖 `AGENTS.md`、`.workbuddy/`、`.screenshots/`、`data/`、`dist/`、`desktop/target/`。
 - **2.6.1 dist 整理**：`dist/` 只留 2.6.1 三个包；2.6.0 的安装版与便携 exe 已移入 `dist/历史版本/`，历史包全部保留。
 - **2.6.0 发布结果**：GitHub Release <https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0> 已创建（非草稿、非预发布）；线上资产为 `PowerHub-v2.6.0-setup.exe`（1,314,230 字节，sha256 `c6305cc64f3ed27f29837ce08179118d94f7426ee24fa4670d6db821ac1f6991`）与 `PowerHub-v2.6.0-portable.exe`（3,518,976 字节，sha256 `d8ab5a72a87fcb6b10511d040f9d950b2932648b2f742b1835d2813484ebe323`），与 `dist/` 本地包的哈希逐位一致。
+
+## 十、常驻内存优化：托盘搬进主进程（拆进程，进行中）
+
+背景：常驻约 440 MB，大头是 WebView2。目标：关窗后只剩托盘与扫描线程，网页内核全部退出。
+
+**两条不再走的路**
+
+- 方案 A（关窗 `window.destroy()` + 托盘按需重建）：实测只从 520 MB 降到 444 MB（省 76 MB），且重建后主进程从 47 MB 涨到 87 MB。**不再使用**，`ui.rs` 里那段销毁逻辑会在 G3 一并清掉。
+- 原生 UI 重写：已回退到 `e13ffcc`，备份分支 `native-ui-parked` 保留。
+
+**采用的结构**：主进程（纯 Rust）只做托盘 + 设备监测 + 设置落盘；界面做成同一个 exe 的 `--ui` 独立进程，关窗 = 界面进程退出。两个已定取舍：①界面用同 exe 的 `--ui`，不新增 exe；②「关闭窗口时」两档语义不变（隐藏到托盘 = 只退界面进程；退出程序 = 连主进程一起退）。
+
+| 组 | 内容 | 状态 |
+|---|---|---|
+| G1 | `ph-shell/src/ipc.rs`：命名管道 NDJSON 通道，Poll 请求-应答模型（服务端主动写长连接会与阻塞读互相卡死）；管道名 `\\.\pipe\PowerHub.UI` | 完成 |
+| G2 | 托盘从 Tauri 搬到主进程：新增 `ph-shell/src/tray.rs`，`host.rs` 托盘消息带图标 id，`worker.rs` 引入 `Sink`，`shared.rs` 加托盘 / 提示队列；界面侧删掉 Tauri 托盘与 `tauri-plugin-notification` | 完成（待验收） |
+| G3 | 界面进程改造：命令经 IPC 转发、状态靠 Poll、关窗即退出进程 | 待做 |
+| G4 | 生命周期：托盘点击启动 / 激活 `--ui` 进程；「启动时最小化」开启时开机自启不起界面进程，关闭时正常起 | 待做 |
+| G5 | 文案与文档收尾、验收单、本地 commit | 待做 |
+
+**G2 细节**
+
+- 图标不再由 Tauri 建：`Tray::apply()` 按 id 增删改，像素指纹相同就不重画；`Tray::re_add()` 应付 explorer 重启；`Tray::balloon()` 借第一枚图标弹气泡（占位图标保证总有一枚）。
+- 托盘回调：`Shell_NotifyIconW` 的 wParam 是图标 uID、lParam 是鼠标事件，`host::classify` 翻成 `HostMessage::Tray { id, mouse }`；右键菜单直接在主线程弹，不再绕 `WM_COMMAND`。
+- 单击 / 双击仍在主线程判定（等一个系统双击间隔）；延迟到期用 `CMD_TRAY_SINGLE` 投回消息循环执行，绝不在子线程碰窗口。
+- 低电提醒改托盘气泡：扫描线程把提示写进 `Shared.notices` 并投递 `CMD_NOTIFY`，主线程取走弹气泡；`tauri-plugin-notification`、`notification:default` 权限与 `tray-icon` 特性一并移除。
+- 测试：`cargo test --workspace` **338 项**全过（ph-app 121 / ph-core 45 / ph-hid 59 / ph-monitor 38 / ph-shell 75）；clippy 零警告。

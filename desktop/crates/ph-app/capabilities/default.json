@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "PowerHub 主窗口与设备状态浮层的默认权限：读写设置、事件推送、窗口控制与通知",
+  "description": "PowerHub 主窗口与设备状态浮层的默认权限：读写设置、事件推送与窗口控制。托盘图标与系统提示由主进程自己管，不走网页权限",
   "windows": ["main", "peek"],
   "permissions": [
     "core:default",
@@ -11,7 +11,6 @@
     "core:window:allow-close",
     "core:window:allow-hide",
     "core:window:allow-show",
-    "core:window:allow-start-dragging",
-    "notification:default"
+    "core:window:allow-start-dragging"
   ]
 }

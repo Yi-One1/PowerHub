@@ -4,6 +4,8 @@
 //!
 //! * 双击 = 单实例启动；第二次双击唤醒既有窗口后立即退出；
 //! * 一个 Tauri 窗口（原生标题栏），关窗即退出（托盘接入后改为隐藏）；
+//! * 托盘图标由主线程自己用 `Shell_NotifyIconW` 管：一台设备一枚，左键按设置动作、
+//!   右键弹自绘 Win11 菜单；图标与低电气泡都不再经过 Tauri 的托盘 API；
 //! * 数据目录跟着程序走：源码运行时 `<仓库根>\data`，打包后 `<exe 目录>\data`；
 //! * 旧版 1.x 的 `preferences.json` / `devices.json` 首次启动自动复制；
 //! * `--version` / `--status` / `--help` 给脚本与验收用。
@@ -28,10 +30,14 @@ mod worker;
 use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use ph_core::prefs::{TRAY_ACTION_NONE, TRAY_ACTION_PEEK};
 use ph_shell::host::{self, Host, HostAction, HostHwnd, HostMessage};
 use ph_shell::menu::{MenuItem, MenuSpec, MenuTheme};
+use ph_shell::tray::{Tray, TrayItem};
 use ph_shell::{logging, single_instance};
 
 use crate::shared::Shared;
@@ -50,12 +56,33 @@ pub(crate) const CMD_SHOW_WINDOW: u32 = 4;
 pub(crate) const CMD_REFRESH: u32 = 5;
 /// 菜单命令：打开设置页。
 pub(crate) const CMD_SETTINGS: u32 = 6;
-/// 托盘右键：打开自绘菜单。
-pub(crate) const CMD_OPEN_TRAY_MENU: u32 = 7;
 /// 托盘菜单：切换开机自启动。
 pub(crate) const CMD_TOGGLE_AUTOSTART: u32 = 8;
 /// 托盘左键动作：打开软件界面，保持上次的页面（不强行切回首页）。
 pub(crate) const CMD_SHOW_LAST: u32 = 9;
+/// 扫描线程送来一批新托盘图标，主线程刷到托盘上。
+pub(crate) const CMD_APPLY_TRAYS: u32 = 10;
+/// 扫描线程送来一条待弹的提示，主线程弹托盘气泡。
+pub(crate) const CMD_NOTIFY: u32 = 11;
+/// 在光标旁弹出设备卡片。
+pub(crate) const CMD_PEEK_DEVICE: u32 = 12;
+/// 单击的延迟到期：主线程执行单击动作。
+pub(crate) const CMD_TRAY_SINGLE: u32 = 13;
+
+/// `WM_LBUTTONUP`：托盘左键抬起。
+const WM_LBUTTONUP: u32 = 0x0202;
+/// `WM_RBUTTONUP`：托盘右键抬起。
+const WM_RBUTTONUP: u32 = 0x0205;
+
+/// 占位图标的 id（一台设备都不可见时的那枚灰图标）。
+const PLACEHOLDER_ID: &str = "placeholder";
+
+/// 上一次左键点击（设备 id + 时间），用来区分单击与双击。
+static LAST_CLICK: Mutex<Option<(Instant, String)>> = Mutex::new(None);
+/// 点击代号：第二次点击到来时把还在等的那次单击作废。
+static CLICK_GENERATION: AtomicU64 = AtomicU64::new(0);
+/// 等双击间隔过期的那次单击，要把设备 id 交给主线程，先寄存在这里。
+static SINGLE_CLICK: Mutex<Option<String>> = Mutex::new(None);
 
 /// 启动后要显示的页面。第二实例也用它表达“跳设置页”。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -151,6 +178,8 @@ fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
         return ExitCode::from(EXIT_RUNTIME);
     };
     app.hwnd = Some(host.hwnd());
+    // 托盘先就位：窗口起不来时至少还能从托盘打开界面。
+    app.install_tray(host.hwnd());
     app.open_window();
 
     // 处理函数接管 App 的所有权；消息循环结束时一并释放。
@@ -166,11 +195,36 @@ fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
 struct App {
     hwnd: Option<HostHwnd>,
     window: Option<ui::Window>,
+    /// 托盘图标（主线程独占，随消息循环一起释放）。
+    tray: Option<Tray>,
     shared: Arc<Shared>,
     /// 首次打开时是否隐藏（只在开机自启 + 偏好开启时成立）。
     start_hidden: bool,
     /// 首次打开后要跳到的页面；打开一次后回到设备页。
     start_page: StartPage,
+}
+
+/// 扫描线程的出口：托盘与提示寄存到 [`Shared`]，由主线程取走后落到托盘上。
+struct MainSink {
+    shared: Arc<Shared>,
+    window: ui::Window,
+    hwnd: isize,
+}
+
+impl worker::Sink for MainSink {
+    fn trays(&self, items: Vec<TrayItem>) {
+        self.shared.set_trays(items);
+        host::post_command_raw(self.hwnd, CMD_APPLY_TRAYS);
+    }
+
+    fn state(&self, state: serde_json::Value) {
+        self.window.emit_state(state);
+    }
+
+    fn notify(&self, title: &str, message: &str) {
+        self.shared.push_notice(title, message);
+        host::post_command_raw(self.hwnd, CMD_NOTIFY);
+    }
 }
 
 impl App {
@@ -225,6 +279,7 @@ impl App {
         Self {
             hwnd: None,
             window: None,
+            tray: None,
             start_hidden: autostart && prefs.start_minimized,
             start_page,
             shared: Arc::new(Shared::new(registry, prefs, prepared.dir.clone())),
@@ -246,11 +301,7 @@ impl App {
                 HostAction::Continue
             }
             HostMessage::Command(CMD_SHOW_LAST) => {
-                // 托盘左键的「打开软件界面」：只显示窗口，页面保持隐藏前的样子。
-                self.open_window();
-                if let Some(window) = &self.window {
-                    window.show();
-                }
+                self.show_last();
                 HostAction::Continue
             }
             HostMessage::Command(CMD_SETTINGS) => {
@@ -265,12 +316,24 @@ impl App {
                 note("刷新", "收到手动刷新命令");
                 HostAction::Continue
             }
-            HostMessage::Command(CMD_OPEN_TRAY_MENU) => {
-                self.open_tray_menu();
-                HostAction::Continue
-            }
             HostMessage::Command(CMD_TOGGLE_AUTOSTART) => {
                 self.toggle_autostart();
+                HostAction::Continue
+            }
+            HostMessage::Command(CMD_APPLY_TRAYS) => {
+                self.apply_trays();
+                HostAction::Continue
+            }
+            HostMessage::Command(CMD_NOTIFY) => {
+                self.pop_notices();
+                HostAction::Continue
+            }
+            HostMessage::Command(CMD_PEEK_DEVICE) => {
+                self.peek_device();
+                HostAction::Continue
+            }
+            HostMessage::Command(CMD_TRAY_SINGLE) => {
+                self.run_single_click();
                 HostAction::Continue
             }
             HostMessage::Command(other) => {
@@ -288,8 +351,179 @@ impl App {
                 }
                 HostAction::Continue
             }
-            // 托盘由 Tauri 自己管理；explorer 重启后 Tauri 会重建图标。
-            HostMessage::Tray(_) | HostMessage::TaskbarCreated => HostAction::Continue,
+            HostMessage::Tray { id, mouse } => {
+                self.tray_click(id, mouse);
+                HostAction::Continue
+            }
+            // explorer 重启后托盘图标全丢，按内存里的内容重新挂上。
+            HostMessage::TaskbarCreated => {
+                if let Some(tray) = &self.tray {
+                    tray.re_add();
+                    note("托盘", "资源管理器重启，托盘图标已重新挂载");
+                }
+                HostAction::Continue
+            }
+        }
+    }
+
+    /// 建托盘并把首批图标挂上。
+    fn install_tray(&mut self, hwnd: HostHwnd) {
+        let mut tray = Tray::new(hwnd, host::TRAY_MSG);
+        let items = worker::tray_items(
+            &self.shared.registry_snapshot(),
+            &self.shared.prefs_snapshot(),
+            &HashMap::new(),
+        );
+        let registered = tray.apply(&items);
+        note(
+            "托盘",
+            &format!("托盘已就绪：{registered}/{} 枚", items.len()),
+        );
+        self.tray = Some(tray);
+    }
+
+    /// 把扫描线程送来的一批图标刷到托盘上。
+    fn apply_trays(&mut self) {
+        let items = self.shared.take_trays();
+        if items.is_empty() {
+            return;
+        }
+        let count = items.len();
+        if let Some(tray) = &mut self.tray {
+            let registered = tray.apply(&items);
+            note("托盘", &format!("托盘已更新：{registered}/{count} 枚"));
+        }
+    }
+
+    /// 把扫描线程记下的提示弹成托盘气泡。
+    fn pop_notices(&mut self) {
+        let notices = self.shared.take_notices();
+        let Some(tray) = &self.tray else {
+            return;
+        };
+        for (title, message) in notices {
+            if !tray.balloon(&title, &message) {
+                note(
+                    "提醒",
+                    &format!("托盘气泡没弹出来：{title}（可能被系统通知设置拦掉了）"),
+                );
+            }
+        }
+    }
+
+    /// 托盘图标被点击：左键分单击 / 双击，右键弹菜单。
+    fn tray_click(&mut self, uid: u32, mouse: u32) {
+        let Some(device) = self
+            .tray
+            .as_ref()
+            .and_then(|tray| tray.id_of(uid))
+            .map(str::to_string)
+        else {
+            return;
+        };
+        match mouse {
+            WM_LBUTTONUP => self.tray_left_click(&device),
+            WM_RBUTTONUP => self.open_tray_menu(),
+            _ => {}
+        }
+    }
+
+    /// 左键：按系统双击间隔区分单击与双击。
+    ///
+    /// 单击动作最多等一个双击间隔再执行（默认 500ms），这样双击不会被误判成两次单击；
+    /// 第二次点击到来时用代号把还在等的那次单击作废，立刻走双击动作。
+    fn tray_left_click(&mut self, device: &str) {
+        let Some(hwnd) = self.hwnd.map(|handle| handle.0 as isize) else {
+            return;
+        };
+        let now = Instant::now();
+        let interval = ph_shell::cursor::double_click_ms();
+        let generation = CLICK_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+        let repeated = {
+            let last = LAST_CLICK
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            is_double_click(last.as_ref(), device, now, interval)
+        };
+
+        if repeated {
+            *LAST_CLICK
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) = None;
+            self.run_tray_action(device, true);
+            return;
+        }
+
+        *LAST_CLICK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some((now, device.to_string()));
+        let device = device.to_string();
+        let _ = std::thread::Builder::new()
+            .name(String::from("ph-tray-click"))
+            .spawn(move || {
+                std::thread::sleep(Duration::from_millis(u64::from(interval)));
+                if CLICK_GENERATION.load(Ordering::SeqCst) != generation {
+                    return;
+                }
+                *SINGLE_CLICK
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(device);
+                host::post_command_raw(hwnd, CMD_TRAY_SINGLE);
+                *LAST_CLICK
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = None;
+            });
+    }
+
+    /// 执行被推迟到双击间隔之后的单击动作。
+    fn run_single_click(&mut self) {
+        let Some(device) = SINGLE_CLICK
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take()
+        else {
+            return;
+        };
+        self.run_tray_action(&device, false);
+    }
+
+    /// 执行托盘动作：无操作 / 打开主界面 / 弹该设备的卡片。
+    fn run_tray_action(&mut self, device: &str, double: bool) {
+        let action = self.shared.prefs_snapshot().tray_action(double).to_string();
+        if action == TRAY_ACTION_NONE {
+            return;
+        }
+        if action == TRAY_ACTION_PEEK && device != PLACEHOLDER_ID {
+            self.peek_device_of(device);
+            return;
+        }
+        // 占位图标没有对应设备，浮层也要不回来，一律退回软件界面（保留上次页面）。
+        self.show_last();
+    }
+
+    /// 打开软件界面，页面保持隐藏前的样子。
+    fn show_last(&mut self) {
+        self.open_window();
+        if let Some(window) = &self.window {
+            window.show();
+        }
+    }
+
+    /// 弹托盘单击记下的那台设备的卡片。
+    fn peek_device(&mut self) {
+        let Some(device) = self.shared.peek_target() else {
+            return;
+        };
+        self.peek_device_of(&device);
+    }
+
+    /// 弹指定设备的卡片；界面还没建就先建出来。
+    fn peek_device_of(&mut self, device: &str) {
+        if self.window.is_none() {
+            self.open_window();
+        }
+        if let Some(window) = &self.window {
+            window.show_peek(device);
         }
     }
 
@@ -332,15 +566,8 @@ impl App {
         let Some(hwnd) = self.hwnd else {
             return;
         };
-        let initial = worker::tray_items(
-            &self.shared.registry_snapshot(),
-            &self.shared.prefs_snapshot(),
-            &HashMap::new(),
-        );
         match ui::open(
-            hwnd.0 as isize,
             &ph_core::full_name(),
-            initial,
             !self.start_hidden,
             match self.start_page {
                 StartPage::Settings => "settings",
@@ -350,7 +577,12 @@ impl App {
         ) {
             Ok(window) => {
                 self.start_page = StartPage::Devices;
-                let scan = worker::spawn(self.shared.clone(), window.clone());
+                let sink = Arc::new(MainSink {
+                    shared: self.shared.clone(),
+                    window: window.clone(),
+                    hwnd: hwnd.0 as isize,
+                });
+                let scan = worker::spawn(self.shared.clone(), sink);
                 self.shared.set_worker(scan);
                 self.window = Some(window);
                 self.start_hidden = false;
@@ -359,6 +591,18 @@ impl App {
             Err(e) => note("窗口", &format!("窗口打不开：{e}")),
         }
     }
+}
+
+/// 第二次点击是否算双击：必须是同一枚图标，且距上次不超过系统双击间隔。
+fn is_double_click(
+    last: Option<&(Instant, String)>,
+    device: &str,
+    now: Instant,
+    interval: u32,
+) -> bool {
+    last.is_some_and(|(stamp, id)| {
+        id == device && now.duration_since(*stamp).as_millis() <= u128::from(interval)
+    })
 }
 
 /// 构造托盘菜单：开关 / 分隔线 / 主界面 / 设置 / 版本 / 退出。
@@ -1942,24 +2186,22 @@ mod tests {
     /// 托盘菜单的「主界面」仍固定回首页。
     #[test]
     fn tray_open_action_keeps_the_last_page() {
-        let ui = include_str!("ui.rs");
-        assert!(
-            ui.contains("host::post_command_raw(hwnd, CMD_SHOW_LAST)"),
-            "托盘左键「打开软件界面」必须走「只显示、不切页」的命令"
-        );
-        assert!(
-            !ui.contains("CMD_SHOW_WINDOW"),
-            "托盘左键不能再借用菜单的「主界面」命令，否则会强行切回首页"
-        );
-
         let main = include_str!("main.rs");
-        let handler = slice_between(
-            main,
-            "HostMessage::Command(CMD_SHOW_LAST) => {",
-            "HostAction::Continue",
+        let click = slice_between(main, "fn tray_left_click(", "fn run_single_click(");
+        assert!(
+            click.contains("host::post_command_raw(hwnd, CMD_TRAY_SINGLE)"),
+            "延迟到双击间隔之后的单击必须投回主线程执行，不能在子线程里动窗口"
         );
-        assert!(handler.contains("window.show();"), "只显示窗口即可");
-        assert!(!handler.contains("show_page"), "切页就记不住上次界面");
+        let action = slice_between(main, "fn run_tray_action(", "fn show_last(");
+        assert!(
+            action.contains("self.show_last()"),
+            "「打开软件界面」必须走「只显示、不切页」的入口"
+        );
+        assert!(!action.contains("show_page"), "切页就记不住上次界面");
+
+        let last = slice_between(main, "fn show_last(", "fn peek_device(");
+        assert!(last.contains("window.show();"), "只显示窗口即可");
+        assert!(!last.contains("show_page"), "show_last 也不许切页");
 
         let menu_handler = slice_between(
             main,
@@ -1970,6 +2212,63 @@ mod tests {
             menu_handler.contains("show_page(\"devices\")"),
             "托盘菜单的「主界面」语义不变，仍回首页"
         );
+    }
+
+    /// 单击 / 双击的分辨只看「同一枚图标 + 在间隔内」。
+    #[test]
+    fn double_click_needs_same_icon_inside_the_interval() {
+        let start = Instant::now();
+        let last = (start, String::from("mchose-g98pro"));
+        assert!(is_double_click(
+            Some(&last),
+            "mchose-g98pro",
+            start + Duration::from_millis(120),
+            500
+        ));
+        assert!(
+            !is_double_click(
+                Some(&last),
+                "mchose-g98pro",
+                start + Duration::from_millis(700),
+                500
+            ),
+            "超过双击间隔就是两次单击"
+        );
+        assert!(
+            !is_double_click(
+                Some(&last),
+                "logitech-gpx-superlight",
+                start + Duration::from_millis(120),
+                500
+            ),
+            "不同图标的点击不能拼成双击"
+        );
+        assert!(!is_double_click(None, "mchose-g98pro", start, 500));
+    }
+
+    /// 托盘图标归主线程管：Tauri 侧不能再建托盘（关窗后要能只留托盘）。
+    #[test]
+    fn tray_lives_in_the_main_process() {
+        let main = include_str!("main.rs");
+        for needle in [
+            "app.install_tray(host.hwnd())",
+            "ph_shell::tray::{Tray, TrayItem}",
+            "tray.apply(&items)",
+            "tray.re_add()",
+            "tray.balloon(&title, &message)",
+            "host::TRAY_MSG",
+        ] {
+            assert!(main.contains(needle), "主进程托盘缺少：{needle}");
+        }
+        let ui = include_str!("ui.rs");
+        for banned in [
+            "TrayIconBuilder",
+            "apply_trays",
+            "remove_tray_by_id",
+            "tray_by_id",
+        ] {
+            assert!(!ui.contains(banned), "界面侧不能继续管托盘：{banned}");
+        }
     }
 
     /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。

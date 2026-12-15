@@ -164,7 +164,7 @@ PowerHub/
 │     ├─ ph-core/               产品常量、数据目录、设备清单与偏好解析
 │     ├─ ph-hid/                HID 枚举、HID++ / 厂商查询 / XInput、ph-probe
 │     ├─ ph-monitor/            在线 / 断连 / 休眠、历史、提醒冷却
-│     ├─ ph-shell/              日志、单实例、全屏检测、自启、图标、托盘菜单
+│     ├─ ph-shell/              日志、单实例、全屏检测、自启、图标、托盘图标、托盘菜单、进程间通道
 │     └─ ph-app/                主程序、Tauri 窗口、设置模型、更新器、ui/dist
 ├─ docs/                        ADR、发布说明、验收记录、选型材料（docs/design/）
 ├─ CHANGELOG.md                 按版本汇总的变更记录

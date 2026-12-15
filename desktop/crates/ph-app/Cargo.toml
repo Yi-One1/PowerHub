@@ -19,8 +19,9 @@ ph-monitor = { path = "../ph-monitor" }
 ph-shell = { path = "../ph-shell" }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
-tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-notification = "2"
+# 不开 `tray-icon`：托盘由主进程用 `ph_shell::tray`（原生 Shell_NotifyIcon）自己管，
+# 少拖进来一套托盘图标依赖。
+tauri = { version = "2", features = [] }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

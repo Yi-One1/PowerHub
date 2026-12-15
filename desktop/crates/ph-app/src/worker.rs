@@ -15,13 +15,26 @@ use ph_monitor::presence;
 use ph_monitor::{DeviceState, Monitor, Snapshot};
 use ph_shell::icon::{render_battery_icon, tray_style_from, IconSpec, TrayStyle};
 use ph_shell::menu::system_is_dark;
+use ph_shell::tray::TrayItem;
 use ph_shell::{fullscreen, logging};
 
 use crate::shared::Shared;
-use crate::ui::{TrayItem, Window};
 
 /// 托盘图标尺寸（Windows 会按 DPI 缩放）。
 pub const TRAY_ICON_SIZE: u32 = 32;
+
+/// 扫描结果的去处：托盘、界面、系统提示。
+///
+/// 本轮由主进程实现（托盘 + Tauri 窗口都还在主进程里）；
+/// 界面拆成独立进程后只需换一个实现，扫描逻辑不用动。
+pub trait Sink: Send + Sync + 'static {
+    /// 本轮托盘图标。
+    fn trays(&self, items: Vec<TrayItem>);
+    /// 全量状态。
+    fn state(&self, state: serde_json::Value);
+    /// 一条系统提示。
+    fn notify(&self, title: &str, message: &str);
+}
 
 /// 任务栏是否为深色（决定状态角标外框反色）。
 ///
@@ -58,7 +71,7 @@ impl ScanWorker {
 }
 
 /// 启动扫描线程。
-pub fn spawn(shared: Arc<Shared>, window: Window) -> ScanWorker {
+pub fn spawn(shared: Arc<Shared>, sink: Arc<dyn Sink>) -> ScanWorker {
     let refresh = Arc::new(AtomicBool::new(false));
     let lock = Arc::new(Mutex::new(()));
     let wake = Arc::new(Condvar::new());
@@ -68,7 +81,7 @@ pub fn spawn(shared: Arc<Shared>, window: Window) -> ScanWorker {
     let thread_wake = wake.clone();
     let _ = std::thread::Builder::new()
         .name(String::from("ph-scan"))
-        .spawn(move || run_loop(shared, window, thread_refresh, thread_lock, thread_wake));
+        .spawn(move || run_loop(shared, sink, thread_refresh, thread_lock, thread_wake));
 
     ScanWorker {
         refresh,
@@ -80,7 +93,7 @@ pub fn spawn(shared: Arc<Shared>, window: Window) -> ScanWorker {
 /// 线程主体：先扫一轮，然后按刷新间隔等待（可被手动刷新立即唤醒）。
 fn run_loop(
     shared: Arc<Shared>,
-    window: Window,
+    sink: Arc<dyn Sink>,
     refresh: Arc<AtomicBool>,
     lock: Arc<Mutex<()>>,
     wake: Arc<Condvar>,
@@ -107,8 +120,8 @@ fn run_loop(
         }
         let items = tray_items(&registry, &prefs, &snapshots);
         let count = items.len();
-        window.update_trays(items);
-        window.emit_state(shared.state());
+        sink.trays(items);
+        sink.state(shared.state());
 
         let muted = prefs.mute_in_fullscreen && fullscreen::foreground_is_fullscreen();
         let notices = notifier.plan(&snapshots, &registry, &prefs, now, muted);
@@ -118,7 +131,7 @@ fn run_loop(
                 "提醒",
                 &format!("{}：{}", notice.title, notice.message),
             );
-            window.notify(&notice.title, &notice.message);
+            sink.notify(&notice.title, &notice.message);
         }
         notifier.prune(&registry);
 

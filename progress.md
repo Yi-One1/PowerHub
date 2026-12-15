@@ -110,6 +110,7 @@
 
 | 版本 | 日期 | tag | 摘要 |
 |---|---|---|---|
+| v2.6.1 | 2026-12-15 | `v2.6.1` | PATCH：版本号字体、浮层透明窗、托盘设置去小字、快捷方式与卸载项中文名、资产名带架构段与便携 zip |
 | v2.6.0 | 2026-12-15 | `v2.6.0` | MINOR：托盘单击 / 双击动作与设备状态浮层、设备改名、卡片配色与弹窗修正 |
 | v2.5.0 | 2026-12-14 | `v2.5.0` | MINOR：导航改名、主题对齐 Barline、状态词与光标统一、首页卡片始终保留、托盘菜单 Direct2D |
 | v2.4.0 | 2026-12-14 | `v2.4.0` | MINOR：降噪、图标统一、卡片密度与 24h 曲线、拖动排序、手柄保留、开机自启默认开 |
@@ -117,8 +118,8 @@
 | v2.2.3 | 2026-12-13 | `v2.2.3` | PATCH：安装版识别修复；窗口按钮 / 左栏图标 / 白底入口 / 「首页」命名 |
 
 - 完整历史（含 2.2.2 / 2.2.1 / 2.2.0 / 2.1.0 / 2.0.0 与 1.x 归档说明）见 [`CHANGELOG.md`](CHANGELOG.md)。
-- 最新线上 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0>
-- 2.6.0 发布说明：[`docs/RELEASE_NOTES_v2.6.0.md`](docs/RELEASE_NOTES_v2.6.0.md)；验收单：[`docs/ACCEPTANCE_2.6.0.md`](docs/ACCEPTANCE_2.6.0.md)。
+- 最新线上 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.1>
+- 2.6.1 发布说明：[`docs/RELEASE_NOTES_v2.6.1.md`](docs/RELEASE_NOTES_v2.6.1.md)；验收单：[`docs/ACCEPTANCE_2.6.1.md`](docs/ACCEPTANCE_2.6.1.md)；2.6.0 的同名文档见 `docs/RELEASE_NOTES_v2.6.0.md` / `docs/ACCEPTANCE_2.6.0.md`。
 - 1.x 源码已移除；回滚从 tag `v1.10.1` 取。
 
 ## 七、接续要点
@@ -190,4 +191,10 @@
 - 2.6.0 期间的临时文件（`ui/dist/__preview.html`、`__peek_preview.html`、`.screenshots/measure*.html`、临时冒烟钩子）均已清理，`TEMP-PEEK-SMOKE` 代码已从 `ui.rs` 删除。
 - 2.6.1 核对浮层用的 `ui/dist/__peek_check.html`、`__peek_state.js`、`__peek_measure.html`、`__peek_outer.html` 用完即删，`ui/dist` 只剩 `app-icon.png` / `app.js` / `index.html` / `styles.css` / `theme.css`。
 - 用户确认后清理的候选见本轮对话末尾的清单；`desktop/target/`、`dist/` 当前版本与 `dist/历史版本/` 全部安装包一律保留。
-- **发布结果**：GitHub Release <https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0> 已创建（非草稿、非预发布）；线上资产为 `PowerHub-v2.6.0-setup.exe`（1,314,230 字节，sha256 `c6305cc64f3ed27f29837ce08179118d94f7426ee24fa4670d6db821ac1f6991`）与 `PowerHub-v2.6.0-portable.exe`（3,518,976 字节，sha256 `d8ab5a72a87fcb6b10511d040f9d950b2932648b2f742b1835d2813484ebe323`），与 `dist/` 本地包的哈希逐位一致。
+- **2.6.1 发布结果**：GitHub Release <https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.1> 已创建（非草稿、非预发布），tag 指向 `14ce19e`。线上资产三件，均与 `dist/` 本地包逐位一致：
+  - `PowerHub-v2.6.1-x64-setup.exe`（1,315,106 字节，sha256 `815f5ab3a2b088b5c234f182da49b622e8dcde1e2c2913b79f678563042c7b85`）
+  - `PowerHub-v2.6.1-x64-portable.zip`（1,557,826 字节，sha256 `fc987c3fe90f2a0bce8837cbd24bce9698c543ca1e3d1079febdd30ff5e9b8d8`）
+  - `PowerHub-v2.6.1-setup.exe`（1,315,106 字节，与 x64 安装版同一份，sha256 同上；仅本次给旧更新器）
+- **2.6.1 仓库体检**：`git grep` 扫描已跟踪文本无个人绝对路径、用户名、Token；命中的 `C:\Users\Public\PowerHub\data` 是预览夹具里的示例路径；`.gitignore` 继续覆盖 `AGENTS.md`、`.workbuddy/`、`.screenshots/`、`data/`、`dist/`、`desktop/target/`。
+- **2.6.1 dist 整理**：`dist/` 只留 2.6.1 三个包；2.6.0 的安装版与便携 exe 已移入 `dist/历史版本/`，历史包全部保留。
+- **2.6.0 发布结果**：GitHub Release <https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0> 已创建（非草稿、非预发布）；线上资产为 `PowerHub-v2.6.0-setup.exe`（1,314,230 字节，sha256 `c6305cc64f3ed27f29837ce08179118d94f7426ee24fa4670d6db821ac1f6991`）与 `PowerHub-v2.6.0-portable.exe`（3,518,976 字节，sha256 `d8ab5a72a87fcb6b10511d040f9d950b2932648b2f742b1835d2813484ebe323`），与 `dist/` 本地包的哈希逐位一致。

@@ -28,7 +28,7 @@
   },
   "update": {
     "state": "up-to-date",
-    "current": "2.5.0",
+    "current": "2.6.1",
     "latest": null,
     "installed": true,
     "note": "已是最新版本",
@@ -695,7 +695,7 @@
                 "visibleWhen": null,
                 "control": {
                   "kind": "value",
-                  "value": "v2.5.0（便携版）",
+                  "value": "v2.6.1（便携版）",
                   "key": "about.version",
                   "action": null,
                   "mono": true

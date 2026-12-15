@@ -1507,6 +1507,8 @@ mod tests {
             ".tb-btn:not(.close):hover",
             ".tb-btn.close { transition: none; }",
             ".tb-btn svg { width: 16px; height: 16px; pointer-events: none; }",
+            ".tb-name b { font-weight: 600; color: var(--ink); }",
+            ".brand-en { font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink);",
         ] {
             assert!(css.contains(needle), "样式缺少：{needle}");
         }
@@ -1529,6 +1531,20 @@ mod tests {
         assert!(
             css[update_at..update_end].contains("align-items: center;"),
             "关于页更新行：状态、状态值与按钮必须垂直居中"
+        );
+
+        // 关于页只读行：标签 12px、值 14px，字号不同时按盒居中会看着一高一低，
+        // 必须走同一条基线；内容整体仍要在行内居中（align-content）。
+        let info_at = css.find(".row.info-row {").expect("信息行样式必须存在");
+        let info_end = info_at + css[info_at..].find('}').expect("信息行样式必须闭合");
+        let info_block = &css[info_at..info_end];
+        assert!(
+            info_block.contains("align-items: baseline;"),
+            "关于页信息行：标签与值必须同基线对齐，不能按盒居中"
+        );
+        assert!(
+            info_block.contains("align-content: center;"),
+            "关于页信息行：对齐后的内容仍要在行内垂直居中"
         );
     }
 

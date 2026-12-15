@@ -68,7 +68,7 @@ symbol { overflow: visible; }
 }
 
 .tb-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
-.tb-name b { font-weight: 600; color: var(--ink-2); }
+.tb-name b { font-weight: 600; color: var(--ink); }
 .tb-version {
   font-family: var(--font-small);
   font-size: 12px;
@@ -193,7 +193,7 @@ symbol { overflow: visible; }
 .brand-mark { width: 26px; height: 26px; flex: none; object-fit: contain; }
 .brand-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .brand-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
-.brand-en { font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink-2); letter-spacing: 0; }
+.brand-en { font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink); letter-spacing: 0; }
 .brand-version { font-family: var(--font-small); font-size: 12px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .settings-entry {
@@ -536,11 +536,14 @@ symbol { overflow: visible; }
 .row.path-row .row-control { gap: 8px; }
 .row.path-row .path { flex: 1 1 auto; min-width: 0; }
 .row.tiles-row .row-control { width: 100%; }
+/* 只读信息行：标签 12px 与值 14px 字号不同，按盒居中会看着一高一低；
+   改成同一条基线对齐（内容整体仍在行内垂直居中），中英文混排才对得齐。 */
 .row.info-row {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
   gap: 16px;
-  align-items: center;
+  align-content: center;
+  align-items: baseline;
 }
 .row.info-row .row-label span { color: var(--ink-3); font-weight: 400; font-size: 12px; line-height: 16px; font-family: var(--font-small); }
 .row.info-row .row-control { min-width: 0; justify-content: flex-start; }

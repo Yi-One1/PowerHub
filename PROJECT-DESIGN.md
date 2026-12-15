@@ -179,3 +179,15 @@
 | 便携版形态 | 由单 exe 改成 zip（根目录 `powerhub.exe` + `README.txt`，无子文件夹）：解压即用、数据落在同目录 `data`、不写注册表；更新器仍只自动替换安装版，便携版只打开发布页 |
 
 2.6.1 未新增 §0.1 数值例外。四条需求按四组落地，每组一次提交、各补测试；验收单见 [`docs/ACCEPTANCE_2.6.1.md`](docs/ACCEPTANCE_2.6.1.md)。
+
+## 十三、下一版（未发布，开发完成待验收）
+
+| 项 | 设计口径 |
+|---|---|
+| 关于页只读行 | 标签 12/16 Small、值 14/20 Text，字号不同时按盒居中会看着一高一低：`.row.info-row` 改成 `align-items: baseline`（同一条基线）+ `align-content: center`（内容整体仍在 56px 行内居中）。只影响关于页，其它行不变 |
+| 英文名颜色 | 标题栏 `.tb-name b` 与左栏 `.brand-en` 跟中文名同为 `var(--ink)`，不再用次级灰 `--ink-2`；层级由字号区分，不靠降色 |
+| 下拉控件 | 选项多到分段放不下时用 `kind: "select"`：原生 `<select>` + `appearance: none`，自绘 6px 尖角箭头；高 28px，与分段控件同高，文本 14/20 Text。`color-scheme` 已按主题设置，展开列表跟随明暗 |
+| 断连「立刻」 | 配置里 `offline_hide_seconds = 0` 表示立刻收起；「关闭自动收起」改用 `-1` 哨兵（**不能再复用 0**，否则两者混成一个值）。判定仍是 `(now - last_seen) < 秒数`，首页卡片始终保留 |
+| 打开软件界面 | 托盘左键动作的 `open` 改走新命令 `CMD_SHOW_LAST`：只 `show()` 窗口、不发切页事件，页面保持隐藏前的样子（含设置分节）；托盘菜单的「主界面」仍走 `CMD_SHOW_WINDOW` 固定回首页。重启后仍是首页（页面状态只活在窗口里，不落盘） |
+| 署名单一写法 | 「毅One」：关于页、workspace `Cargo.toml` 的 `authors`、`tauri.conf.json` 的 `publisher` / `copyright`、`LICENSE` 五处一致，契约测试锁住 |
+

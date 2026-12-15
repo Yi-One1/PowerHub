@@ -428,15 +428,35 @@ fn poll_once(app: &AppHandle, link: &Link) -> Result<(), String> {
                 };
                 link.resolve(id, result);
             }
-            Some(ServerMessage::Show { page }) => {
-                if let Some(page) = page {
-                    let _ = app.emit("powerhub:page", page);
-                }
-            }
+            Some(ServerMessage::Show { page }) => focus_main_window(app, page),
             Some(ServerMessage::Peek { device }) => show_peek(app, link, &device),
             Some(ServerMessage::Quit) => return Err(String::from("主进程要求退出")),
         }
     }
+}
+
+/// 把主窗口叫到前面；`page` 有值再切页。
+///
+/// 托盘点「打开软件界面」时窗口往往被别的窗口挡着：只发一条切页消息，
+/// 用户会觉得「点了没反应」。所以这里先显示、取消最小化、置前，最后才切页。
+fn focus_main_window(app: &AppHandle, page: Option<String>) {
+    let app = app.clone();
+    let _ = app.clone().run_on_main_thread(move || {
+        let Some(window) = app.get_webview_window(LABEL) else {
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "界面",
+                "主窗口不存在，忽略显示请求",
+            );
+            return;
+        };
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        if let Some(page) = page {
+            let _ = app.emit("powerhub:page", page);
+        }
+    });
 }
 
 /// 在光标旁弹出某台设备的卡片。
@@ -484,6 +504,45 @@ fn show_peek(app: &AppHandle, link: &Link, device: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 点托盘要真的把窗口叫到前面：只发切页消息，窗口被挡着就等于没反应。
+    #[test]
+    fn show_brings_the_window_to_front() {
+        let ui = include_str!("ui.rs");
+        let show = slice_between(ui, "fn focus_main_window(", "/// 在光标旁弹出某台设备的卡片");
+        for needle in [
+            "window.show()",
+            "window.unminimize()",
+            "window.set_focus()",
+        ] {
+            assert!(show.contains(needle), "叫到前面必须包含：{needle}");
+        }
+        assert!(
+            show.contains("if let Some(page) = page"),
+            "页面是可选的：没指定页面也要把窗口置前"
+        );
+        let poll = slice_between(
+            ui,
+            "Some(ServerMessage::Show { page }) =>",
+            "Some(ServerMessage::Peek",
+        );
+        assert!(
+            poll.contains("focus_main_window(app, page)"),
+            "显示请求必须走置前，而不是只发一条切页事件"
+        );
+    }
+
+    /// 截一段静态文本：从 `start` 到其后第一个 `end`，把断言锁在单个函数里。
+    fn slice_between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+        let from = text
+            .find(start)
+            .unwrap_or_else(|| panic!("缺少片段起点：{start}"));
+        let rest = &text[from..];
+        let to = rest
+            .find(end)
+            .unwrap_or_else(|| panic!("缺少片段终点：{end}"));
+        &rest[..to]
+    }
 
     #[test]
     fn close_action_follows_the_preference() {

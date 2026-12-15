@@ -588,7 +588,7 @@ impl App {
         self.open_ui(None);
     }
 
-    /// 弹指定设备的卡片；界面进程不在就先把它拉起来。
+    /// 弹指定设备的卡片；界面进程不在就先把它拉起来，连上后补弹这张卡片。
     fn peek_device(&mut self, device: &str) {
         if let Some(server) = &self.server {
             if server.connected() {
@@ -598,8 +598,9 @@ impl App {
                 return;
             }
         }
-        // 卡片要有自己的窗口才画得出来：先把界面进程拉起来。
-        note("界面", "界面进程没在跑，先拉起界面再弹设备卡片");
+        // 卡片要有自己的窗口才画得出来：先把界面拉起来，卡片挂到「待补弹」上。
+        note("界面", "界面进程没在跑，先拉起界面再补弹设备卡片");
+        self.shared.set_pending_peek(device);
         self.open_ui(None);
     }
 
@@ -696,10 +697,18 @@ fn handle_ipc(
         ClientMessage::Hello => Some(ServerMessage::Welcome {
             version: VERSION.to_string(),
         }),
-        ClientMessage::Poll => Some(ServerMessage::State {
-            state: shared.cached_state(),
-            quit: false,
-        }),
+        ClientMessage::Poll => {
+            // 界面刚被拉起时，先把「待补弹的卡片」补给它：能发 Poll 说明窗口已建好。
+            if let Some(handle) = reply.get() {
+                if let Some(device) = shared.take_pending_peek() {
+                    let _ = handle.send(ServerMessage::Peek { device });
+                }
+            }
+            Some(ServerMessage::State {
+                state: shared.cached_state(),
+                quit: false,
+            })
+        }
         ClientMessage::Page { page } => {
             shared.set_page(&page);
             None
@@ -2380,6 +2389,54 @@ mod tests {
         assert!(
             page_arg.contains("UI_START_GUARD"),
             "界面进程还在建窗口时不能再拉第二个"
+        );
+    }
+
+    /// 生命周期口径：启动形态、待补弹的卡片、退出链路。
+    #[test]
+    fn lifecycle_semantics_are_locked() {
+        let main = include_str!("main.rs");
+
+        // 「启动时最小化」只在开机自启时生效：手动启动必须建窗口，否则像没启动。
+        let startup = slice_between(
+            main,
+            "// 开机自启 + 「启动时最小化」",
+            "// 处理函数接管 App",
+        );
+        assert!(
+            startup.contains("autostart && app.shared.prefs_snapshot().start_minimized"),
+            "「启动时最小化」只能和开机自启一起判断：{startup}"
+        );
+        assert!(
+            startup.contains("app.open_ui(Some(start_page.as_str()))"),
+            "其余情况都要把界面建出来：{startup}"
+        );
+
+        // 界面没开时点「查看设备状态」：先记住卡片，再拉界面，连上后补弹。
+        let peek = slice_between(main, "fn peek_device(", "fn open_ui(");
+        assert!(
+            peek.contains("set_pending_peek(device)"),
+            "卡片要先挂到「待补弹」上：{peek}"
+        );
+        assert!(
+            peek.contains("self.open_ui(None)"),
+            "界面没开就先拉界面：{peek}"
+        );
+        let poll = slice_between(main, "ClientMessage::Poll => {", "ClientMessage::Page {");
+        assert!(
+            poll.contains("take_pending_peek()") && poll.contains("ServerMessage::Peek"),
+            "界面第一轮轮询要把待补弹的卡片补给它：{poll}"
+        );
+
+        // 退出：先通知界面，再结束主进程，别让界面活得比主进程久。
+        let quit = slice_between(
+            main,
+            "HostMessage::Command(CMD_QUIT) => {",
+            "HostAction::Exit",
+        );
+        assert!(
+            quit.contains("ServerMessage::Quit"),
+            "退出时要通知界面自己走：{quit}"
         );
     }
 

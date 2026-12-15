@@ -338,10 +338,19 @@ fn accept_loop(inner: Arc<ServerInner>) {
 }
 
 /// 读一条连接的循环：消息交给回调，连接断开就清空槽位。
+///
+/// 同一个管道只服务一个界面进程：后来的连接会把槽位顶掉，
+/// 被顶掉的那条在这里发现「我已经不是当前连接」就退出，服务端句柄随之关闭，
+/// 那个客户端读到 EOF 会自己退出。否则两台界面的回复会串到另一台去。
 fn read_loop(inner: Arc<ServerInner>, connection: Arc<Connection>) {
     loop {
         match connection.recv::<ClientMessage>() {
             Ok(Some(message)) => {
+                // 读完再确认一次：这条连接可能已经被新界面顶掉。
+                // 那就既不该执行命令，也不该再回包，否则回复会串到另一台界面去。
+                if !is_current(&inner, &connection) {
+                    return;
+                }
                 if let Some(reply) = (inner.on_message)(message) {
                     let _ = connection.send(&reply);
                 }
@@ -359,6 +368,19 @@ fn read_loop(inner: Arc<ServerInner>, connection: Arc<Connection>) {
             }
         }
     }
+}
+
+/// 这条连接是不是当前正在服务的那一条。
+fn is_current(inner: &ServerInner, connection: &Arc<Connection>) -> bool {
+    inner
+        .connection
+        .lock()
+        .map(|guard| {
+            guard
+                .as_ref()
+                .is_some_and(|current| Arc::ptr_eq(current, connection))
+        })
+        .unwrap_or(false)
 }
 
 /// 创建一个管道实例。
@@ -569,5 +591,40 @@ mod tests {
                 quit: false
             }
         );
+    }
+
+    /// 第二个界面连上来时，第一个必须被踢掉：否则两台界面的回复会串到另一台去。
+    #[test]
+    fn second_connection_kicks_the_first() {
+        let path = pipe_name("kick");
+        let _server = Server::start_at(&path, |message| match message {
+            ClientMessage::Poll => Some(ServerMessage::State {
+                state: serde_json::json!({}),
+                quit: false,
+            }),
+            _ => None,
+        })
+        .unwrap();
+
+        let first = Client::connect_at(&path, std::time::Duration::from_secs(3)).unwrap();
+        first.send(&ClientMessage::Poll).unwrap();
+        assert!(first.recv().unwrap().is_some(), "第一个客户端应当能用");
+
+        let second = Client::connect_at(&path, std::time::Duration::from_secs(3)).unwrap();
+        second.send(&ClientMessage::Poll).unwrap();
+        assert!(second.recv().unwrap().is_some(), "第二个客户端应当能用");
+        // 给服务端一点时间把新连接登记到槽位上。
+        std::thread::sleep(std::time::Duration::from_millis(200));
+
+        // 第一个再发消息：服务端发现它已被顶掉就关掉自己这一侧，客户端读回 EOF。
+        let _ = first.send(&ClientMessage::Poll);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = tx.send(first.recv());
+        });
+        match rx.recv_timeout(std::time::Duration::from_secs(3)) {
+            Ok(Ok(None)) | Ok(Err(_)) => {}
+            other => panic!("第一个客户端应当被踢掉，实际：{other:?}"),
+        }
     }
 }

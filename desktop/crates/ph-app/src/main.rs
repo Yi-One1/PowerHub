@@ -663,6 +663,8 @@ mod tests {
             "tabIndex",
             "aria-busy",
             "ArrowLeft",
+            "case \"select\"",
+            "select.value = String(control.value)",
         ] {
             assert!(js.contains(needle), "脚本缺少控件契约：{needle}");
         }
@@ -688,6 +690,8 @@ mod tests {
             "border-radius: var(--radius-ctl);",
             ".icon-btn {\n  width: 24px;",
             "@media (prefers-reduced-motion: reduce)",
+            ".select-wrap { position: relative;",
+            ".select {\n  height: 28px;",
         ] {
             assert!(css.contains(needle), "样式缺少控件契约：{needle}");
         }
@@ -1941,6 +1945,7 @@ mod tests {
             "\"退出\"",
             "隐藏到托盘可继续监测",
             "Control::button(\"data.change\", \"更改\"",
+            "\"立刻\"",
         ] {
             assert!(settings.contains(needle), "设置文案缺少：{needle}");
         }

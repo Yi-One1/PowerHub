@@ -49,7 +49,7 @@ pub fn is_present(
         }
         None => last_seen.unwrap_or(0.0),
     };
-    if hide_seconds <= 0 {
+    if hide_seconds < 0 {
         return true;
     }
     if anchor == 0.0 {
@@ -58,13 +58,16 @@ pub fn is_present(
     (now - anchor).max(0.0) < hide_seconds as f64
 }
 
-/// 实际生效的收起时长（秒）；关闭自动收起时返回 0。
+/// 实际生效的收起时长（秒）；关闭自动收起时返回 `-1`（永不收起）。
+///
+/// `0` 是合法值，表示断连后立刻收起 —— 与「永不收起」必须区分开，
+/// 所以关开关用负数表达，而不是复用 0。
 #[must_use]
 pub fn effective_hide_seconds(prefs: &Preferences) -> i64 {
     if !prefs.auto_hide_offline {
-        return 0;
+        return -1;
     }
-    prefs.offline_hide_seconds.max(1)
+    prefs.offline_hide_seconds
 }
 
 /// 这台设备的托盘图标是否还在：在线 / 休眠始终在，其余按「断连多久后收起」判定。
@@ -207,8 +210,8 @@ mod tests {
         let item = offline("d", 100.0);
         assert!(is_present(Some(&item), 105.0, 10, None));
         assert!(!is_present(Some(&item), 111.0, 10, None));
-        // 关闭自动收起（0 秒）时永远保留。
-        assert!(is_present(Some(&offline("d", 0.0)), 9999.0, 0, None));
+        // 关闭自动收起用 -1（永不收起）；0 是「立刻收起」，两者不能混。
+        assert!(is_present(Some(&offline("d", 0.0)), 9999.0, -1, None));
     }
 
     #[test]
@@ -228,9 +231,25 @@ mod tests {
         let mut prefs = Preferences::default();
         assert_eq!(effective_hide_seconds(&prefs), 600);
         prefs.offline_hide_seconds = 0;
-        assert_eq!(effective_hide_seconds(&prefs), 1);
+        assert_eq!(effective_hide_seconds(&prefs), 0, "0 = 立刻收起");
         prefs.auto_hide_offline = false;
-        assert_eq!(effective_hide_seconds(&prefs), 0);
+        assert_eq!(
+            effective_hide_seconds(&prefs),
+            -1,
+            "关掉自动收起时用 -1 表达「永不收起」，不能和立刻收起混成一个值"
+        );
+    }
+
+    /// 「立刻」：一断开（同一时刻也算）就不在托盘显示；关掉开关才永不收起。
+    #[test]
+    fn zero_seconds_hides_the_icon_as_soon_as_it_disconnects() {
+        let item = offline("d", 100.0);
+        assert!(
+            !is_present(Some(&item), 100.0, 0, None),
+            "0 秒必须立刻收起，不能等价于永不收起"
+        );
+        assert!(is_present(Some(&online("d", 100.0)), 100.0, 0, None), "在线仍要显示");
+        assert!(is_present(Some(&item), 9999.0, -1, None), "-1 才是永不收起");
     }
 
     #[test]

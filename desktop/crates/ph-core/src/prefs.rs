@@ -4,7 +4,7 @@
 //!
 //! * 不认识的键直接忽略；类型不对的项退回默认值，绝不因为一个坏字段拒绝启动；
 //! * `refresh_seconds` 收敛到 10~600，`low_battery_threshold` 到 0~90，
-//!   `offline_hide_seconds` 到 1~3600；
+//!   `offline_hide_seconds` 到 0~3600（0 = 断连后立刻收起）；
 //! * 老字段迁移：`live_glass` → `background_mode`，`offline_hide_minutes` → 秒；
 //! * `demo` 一律不认：历史残留的 `"demo": true` 不该让正式启动进演示模式；
 //! * 退役键 `tray_show_percent` 同样不认也不再写回：托盘画法改由按设备的样式决定；
@@ -20,8 +20,8 @@ use crate::store::write_atomic;
 
 /// 断连多久后收起：默认 10 分钟。
 pub const DEFAULT_OFFLINE_HIDE_SECONDS: i64 = 600;
-/// 收起时间的下限（秒）。
-pub const MIN_OFFLINE_HIDE_SECONDS: i64 = 1;
+/// 收起时间的下限（秒）：0 表示断连后立刻收起。
+pub const MIN_OFFLINE_HIDE_SECONDS: i64 = 0;
 /// 收起时间的上限（秒）。
 pub const MAX_OFFLINE_HIDE_SECONDS: i64 = 3600;
 
@@ -112,7 +112,7 @@ pub struct Preferences {
     pub accent: String,
     /// 断连后自动收起。
     pub auto_hide_offline: bool,
-    /// 断连多久后收起（秒），1~3600。
+    /// 断连多久后收起（秒），0~3600；0 = 立刻。
     pub offline_hide_seconds: i64,
     /// 离线设备最后一次被看见的时间（秒级时间戳）。
     pub last_seen: BTreeMap<String, f64>,
@@ -617,12 +617,19 @@ mod tests {
 
         let raw = serde_json::json!({
             "refresh_seconds": 9999, "low_battery_threshold": -5,
-            "offline_hide_seconds": 0
+            "offline_hide_seconds": -30
         });
         let prefs = Preferences::from_json(&raw, &reg);
         assert_eq!(prefs.refresh_seconds, 600);
         assert_eq!(prefs.low_battery_threshold, 0);
-        assert_eq!(prefs.offline_hide_seconds, 1);
+        assert_eq!(prefs.offline_hide_seconds, 0, "0 = 立刻收起，负值收敛到 0");
+
+        // 0 是合法值（立刻收起），不能再被抬回 1 秒。
+        let raw = serde_json::json!({"offline_hide_seconds": 0});
+        assert_eq!(
+            Preferences::from_json(&raw, &reg).offline_hide_seconds,
+            0
+        );
     }
 
     #[test]

@@ -305,7 +305,7 @@
                 "choiceWhen": null,
                 "visibleWhen": null,
                 "control": {
-                  "kind": "segment",
+                  "kind": "select",
                   "value": 300,
                   "key": "offline_hide_seconds",
                   "action": {
@@ -313,6 +313,10 @@
                     "key": "offline_hide_seconds"
                   },
                   "choices": [
+                    {
+                      "value": 0,
+                      "label": "立刻"
+                    },
                     {
                       "value": 60,
                       "label": "1 分钟"

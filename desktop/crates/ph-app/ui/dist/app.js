@@ -478,6 +478,12 @@ function bindRowControls(body) {
   body.addEventListener("change", (event) => {
     const control = event.target.closest("[data-control-key]");
     if (!control) return;
+    if (event.target.matches("select")) {
+      const numeric = event.target.dataset.numeric === "true";
+      const value = numeric ? Number(event.target.value) : event.target.value;
+      act(() => invokeAction(readAction(control), value));
+      return;
+    }
     if (event.target.matches('input[type="range"]')) {
       act(() => invokeAction(readAction(control), Number(event.target.value)));
       return;
@@ -749,6 +755,15 @@ function renderControl(control, enabled, label) {
         }).join("")}
       </div>`;
     }
+    case "select": {
+      // 选项太多，分段控件放不下：用下拉，外观与分段同高。
+      return `<span class="select-wrap"><select class="select" data-control-key="${key}" data-action="${action}" data-numeric="${typeof control.value === "number"}" aria-label="${escapeHtml(label)}"${disabled}>
+        ${(control.choices || []).map((choice) => {
+          const active = String(control.value) === String(choice.value);
+          return `<option value="${escapeHtml(choice.value)}"${active ? " selected" : ""}>${escapeHtml(choice.label)}</option>`;
+        }).join("")}
+      </select></span>`;
+    }
     case "color":
       // 色块本身就是取值：整块着色，不再在右侧重复一遍 HEX。
       return `<input type="color" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>`;
@@ -901,6 +916,11 @@ function syncRowControl(element, control, enabled) {
       color.value = control.value;
     }
     color.disabled = !enabled;
+  }
+  const select = element.querySelector("select");
+  if (select) {
+    if (document.activeElement !== select) select.value = String(control.value);
+    select.disabled = !enabled;
   }
   const text = element.querySelector('input[type="text"]');
   if (text) {

@@ -205,7 +205,7 @@ impl Shared {
                 prefs.low_battery_threshold = int_value(value, key)?.clamp(0, 90);
             }
             "offline_hide_seconds" => {
-                prefs.offline_hide_seconds = int_value(value, key)?.clamp(1, 3600);
+                prefs.offline_hide_seconds = int_value(value, key)?.clamp(0, 3600);
             }
             "notifications" => prefs.notifications = bool_value(value, key)?,
             "mute_in_fullscreen" => prefs.mute_in_fullscreen = bool_value(value, key)?,

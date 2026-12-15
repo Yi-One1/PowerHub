@@ -260,6 +260,11 @@ fn segment(key: &str, value: Value, choices: &[(Value, &str)]) -> Control {
     Control::new("segment", key, value, pref_action(key)).choices(choices)
 }
 
+/// 选项多到分段控件放不下时用下拉：外观与分段同高，交互走原生 `<select>`。
+fn select(key: &str, value: Value, choices: &[(Value, &str)]) -> Control {
+    Control::new("select", key, value, pref_action(key)).choices(choices)
+}
+
 fn tiles(key: &str, value: Value, choices: &[(Value, &str)]) -> Control {
     Control::new("tiles", key, value, pref_action(key)).choices(choices)
 }
@@ -384,10 +389,11 @@ fn monitor_section(prefs: &Preferences, defaults: &Preferences) -> Section {
                 "offline_hide_seconds",
                 "断连多久后收起",
                 "从最后一次被看见开始计时，只影响托盘图标",
-                segment(
+                select(
                     "offline_hide_seconds",
                     json!(prefs.offline_hide_seconds),
                     &[
+                        (json!(0), "立刻"),
                         (json!(60), "1 分钟"),
                         (json!(300), "5 分钟"),
                         (json!(600), "10 分钟"),
@@ -1058,6 +1064,31 @@ mod tests {
                 "{id} 改动后不应再是默认"
             );
         }
+    }
+
+    /// 「断连多久后收起」选项变多：改成下拉，「立刻」（0 秒）排在最前，默认仍是 10 分钟。
+    #[test]
+    fn offline_hide_choices_run_from_immediately_to_thirty_minutes() {
+        let model = model_default();
+        let monitor = model.sections.iter().find(|s| s.id == "monitor").unwrap();
+        let row = monitor.groups[1]
+            .rows
+            .iter()
+            .find(|row| row.id == "offline_hide_seconds")
+            .unwrap();
+        assert_eq!(
+            row.control.kind, "select",
+            "选项过多时要用下拉，不能再挤成分段控件"
+        );
+        let labels: Vec<&str> = row
+            .control
+            .choices
+            .iter()
+            .map(|choice| choice.label.as_str())
+            .collect();
+        assert_eq!(labels, ["立刻", "1 分钟", "5 分钟", "10 分钟", "30 分钟"]);
+        assert_eq!(row.control.choices[0].value, json!(0));
+        assert_eq!(row.control.value, json!(600), "默认仍是 10 分钟");
     }
 
     #[test]

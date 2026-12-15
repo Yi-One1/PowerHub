@@ -1358,12 +1358,12 @@ mod tests {
         }
     }
 
-    /// 发布资产命名：更新器与打包脚本必须用同一套短横线命名。
+    /// 发布资产命名：更新器与打包脚本必须用同一套「英文名-v版本-架构-形态」命名。
     #[test]
     fn release_asset_names_are_locked() {
         let update = include_str!("update.rs");
         for needle in [
-            "format!(\"{}-v{version}-setup.exe\", self.asset_stem)",
+            "format!(\"{}-v{version}-{}-setup.exe\", self.asset_stem, self.arch)",
             "format!(\"{}_v{version}_Setup.exe\", self.asset_stem)",
         ] {
             assert!(update.contains(needle), "更新器命名缺少：{needle}");
@@ -1375,10 +1375,13 @@ mod tests {
 
         let script = include_str!("../../../../build.ps1");
         for needle in [
+            "$arch = \"x64\"",
+            "${cnName}-v${version}-${arch}-setup.exe",
+            "${cnName}-v${version}-${arch}-portable.zip",
             "${cnName}-v${version}-setup.exe",
-            "${cnName}-v${version}-portable.exe",
-            "${cnName}_v${version}_Setup.exe",
-            "-LegacySetup",
+            "-CompatSetup",
+            "Compress-Archive",
+            "\"powerhub.exe\"",
             "GitHub Release 资产自带的 digest",
         ] {
             assert!(script.contains(needle), "打包脚本缺少：{needle}");

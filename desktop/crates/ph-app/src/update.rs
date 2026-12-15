@@ -2,7 +2,7 @@
 //!
 //! # 边界
 //!
-//! * 只认自己的 tag 与 `PowerHub-v<版本>-setup.exe` 资产，不会把别的产品当更新。
+//! * 只认自己的 tag 与 `PowerHub-v<版本>-x64-setup.exe` 资产，不会把别的产品当更新。
 //!   2.1.0 及更早的下划线命名（`_v…_Setup.exe`）只作为一次性的兼容上传，新客户端忽略。
 //! * **只有安装版能自动替换**。便携版没有可依附的安装目录，只打开对应发布页。
 //! * 安装包优先用 GitHub 资产的 `digest`（sha256）；老发布没有 digest 时，
@@ -62,6 +62,7 @@ pub const POLICY: Policy = Policy {
     tag_prefix: "v",
     accept_plain_v: false,
     asset_stem: "PowerHub",
+    arch: "x64",
     exe_name: "powerhub.exe",
     user_agent: "PowerHub",
     temp_prefix: "powerhub-update",
@@ -124,8 +125,10 @@ pub struct Policy {
     pub tag_prefix: &'static str,
     /// 是否同时接受不带前缀的 `v1.2.3`（历史发布兼容）。
     pub accept_plain_v: bool,
-    /// 安装包文件名主干，例如 `PowerHub`（拼成 `PowerHub-v<版本>-setup.exe`）。
+    /// 安装包文件名主干，例如 `PowerHub`（拼成 `PowerHub-v<版本>-x64-setup.exe`）。
     pub asset_stem: &'static str,
+    /// 架构段，例如 `x64`（与 `dist/` 里的中文名包同名，只有中文前缀与英文名之分）。
+    pub arch: &'static str,
     /// 安装器写入的程序文件名。
     pub exe_name: &'static str,
     /// HTTP `User-Agent` 里的产品名。
@@ -135,11 +138,12 @@ pub struct Policy {
 }
 
 impl Policy {
-    /// 2.2.0 起的安装包名：`PowerHub-v2.2.0-setup.exe`。
+    /// 2.6.1 起的安装包名：`PowerHub-v2.6.1-x64-setup.exe`（2.2.0～2.6.0 没有架构段）。
     ///
-    /// 中文前缀由 GitHub 上传时剥掉，更新器只按剥掉后的英文名精确匹配。
+    /// 中文前缀由 GitHub 上传时剥掉，更新器只按剥掉后的英文名精确匹配；
+    /// `dist/` 里的中文名包（`电量中枢PowerHub-v2.6.1-x64-setup.exe`）上传后就是这个形状。
     pub fn setup_asset_name(&self, version: &str) -> String {
-        format!("{}-v{version}-setup.exe", self.asset_stem)
+        format!("{}-v{version}-{}-setup.exe", self.asset_stem, self.arch)
     }
 
     /// 2.1.0 及更早客户端认识的旧名：`PowerHub_v2.2.0_Setup.exe`。
@@ -1180,6 +1184,7 @@ mod tests {
         tag_prefix: "testproduct-v",
         accept_plain_v: false,
         asset_stem: "TestProduct",
+        arch: "x64",
         exe_name: "testproduct-app.exe",
         user_agent: "TestProduct",
         temp_prefix: "testproduct-update",
@@ -1189,10 +1194,10 @@ mod tests {
       {"tag_name":"v1.5.6","draft":false,"prerelease":false,"html_url":"https://example/shade",
        "assets":[{"name":"ShadeBar_v1.5.6.exe","browser_download_url":"https://example/shadebar.exe"}]},
       {"tag_name":"testproduct-v0.3.0","draft":false,"prerelease":false,"html_url":"https://example/tp3",
-       "assets":[{"name":"TestProduct-v0.3.0-setup.exe","browser_download_url":"https://example/setup3",
+       "assets":[{"name":"TestProduct-v0.3.0-x64-setup.exe","browser_download_url":"https://example/setup3",
                   "digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333"}]},
       {"tag_name":"testproduct-v0.4.0","draft":false,"prerelease":false,"html_url":"https://example/tp4",
-       "assets":[{"name":"TestProduct-v0.4.0-setup.exe","browser_download_url":"https://example/setup4",
+       "assets":[{"name":"TestProduct-v0.4.0-x64-setup.exe","browser_download_url":"https://example/setup4",
                   "digest":"sha256:4444444444444444444444444444444444444444444444444444444444444444"}]}
     ]"#;
 
@@ -1228,7 +1233,7 @@ mod tests {
     fn asset_names_follow_the_hyphen_scheme() {
         assert_eq!(
             TEST_POLICY.setup_asset_name("2.2.0"),
-            "TestProduct-v2.2.0-setup.exe"
+            "TestProduct-v2.2.0-x64-setup.exe"
         );
         assert_eq!(
             TEST_POLICY.legacy_setup_asset_name("2.2.0"),
@@ -1265,7 +1270,7 @@ mod tests {
            "assets":[
              {"name":"TestProduct_v2.2.0_Setup.exe","browser_download_url":"https://example/legacy",
               "digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
-             {"name":"TestProduct-v2.2.0-setup.exe","browser_download_url":"https://example/new",
+             {"name":"TestProduct-v2.2.0-x64-setup.exe","browser_download_url":"https://example/new",
               "digest":"sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
            ]}
         ]"#;
@@ -1372,9 +1377,9 @@ mod tests {
     fn only_sha256_digest_is_accepted() {
         let json = r#"[{"tag_name":"testproduct-v0.6.0","html_url":"https://example/tp6",
           "assets":[
-            {"name":"TestProduct-v0.6.0-setup.exe","browser_download_url":"https://example/setup6",
+            {"name":"TestProduct-v0.6.0-x64-setup.exe","browser_download_url":"https://example/setup6",
              "digest":"md5:abc"},
-            {"name":"TestProduct-v0.6.0-setup.exe.sha256","browser_download_url":"https://example/sha6"}
+            {"name":"TestProduct-v0.6.0-x64-setup.exe.sha256","browser_download_url":"https://example/sha6"}
           ]}]"#;
         let candidate = pick_release(&TEST_POLICY, json, "0.5.0")
             .expect("样例合法")
@@ -1583,8 +1588,8 @@ mod tests {
           {"tag_name":"testproduct-v0.5.0","draft":false,"prerelease":false,
            "html_url":"https://example/tp5",
            "assets":[
-             {"name":"TestProduct-v0.5.0-setup.exe","browser_download_url":"https://example/setup5"},
-             {"name":"TestProduct-v0.5.0-setup.exe.sha256","browser_download_url":"https://example/setup5.sha256"}
+             {"name":"TestProduct-v0.5.0-x64-setup.exe","browser_download_url":"https://example/setup5"},
+             {"name":"TestProduct-v0.5.0-x64-setup.exe.sha256","browser_download_url":"https://example/setup5.sha256"}
            ]}
         ]"#;
         let candidate = pick_release(&TEST_POLICY, sample, "0.4.0")
@@ -1599,7 +1604,7 @@ mod tests {
 
     #[test]
     fn sha256_file_parses_hash_and_filename() {
-        let text = format!("{}  TestProduct-v0.5.0-setup.exe\n", "a".repeat(64));
+        let text = format!("{}  TestProduct-v0.5.0-x64-setup.exe\n", "a".repeat(64));
         assert_eq!(parse_sha256_file(&text).expect("合法"), "a".repeat(64));
         assert!(parse_sha256_file("not-a-hash").is_err());
     }

@@ -1,25 +1,25 @@
 # 电量中枢 PowerHub —— 发布构建与命名
 #
 # 用法（必须 pwsh 7）：
-#   ./build.ps1                    全量测试 + 发布构建 + 打包短横线命名
+#   ./build.ps1                    全量测试 + 发布构建 + 打包命名
 #   ./build.ps1 -SkipTests         跳过测试（只在已经跑过全量测试时用）
-#   ./build.ps1 -SkipBuild         复用已有 release 产物，只重新命名
-#   ./build.ps1 -LegacySetup       额外生成一次旧客户端兼容包（只 2.2.0 用）
+#   ./build.ps1 -SkipBuild         复用已有 release 产物，只重新打包
+#   ./build.ps1 -CompatSetup       额外产出一个无架构段的旧名安装包（只给 2.6.1 用一次）
 #
-# 产物：
-#   dist/电量中枢PowerHub-v<版本>-setup.exe
-#   dist/电量中枢PowerHub-v<版本>-portable.exe
-#   dist/电量中枢PowerHub_v<版本>_Setup.exe        （仅 -LegacySetup）
+# 产物（dist/，中文名 + 英文名 + 版本 + 架构 + 形态）：
+#   dist/电量中枢PowerHub-v<版本>-x64-setup.exe
+#   dist/电量中枢PowerHub-v<版本>-x64-portable.zip      （内含 powerhub.exe 与 README.txt）
+#   dist/电量中枢PowerHub-v<版本>-setup.exe             （仅 -CompatSetup，兼容 2.6.0 及更早的更新器）
 #
 # 不生成 .sha256 文件：发布后直接用 GitHub Release 资产自带的 digest。
 #
-# GitHub 上传时会剥掉中文，资产实际叫 PowerHub-v<版本>-setup.exe；
-# 更新器按剥掉后的英文名精确匹配，所以这里同时打印 GitHub 名。
+# GitHub 上传时会剥掉中文，资产实际叫 PowerHub-v<版本>-x64-setup.exe，
+# 更新器按剥掉中文后的英文名精确匹配（见 ph-app/src/update.rs 的 Policy）。
 
 param(
     [switch]$SkipTests,
     [switch]$SkipBuild,
-    [switch]$LegacySetup
+    [switch]$CompatSetup
 )
 
 $ErrorActionPreference = "Stop"
@@ -37,10 +37,12 @@ if ($text -notmatch '(?ms)^\[workspace\.package\].*?^version = "([^"]+)"') {
 }
 $version = $Matches[1]
 
+# 架构段与 NSIS 安装包内部命名（x64）保持一致。
+$arch = "x64"
 $cnName = "电量中枢PowerHub"
-$setupName = "${cnName}-v${version}-setup.exe"
-$portableName = "${cnName}-v${version}-portable.exe"
-$legacyName = "${cnName}_v${version}_Setup.exe"
+$setupName = "${cnName}-v${version}-${arch}-setup.exe"
+$portableName = "${cnName}-v${version}-${arch}-portable.zip"
+$compatName = "${cnName}-v${version}-setup.exe"
 
 $dist = Join-Path $root "dist"
 $releaseDir = Join-Path $desktop "target\x86_64-pc-windows-msvc\release"
@@ -87,30 +89,66 @@ if (-not (Test-Path -LiteralPath $portableSrc)) { throw "找不到便携版 exe�
 
 New-Item -ItemType Directory -Path $dist -Force | Out-Null
 
+# GitHub 上传会剥掉中文，这里直接把剥掉后的名字算出来，便于对照 Release 资产。
+function Get-GitHubName([string]$name) {
+    $name -replace '[^\u0020-\u007E]', ''
+}
+
 function Copy-Artifact([string]$source, [string]$name) {
     $target = Join-Path $dist $name
     Copy-Item -LiteralPath $source -Destination $target -Force
-    $github = $name -replace '[^\u0020-\u007E]', ''
     [pscustomobject]@{
         File = $name
         SizeKB = [math]::Round((Get-Item -LiteralPath $target).Length / 1KB, 1)
-        GitHub = $github
+        GitHub = Get-GitHubName $name
     }
 }
 
-Write-Output "[3/3] 复制到 dist"
+# 便携版打成 zip：根目录就一个 exe 加一份说明，解压即用；数据仍在 exe 同级 data。
+function New-PortableZip([string]$exePath, [string]$target) {
+    $stage = Join-Path ([System.IO.Path]::GetTempPath()) ("powerhub-portable-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $stage -Force | Out-Null
+    try {
+        Copy-Item -LiteralPath $exePath -Destination (Join-Path $stage "powerhub.exe") -Force
+        $readme = @"
+电量中枢 PowerHub v$version（便携版）
+
+解压到任意目录，双击 powerhub.exe 即可运行；数据写在同目录的 data 文件夹里。
+换目录等于换一套数据：想保留配置就把整个 data 一起搬走。
+开机自启动与「安装的应用」里的卸载项只存在于安装版，便携版不写注册表，删掉目录即卸载。
+
+MIT 许可 · https://github.com/Yi-One1/PowerHub
+"@
+        [System.IO.File]::WriteAllText(
+            (Join-Path $stage "README.txt"),
+            $readme.Replace("`r`n", "`n").Replace("`n", "`r`n"),
+            (New-Object System.Text.UTF8Encoding($true))
+        )
+        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
+        Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $target -CompressionLevel Optimal
+    } finally {
+        Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    [pscustomobject]@{
+        File = (Split-Path -Leaf $target)
+        SizeKB = [math]::Round((Get-Item -LiteralPath $target).Length / 1KB, 1)
+        GitHub = Get-GitHubName (Split-Path -Leaf $target)
+    }
+}
+
+Write-Output "[3/3] 输出到 dist"
 $artifacts = @()
 $artifacts += Copy-Artifact $setupSrc $setupName
-$artifacts += Copy-Artifact $portableSrc $portableName
-if ($LegacySetup) {
-    $artifacts += Copy-Artifact $setupSrc $legacyName
+$artifacts += New-PortableZip $portableSrc (Join-Path $dist $portableName)
+if ($CompatSetup) {
+    $artifacts += Copy-Artifact $setupSrc $compatName
 }
 
 $artifacts | Format-Table -AutoSize | Out-String -Width 200 | Write-Output
 
-if ($LegacySetup) {
-    Write-Output "已生成旧客户端兼容包：$legacyName"
-    Write-Output "  只随本版上传一次；下一 MINOR 起不再提供下划线命名。"
+if ($CompatSetup) {
+    Write-Output "已生成旧名兼容包：$compatName"
+    Write-Output "  只随 2.6.1 上传一次，给 2.6.0 及更早的更新器用；下一个版本不再产出。"
 }
 
 Write-Output "完成。未上传、未打 tag。"

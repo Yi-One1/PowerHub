@@ -3,6 +3,8 @@
 > 四条需求拆成四组落地，每组一次提交、各补测试。全部为修正与安装细节，配置格式不变。
 > 静态界面可用 `pwsh -NoProfile -File scripts\preview-shot.ps1` 先看外观；标 **【真机】** 的项必须开程序或装一次包。
 > 本轮已构建出安装包：`desktop\target\x86_64-pc-windows-msvc\release\bundle\nsis\PowerHub_2.6.1_x64-setup.exe`。
+>
+> **验收结果**：两轮整改后用户回复「没问题」（2026-12-15）；最终安装包为 `dist/电量中枢PowerHub-v2.6.1-x64-setup.exe`。
 
 ## 前置
 

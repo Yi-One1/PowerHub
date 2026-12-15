@@ -245,6 +245,7 @@
 
 Python 实现，最后版本 `v1.10.1`。源码已从仓库移除，需要时从该 tag 取回；发布记录见 GitHub Releases。
 
+[2.6.1]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.1
 [2.6.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0
 [2.5.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.5.0
 [2.4.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.4.0

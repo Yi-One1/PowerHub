@@ -1,7 +1,7 @@
 # 项目进展（progress）
 
 > 更新：2026-12-15　版本：**v2.6.1**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.6.1 开发完成、测试全绿，**待用户验收**；2.6.0 已发布在线（tag `v2.6.0`）。323 项测试通过、clippy 零警告。
+> 状态：2.6.1 已通过两轮验收（用户回复「没问题」）、已打包，本次收尾创建 tag 与 Release。323 项测试通过、clippy 零警告。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 
 ## 一、当前状态
@@ -10,10 +10,10 @@
 |---|---|
 | 版本 | **2.6.1**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳 `v2.6.1` 由单测锁死 |
 | 测试 | `cargo test --workspace` **323 项**（ph-app 115 / ph-core 45 / ph-hid 59 / ph-monitor 37 / ph-shell 67）；clippy 无警告 |
-| 发布 | 2.6.1 尚未发布（没有 tag、没有 Release、`dist/` 未打包）；线上仍是 tag `v2.6.0` |
+| 发布 | tag `v2.6.1` + GitHub Release（本次收尾创建，资产：安装版 / 便携 zip / 旧名兼容安装包） |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗（可改名）、六点手柄拖动排序；24 小时电量曲线；自绘 Direct2D 托盘菜单；设备状态浮层（360×210 透明置顶小窗，只出卡片） |
-| 产物 | 2.6.1 已进 `dist/`：`电量中枢PowerHub-v2.6.1-x64-setup.exe`（1,315,106 字节）/ `-x64-portable.zip`（1,557,826 字节）/ 旧名兼容包 `电量中枢PowerHub-v2.6.1-setup.exe`（1,315,106 字节）；2.6.0 的 `-v2.6.0-setup.exe` / `-v2.6.0-portable.exe` 仍留在 `dist/`，未发布 |
-| 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版（含 v2.5.0） |
+| 产物 | 2.6.1 已进 `dist/`：`电量中枢PowerHub-v2.6.1-x64-setup.exe`（1,315,106 字节）/ `-x64-portable.zip`（1,557,826 字节）/ 旧名兼容包 `电量中枢PowerHub-v2.6.1-setup.exe`（1,315,106 字节）；2.6.0 的两个包已移入 `dist/历史版本/` |
+| 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版（含 v2.5.0、v2.6.0） |
 | 启动 | 右键 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」；中文提示；只编译调试版、不打包 |
 
 ## 二、2.6.1 本次完成（2026-12-15）
@@ -31,11 +31,18 @@
 | 6 | 名称统一：快捷方式与卸载项都写「电量中枢PowerHub」（无空格） | `3d644dd` |
 | 7 | #6 发布资产命名：`Policy.arch` + 新名精确匹配；`build.ps1` 打包便携 zip、`-CompatSetup` 产旧名包 | `8a857e9` |
 
-第一轮验收整改（2026-12-15）：用户要求「设置 → 应用 → 安装的应用」里的卸载项也叫中文名。官方那段写的是 `WriteRegStr ... "DisplayName" "${PRODUCTNAME}"`，改法是在 `NSIS_HOOK_POSTINSTALL` 里覆盖 `DisplayName` 为「电量中枢PowerHub」（与快捷方式同名、不带空格）——卸载注册表键路径仍是英文名，升级与卸载不换路；契约测试加一条断言。
+### 验收轮次
+
+- **第一轮**：卸载项在「设置 → 应用 → 安装的应用」里仍叫 `PowerHub`。原因是官方安装段把 `DisplayName` 写成 `${PRODUCTNAME}`；改法是在 `NSIS_HOOK_POSTINSTALL` 里覆盖成「电量中枢PowerHub」，卸载注册表键路径不动，升级与卸载照原路走（commit `ae9b672`）。
+- **第二轮**：要求快捷方式与卸载项统一不带空格，并规范发布资产名。两处显示名统一为「电量中枢PowerHub」（`3d644dd`）；资产名改「英文名-v版本-架构-形态」、便携版改 zip、更新器同步、新增一次性旧名兼容包（`8a857e9`）。
+- 复验后用户回复「没问题」，进入收尾。
+
+### 实测与验收
 
 - 浮层外观用无头 Edge 核对：360×210 透明底渲染，四角 alpha=0、中心 alpha=255，卡片铺满窗口，无外圈底色。
 - 安装包实测：`cargo tauri build` 通过，`makensis` 编译无报错，生成的 `installer.nsi` 第 40 行包含 `!include ...\nsis\hooks.nsh`。
-- 验收单：`docs/ACCEPTANCE_2.6.1.md`（20 步，含【真机】标记与已知取舍）；发布说明草稿：`docs/RELEASE_NOTES_v2.6.1.md`。
+- `build.ps1 -CompatSetup` 实跑：`dist/` 产出安装版、便携 zip、旧名兼容包三个文件；zip 内容核对为 `powerhub.exe`（3.4 MB）+ `README.txt`。
+- 验收单：`docs/ACCEPTANCE_2.6.1.md`（25 步，含【真机】标记与已知取舍）；发布说明：`docs/RELEASE_NOTES_v2.6.1.md`。
 
 ## 三、2.6.0（2026-12-15，已发布）
 

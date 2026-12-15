@@ -8,7 +8,7 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 ![Rust](https://img.shields.io/badge/Rust-1.82%2B-000000)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB)
 
-> 最新发布：**v2.6.0**（2026-12-15） · [发布说明](docs/RELEASE_NOTES_v2.6.0.md) · [下载最新版](https://github.com/Yi-One1/PowerHub/releases/latest)
+> 最新发布：**v2.6.1**（2026-12-15） · [发布说明](docs/RELEASE_NOTES_v2.6.1.md) · [下载最新版](https://github.com/Yi-One1/PowerHub/releases/latest)
 
 [功能](#功能) · [支持设备](#支持设备) · [下载与安装](#下载与安装) · [使用](#使用) · [配置](#配置) · [开发与构建](#开发与构建) · [项目结构](#项目结构) · [文档](#文档) · [版本与发布](#版本与发布) · [已知限制](#已知限制)
 
@@ -51,10 +51,10 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 
 | 版本 | 文件 | 说明 |
 |---|---|---|
-| 安装版 | `电量中枢PowerHub-v2.6.0-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
-| 便携版 | `电量中枢PowerHub-v2.6.0-portable.exe` | 单文件运行，数据在 exe 同级 `data` |
+| 安装版 | `PowerHub-v2.6.1-x64-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
+| 便携版 | `PowerHub-v2.6.1-x64-portable.zip` | 解压即用，数据在 exe 同级 `data`，不写注册表 |
 
-> 2.6.1 起发布资产带架构段，便携版改为 zip：GitHub 上的名字是 `PowerHub-v<版本>-x64-setup.exe` 与 `PowerHub-v<版本>-x64-portable.zip`（本地 `dist/` 里前面还有「电量中枢」中文名）。便携 zip 里是 `powerhub.exe` 加一份说明，解压即用，数据仍在同目录 `data`。
+> 资产名规则：`英文名-v版本-架构-形态`。本地 `dist/` 里前面还带「电量中枢」中文名，上传 GitHub 时会被剥掉；便携 zip 里是 `powerhub.exe` 与 `README.txt`。
 
 1. 运行安装版或便携版；首次启动会在托盘出现设备图标。
 2. 如果图标在托盘溢出区，点任务栏的 `^` 展开。

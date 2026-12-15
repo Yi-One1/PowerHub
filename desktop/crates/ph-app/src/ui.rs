@@ -1,28 +1,31 @@
-//! Tauri 窗口。
+//! 界面进程：只负责窗口与网页，数据全在主进程。
 //!
-//! # 线程模型
+//! # 为什么单独一个进程
 //!
-//! 主线程在跑 Win32 消息循环（第二实例激活、托盘菜单命令）。
-//! Tauri 的事件循环会独占一条线程，所以这里**新开一条**：
-//! 窗口在那条线程上创建，主线程只通过 `AppHandle` 投递操作。
+//! 常驻内存的大头是 WebView2。界面独立成进程后，关窗 = 这个进程退出，
+//! 网页内核随之全部释放；托盘与设备监测留在主进程，常驻只剩纯 Rust 那一档。
 //!
-//! # 托盘
+//! # 与主进程怎么说话
 //!
-//! 托盘图标由主线程自己管（`ph_shell::tray`）：关窗、断连、设备顺序变化都发生在
-//! 主线程，图标也就在主线程同步，不再经过 Tauri 的托盘 API。
+//! 一条命名管道（[`ph_shell::ipc`]）：命令转发过去、状态每 300ms 拉一次；
+//! 主进程反过来能要求切页、弹设备卡片或退出。界面这边**不碰任何配置文件**，
+//! 也就不可能在退出时留下写了一半的偏好。
 
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
 
+use serde_json::{json, Value};
 use tauri::{
-    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewUrl,
-    WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
 };
+
+use ph_shell::ipc::{Client, ClientMessage, ServerMessage};
 use ph_shell::logging;
 
-use crate::shared::Shared;
-
-/// 窗口标签。只有一个窗口，标签写成常量避免前后端各写一份字符串。
+/// 主窗口标签。
 const LABEL: &str = "main";
 
 /// 设备状态浮层的窗口标签。
@@ -32,194 +35,271 @@ const PEEK_LABEL: &str = "peek";
 const PEEK_WIDTH: u32 = 360;
 const PEEK_HEIGHT: u32 = 210;
 
-/// 等窗口建好的上限。超过就认定窗口起不来，主线程不能无限等。
-const READY_TIMEOUT: Duration = Duration::from_secs(30);
+/// 拉状态的间隔。设置改完要能「立刻」看到，太快又会白烧 CPU。
+const POLL_INTERVAL: Duration = Duration::from_millis(300);
 
-/// 交给 Tauri 托管的窗口状态。
+/// 等主进程开好管道的上限（主进程要先建宿主窗口再监听）。
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// 等一条命令的结果上限。
+const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// 一条命令的回复：`Ok(None)` 表示命令没有返回值。
+type Reply = Result<Option<Value>, String>;
+
+/// 正在等回复的命令表（请求编号 → 回信通道）。
+type Pending = Mutex<HashMap<u64, mpsc::Sender<Reply>>>;
+
+/// 与主进程的连接。
 ///
-/// 主窗口可以「按需重建」：关窗时 WebView 会被销毁（省下几百 MB），
-/// 点托盘时再用同一个标签建回来，所以这里要留住建窗所需的信息。
-#[derive(Clone)]
-pub struct Window {
-    app: AppHandle,
-    /// 建窗用的标题（重建时复用）。
-    title: String,
-    /// 重建窗口后要恢复到的页面。
-    page: Arc<Mutex<String>>,
-    /// 重建窗口时要用到的后端状态。
-    shared: Arc<Shared>,
+/// 一条连接上混着三类消息：轮询回来的状态、命令的回复、主进程的要求（切页 / 浮层 / 退出）。
+/// 所以读只在轮询线程里做，回复按请求编号分发回各自的等待者。
+pub struct Link {
+    client: Client,
+    /// 最近一次轮询拿到的状态。
+    state: Mutex<Value>,
+    /// 浮层当前要显示的设备（主进程要求弹哪台就写哪台）。
+    peek: Mutex<Option<String>>,
+    /// 等待回复的命令：请求编号 → 回信通道。
+    pending: Pending,
+    /// 请求编号。
+    seq: AtomicU64,
 }
 
-/// 起窗口线程、建窗口，并等它就绪。
-///
-/// # Errors
-///
-/// 窗口建不出来（WebView2 缺失、资源损坏）、或 30 秒内没就绪。
-pub fn open(
-    title: &str,
-    visible: bool,
-    start_page: &str,
-    shared: Arc<Shared>,
-) -> Result<Window, String> {
-    let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<AppHandle, String>>();
-    let tx_in_setup = ready_tx.clone();
-    let title = title.to_string();
-    let page = Arc::new(Mutex::new(start_page.to_string()));
-    let page_in_setup = page.clone();
-    let shared_in_thread = shared.clone();
-    let update_shared = shared.clone();
-    let close_shared = shared.clone();
-    let build_title = title.clone();
-
-    let spawned = std::thread::Builder::new()
-        .name(String::from("ph-ui-window"))
-        .spawn(move || {
-            let result = tauri::Builder::default()
-                .manage(shared_in_thread)
-                .invoke_handler(tauri::generate_handler![
-                    crate::commands::get_state,
-                    crate::commands::peek_state,
-                    crate::commands::update_pref,
-                    crate::commands::set_window_theme,
-                    crate::commands::set_device_enabled,
-                    crate::commands::set_device_color,
-                    crate::commands::rename_device,
-                    crate::commands::set_device_style,
-                    crate::commands::set_device_tray_visible,
-                    crate::commands::set_device_order,
-                    crate::commands::reset_device,
-                    crate::commands::refresh_now,
-                    crate::commands::set_autostart,
-                    crate::commands::reset_section,
-                    crate::commands::open_data_dir,
-                    crate::commands::check_update,
-                    crate::commands::apply_update,
-                    crate::commands::open_update_page,
-                    crate::commands::quit_app,
-                    crate::commands::choose_data_dir,
-                    crate::commands::reset_data_dir,
-                    crate::commands::clear_cache,
-                ])
-                // **必须调**：tao 默认拒绝在主线程之外创建事件循环。
-                .any_thread()
-                .setup(move |app| {
-                    let start_page = page_in_setup
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner())
-                        .clone();
-                    match build_main_window(
-                        app.handle(),
-                        &build_title,
-                        visible,
-                        &start_page,
-                        update_shared.clone(),
-                    ) {
-                        Ok(_) => {
-                            build_peek_window(app.handle());
-                            let _ = tx_in_setup.send(Ok(app.handle().clone()));
-                            Ok(())
-                        }
-                        Err(message) => {
-                            let _ = tx_in_setup.send(Err(message.clone()));
-                            Err(message.into())
-                        }
-                    }
-                })
-                // 关闭 = 销毁窗口或退出程序，由设置决定；退出先让前端确认。
-                .on_window_event(move |window, event| {
-                    if let WindowEvent::CloseRequested { api, .. } = event {
-                        api.prevent_close();
-                        match close_action(&close_shared.prefs_snapshot().close_behavior) {
-                            CloseAction::ConfirmExit => {
-                                logging::note(
-                                    ph_core::LOG_FILE_NAME,
-                                    "窗口",
-                                    "关闭请求：退出程序，等待界面确认",
-                                );
-                                let _ = window.app_handle().emit("powerhub:close-exit", ());
-                            }
-                            CloseAction::Destroy => {
-                                // 真销毁：WebView2 进程随之退出，常驻内存回到纯后端那一档。
-                                match window.destroy() {
-                                    Ok(()) => logging::note(
-                                        ph_core::LOG_FILE_NAME,
-                                        "窗口",
-                                        "窗口已销毁，网页内核已退出（点托盘图标重建；退出请用托盘菜单）",
-                                    ),
-                                    Err(error) => logging::note(
-                                        ph_core::LOG_FILE_NAME,
-                                        "窗口",
-                                        &format!("窗口销毁失败：{error}"),
-                                    ),
-                                }
-                            }
-                        }
-                    }
-                })
-                .build(tauri::generate_context!());
-
-            match result {
-                Ok(app) => app.run(|_app, event| {
-                    // 主窗口销毁后可能一个窗口都不剩；托盘还在，不能让事件循环顺带退出。
-                    if let RunEvent::ExitRequested { api, .. } = event {
-                        api.prevent_exit();
-                    }
-                }),
-                Err(error) => {
-                    let _ = ready_tx.send(Err(format!("窗口线程退出：{error}")));
-                }
-            }
-        });
-
-    if let Err(error) = spawned {
-        return Err(format!("窗口线程创建失败：{error}"));
+impl Link {
+    fn new(client: Client) -> Self {
+        Self {
+            client,
+            state: Mutex::new(Value::Null),
+            peek: Mutex::new(None),
+            pending: Mutex::new(HashMap::new()),
+            seq: AtomicU64::new(1),
+        }
     }
 
-    match ready_rx.recv_timeout(READY_TIMEOUT) {
-        Ok(Ok(app)) => Ok(Window {
-            app,
-            title,
-            page,
-            shared,
-        }),
-        Ok(Err(message)) => Err(message),
-        Err(_) => Err(String::from("窗口 30 秒内没有就绪")),
+    /// 最近一次状态（界面上所有命令的返回值都从主进程来，这里只给兜底）。
+    #[must_use]
+    pub fn state(&self) -> Value {
+        self.state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// 浮层要显示的设备 id。
+    #[must_use]
+    pub fn peek_id(&self) -> Option<String> {
+        self.peek
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// 转发一条命令并等回复；`Ok(None)` 表示命令没有返回值。
+    ///
+    /// # Errors
+    ///
+    /// 管道断开、主进程报错或超时。
+    pub fn invoke(&self, name: &str, args: Value) -> Reply {
+        let id = self.seq.fetch_add(1, Ordering::SeqCst);
+        let (tx, rx) = mpsc::channel();
+        {
+            let mut pending = self
+                .pending
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            pending.insert(id, tx);
+        }
+        let sent = self.send(&ClientMessage::Command {
+            id,
+            name: name.to_string(),
+            args,
+        });
+        if let Err(error) = sent {
+            self.forget(id);
+            return Err(error);
+        }
+        let reply = rx.recv_timeout(COMMAND_TIMEOUT);
+        self.forget(id);
+        match reply {
+            Ok(result) => result,
+            Err(_) => Err(format!("主进程 {COMMAND_TIMEOUT:?} 内没有回复：{name}")),
+        }
+    }
+
+    /// 上报当前页面（主进程记下来，下次新开界面就从这一页开始）。
+    pub fn report_page(&self, page: &str) {
+        let _ = self.send(&ClientMessage::Page {
+            page: page.to_string(),
+        });
+    }
+
+    /// 断开与主进程的连接标记（退出时不再等回复）。
+    fn forget(&self, id: u64) {
+        let mut pending = self
+            .pending
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        pending.remove(&id);
+    }
+
+    /// 发一条消息。
+    fn send(&self, message: &ClientMessage) -> Result<(), String> {
+        self.client.send(message)
+    }
+
+    /// 阻塞读一条消息；主进程关闭管道返回 `Ok(None)`。
+    fn next(&self) -> Result<Option<ServerMessage>, String> {
+        self.client.recv()
+    }
+
+    /// 收下最新状态；和上一份一样就返回 `false`（不必再让前端重画）。
+    ///
+    /// 轮询 3 次/秒，但状态只在扫描完或改过设置时才变：不比较的话，
+    /// 页面会每秒被重绘三遍，拖卡片、改名字这种手头操作都会被掀掉。
+    fn set_state(&self, state: Value) -> bool {
+        let mut slot = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        if *slot == state {
+            return false;
+        }
+        *slot = state;
+        true
+    }
+
+    /// 记下浮层要显示的设备。
+    fn set_peek(&self, device: &str) {
+        let mut slot = self.peek.lock().unwrap_or_else(|error| error.into_inner());
+        *slot = Some(device.to_string());
+    }
+
+    /// 把一条命令的回复交给等待者。
+    fn resolve(&self, id: u64, result: Reply) {
+        let sender = {
+            let mut pending = self
+                .pending
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            pending.remove(&id)
+        };
+        if let Some(sender) = sender {
+            let _ = sender.send(result);
+        }
     }
 }
 
 /// 关窗时该做什么。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CloseAction {
-    /// 销毁窗口与网页内核，只留托盘。
-    Destroy,
+    /// 结束界面进程（托盘留在主进程，网页内核随之退出）。
+    ExitProcess,
     /// 让界面先弹确认，确认后退出整个程序。
     ConfirmExit,
 }
 
-/// 按偏好决定关窗动作；非法值一律按「销毁到托盘」处理（与默认值一致）。
-fn close_action(behavior: &str) -> CloseAction {
-    if behavior == ph_core::prefs::CLOSE_EXIT {
+/// 按状态里的偏好决定关窗动作；读不到状态时按「隐藏到托盘」处理。
+fn close_action(state: &Value) -> CloseAction {
+    if state["prefs"]["close_behavior"] == ph_core::prefs::CLOSE_EXIT {
         CloseAction::ConfirmExit
     } else {
-        CloseAction::Destroy
+        CloseAction::ExitProcess
     }
 }
 
-/// 重建窗口时要用哪一页：明确要求优先，否则回到上次的页面。
-fn resolve_page(requested: Option<&str>, last: &str) -> String {
-    match requested {
-        Some(page) if !page.is_empty() => page.to_string(),
-        _ => last.to_string(),
-    }
+/// 跑起界面进程。返回即事件循环结束（关窗或主进程要求退出）。
+///
+/// # Errors
+///
+/// 连不上主进程的管道，或窗口建不出来。
+pub fn run(start_page: &str) -> Result<(), String> {
+    let client = Client::connect(CONNECT_TIMEOUT)?;
+    let link = Arc::new(Link::new(client));
+    let link_in_setup = link.clone();
+    let start = start_page.to_string();
+
+    tauri::Builder::default()
+        .manage(link)
+        .invoke_handler(tauri::generate_handler![
+            crate::commands::get_state,
+            crate::commands::peek_state,
+            crate::commands::update_pref,
+            crate::commands::set_window_theme,
+            crate::commands::set_device_enabled,
+            crate::commands::set_device_color,
+            crate::commands::rename_device,
+            crate::commands::set_device_style,
+            crate::commands::set_device_tray_visible,
+            crate::commands::set_device_order,
+            crate::commands::reset_device,
+            crate::commands::refresh_now,
+            crate::commands::set_autostart,
+            crate::commands::reset_section,
+            crate::commands::open_data_dir,
+            crate::commands::check_update,
+            crate::commands::apply_update,
+            crate::commands::open_update_page,
+            crate::commands::quit_app,
+            crate::commands::choose_data_dir,
+            crate::commands::reset_data_dir,
+            crate::commands::clear_cache,
+            crate::commands::report_page,
+        ])
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            match build_main_window(&handle, &start, link_in_setup.clone()) {
+                Ok(_) => {
+                    build_peek_window(&handle);
+                    spawn_poller(handle, link_in_setup.clone());
+                    logging::note(
+                        ph_core::LOG_FILE_NAME,
+                        "界面",
+                        "窗口已建好，开始轮询主进程",
+                    );
+                    Ok(())
+                }
+                Err(message) => Err(message.into()),
+            }
+        })
+        // 关窗 = 界面进程退出（隐藏档）或先让前端确认（退出档）。
+        .on_window_event(move |window, event| {
+            let WindowEvent::CloseRequested { api, .. } = event else {
+                return;
+            };
+            if window.label() != LABEL {
+                return;
+            }
+            api.prevent_close();
+            let app = window.app_handle();
+            let link = app.state::<Arc<Link>>().inner().clone();
+            match close_action(&link.state()) {
+                CloseAction::ConfirmExit => {
+                    logging::note(
+                        ph_core::LOG_FILE_NAME,
+                        "界面",
+                        "关闭请求：退出程序，等待界面确认",
+                    );
+                    let _ = app.emit("powerhub:close-exit", ());
+                }
+                CloseAction::ExitProcess => {
+                    logging::note(
+                        ph_core::LOG_FILE_NAME,
+                        "界面",
+                        "关闭请求：界面进程退出，网页内核随进程释放",
+                    );
+                    app.exit(0);
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .map_err(|error| format!("界面窗口建不起来：{error}"))?
+        .run(|_app, _event| {});
+    Ok(())
 }
 
-/// 建主窗口并挂上「获得焦点就静默检查更新」。首次启动与按需重建都走这里。
+/// 建主窗口；`link` 用于窗口获得焦点时静默查一次更新。
 fn build_main_window(
     app: &AppHandle,
-    title: &str,
-    visible: bool,
     start_page: &str,
-    shared: Arc<Shared>,
+    link: Arc<Link>,
 ) -> Result<WebviewWindow, String> {
     let script = format!(
         "window.__POWERHUB_START_PAGE__ = {};",
@@ -230,37 +310,34 @@ fn build_main_window(
         LABEL,
         WebviewUrl::App(String::from("index.html").into()),
     )
-    .title(title)
+    .title(ph_core::full_name())
     .initialization_script(script)
     .inner_size(880.0, 620.0)
     .min_inner_size(720.0, 520.0)
     .center()
     .decorations(false)
-    .visible(visible)
+    .visible(true)
     .build()
     .map_err(|error| format!("窗口创建失败：{error}"))?;
 
-    if visible {
-        let _ = window.set_focus();
-    }
-    let handle = app.clone();
-    let shared_for_focus = shared.clone();
+    let _ = window.set_focus();
+    let link_for_focus = link.clone();
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Focused(true)) {
-            check_update_quietly(handle.clone(), shared_for_focus.clone());
+            check_update_quietly(link_for_focus.clone());
         }
     });
-    check_update_quietly(app.clone(), shared);
+    check_update_quietly(link);
     Ok(window)
 }
 
 /// 后台检查更新。窗口打开/获得焦点时调用，失败不会弹任何东西。
-fn check_update_quietly(app: AppHandle, shared: Arc<Shared>) {
-    std::thread::spawn(move || {
-        let _ = shared.update.check(false);
-        // 后台检查完成后把新状态送给前端；失败时 manager 保留旧状态。
-        let _ = app.emit("powerhub:state", shared.state());
-    });
+fn check_update_quietly(link: Arc<Link>) {
+    let _ = std::thread::Builder::new()
+        .name(String::from("ph-ui-update"))
+        .spawn(move || {
+            let _ = link.invoke("check_update", json!({"force": false}));
+        });
 }
 
 /// 建一个隐藏的设备状态浮层：与主界面同一份页面，靠初始化脚本切成浮层模式。
@@ -300,116 +377,108 @@ fn build_peek_window(app: &AppHandle) {
     }
 }
 
-impl Window {
-    /// 在光标旁弹出某台设备的卡片（托盘单击动作）。
-    ///
-    /// 定位全部交给主线程：窗口句柄、显示器可用区都只在那个线程上安全。
-    pub fn show_peek(&self, device_id: &str) {
-        self.shared.set_peek_target(device_id);
-        let device = device_id.to_string();
-        let app = self.app.clone();
-        let inner = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            let Some(window) = inner.get_webview_window(PEEK_LABEL) else {
+/// 轮询线程：每 `POLL_INTERVAL` 拉一次状态，顺带处理插进来的消息。
+fn spawn_poller(app: AppHandle, link: Arc<Link>) {
+    let _ = std::thread::Builder::new()
+        .name(String::from("ph-ui-poll"))
+        .spawn(move || loop {
+            let round = Instant::now();
+            if let Err(error) = poll_once(&app, &link) {
                 logging::note(
                     ph_core::LOG_FILE_NAME,
-                    "浮层",
-                    "设备状态浮层窗口不存在，已跳过",
+                    "界面",
+                    &format!("与主进程的连接结束（{error}），界面进程退出"),
                 );
+                app.exit(0);
                 return;
-            };
-            let _ = window.emit("powerhub:peek", device);
-
-            let (cursor_x, cursor_y) = ph_shell::cursor::point();
-            let (left, top, right, bottom) = ph_shell::cursor::work_area();
-            let size = window
-                .outer_size()
-                .unwrap_or(PhysicalSize::new(PEEK_WIDTH, PEEK_HEIGHT));
-            let width = i32::try_from(size.width).unwrap_or(i32::try_from(PEEK_WIDTH).unwrap_or(340));
-            let height =
-                i32::try_from(size.height).unwrap_or(i32::try_from(PEEK_HEIGHT).unwrap_or(214));
-            let gap = 12;
-            // 默认出现在光标右下；右边或下边放不开就翻到反方向，最后再夹进可用区。
-            let mut x = cursor_x + gap;
-            let mut y = cursor_y + gap;
-            if x + width > right {
-                x = cursor_x - width - gap;
             }
-            if y + height > bottom {
-                y = cursor_y - height - gap;
+            let spent = round.elapsed();
+            if spent < POLL_INTERVAL {
+                std::thread::sleep(POLL_INTERVAL - spent);
             }
-            let x = x.clamp(left, (right - width).max(left));
-            let y = y.clamp(top, (bottom - height).max(top));
-            let _ = window.set_position(PhysicalPosition::new(x, y));
-            let _ = window.show();
-            let _ = window.set_focus();
         });
-    }
+}
 
-    /// 把窗口叫到前面；已被销毁就按需重建，再显示。
-    pub fn show(&self) {
-        self.ensure_window(None);
-    }
-
-    /// 显示窗口并切到指定页面（托盘菜单用）。窗口已销毁时直接以该页重建。
-    pub fn show_page(&self, page: &str) {
-        {
-            let mut last = self
-                .page
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            *last = page.to_string();
+/// 拉一轮状态，并处理这一轮里混进来的消息。
+fn poll_once(app: &AppHandle, link: &Link) -> Result<(), String> {
+    link.send(&ClientMessage::Poll)?;
+    loop {
+        match link.next()? {
+            None => return Err(String::from("主进程已关闭管道")),
+            Some(ServerMessage::State { state, quit }) => {
+                if link.set_state(state.clone()) {
+                    let _ = app.emit("powerhub:state", state);
+                }
+                if quit {
+                    return Err(String::from("主进程要求退出"));
+                }
+                return Ok(());
+            }
+            Some(ServerMessage::Welcome { .. }) => {}
+            Some(ServerMessage::Result {
+                id,
+                ok,
+                error,
+                value,
+            }) => {
+                let result = if ok {
+                    Ok(value)
+                } else {
+                    Err(error.unwrap_or_else(|| String::from("命令执行失败")))
+                };
+                link.resolve(id, result);
+            }
+            Some(ServerMessage::Show { page }) => {
+                if let Some(page) = page {
+                    let _ = app.emit("powerhub:page", page);
+                }
+            }
+            Some(ServerMessage::Peek { device }) => show_peek(app, link, &device),
+            Some(ServerMessage::Quit) => return Err(String::from("主进程要求退出")),
         }
-        self.ensure_window(Some(page.to_string()));
     }
+}
 
-    /// 确保窗口存在并显示。`page` 为 `None` 表示保持上次页面。
-    ///
-    /// 关窗时窗口连同 WebView 一起销毁，所以「打开软件界面」必须先判断重建：
-    /// 这一步必须回到 Tauri 的事件线程上做，不能在宿主消息线程里直接建窗。
-    fn ensure_window(&self, page: Option<String>) {
-        let app = self.app.clone();
-        let inner = app.clone();
-        let title = self.title.clone();
-        let shared = self.shared.clone();
-        let last = self.page.clone();
-        let requested = page.clone();
-        let _ = app.run_on_main_thread(move || {
-            let target = {
-                let last = last.lock().unwrap_or_else(|error| error.into_inner());
-                resolve_page(requested.as_deref(), &last)
-            };
-            if let Some(window) = inner.get_webview_window(LABEL) {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-                if let Some(page) = requested {
-                    let _ = inner.emit("powerhub:page", page);
-                }
-                return;
-            }
-            match build_main_window(&inner, &title, true, &target, shared) {
-                Ok(window) => {
-                    let _ = window.set_focus();
-                    logging::note(
-                        ph_core::LOG_FILE_NAME,
-                        "窗口",
-                        "窗口已按需重建（网页内核重新加载）",
-                    );
-                }
-                Err(error) => logging::note(
-                    ph_core::LOG_FILE_NAME,
-                    "窗口",
-                    &format!("窗口重建失败：{error}"),
-                ),
-            }
-        });
-    }
+/// 在光标旁弹出某台设备的卡片。
+fn show_peek(app: &AppHandle, link: &Link, device: &str) {
+    link.set_peek(device);
+    let app = app.clone();
+    let device = device.to_string();
+    let _ = app.clone().run_on_main_thread(move || {
+        let Some(window) = app.get_webview_window(PEEK_LABEL) else {
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "浮层",
+                "设备状态浮层窗口不存在，已跳过",
+            );
+            return;
+        };
+        let _ = window.emit("powerhub:peek", device);
 
-    /// 把最新状态推给前端。
-    pub fn emit_state(&self, state: serde_json::Value) {
-        let _ = self.app.emit("powerhub:state", state);
-    }
+        let (cursor_x, cursor_y) = ph_shell::cursor::point();
+        let (left, top, right, bottom) = ph_shell::cursor::work_area();
+        let size = window
+            .outer_size()
+            .unwrap_or(PhysicalSize::new(PEEK_WIDTH, PEEK_HEIGHT));
+        let width = i32::try_from(size.width).unwrap_or(i32::try_from(PEEK_WIDTH).unwrap_or(340));
+        let height =
+            i32::try_from(size.height).unwrap_or(i32::try_from(PEEK_HEIGHT).unwrap_or(214));
+        let gap = 12;
+        // 默认出现在光标右下；右边或下边放不开就翻到反方向，最后再夹进可用区。
+        let mut x = cursor_x + gap;
+        let mut y = cursor_y + gap;
+        if x + width > right {
+            x = cursor_x - width - gap;
+        }
+        if y + height > bottom {
+            y = cursor_y - height - gap;
+        }
+        let x = x.clamp(left, (right - width).max(left));
+        let y = y.clamp(top, (bottom - height).max(top));
+        let _ = window.set_position(PhysicalPosition::new(x, y));
+        let _ = window.show();
+        let _ = window.set_focus();
+    });
 }
 
 #[cfg(test)]
@@ -418,27 +487,66 @@ mod tests {
 
     #[test]
     fn close_action_follows_the_preference() {
+        let hide = json!({"prefs": {"close_behavior": ph_core::prefs::CLOSE_HIDE}});
         assert_eq!(
-            close_action(ph_core::prefs::CLOSE_HIDE),
-            CloseAction::Destroy,
-            "隐藏到托盘 = 销毁窗口省内存"
+            close_action(&hide),
+            CloseAction::ExitProcess,
+            "隐藏到托盘 = 界面进程退出，网页内核一起释放"
         );
+        let quit = json!({"prefs": {"close_behavior": ph_core::prefs::CLOSE_EXIT}});
         assert_eq!(
-            close_action(ph_core::prefs::CLOSE_EXIT),
+            close_action(&quit),
             CloseAction::ConfirmExit,
             "退出程序仍要先确认"
         );
+        let unknown = json!({});
         assert_eq!(
-            close_action("bogus"),
-            CloseAction::Destroy,
-            "非法值按默认的「隐藏到托盘」处理，不能让关窗变成什么都不发生"
+            close_action(&unknown),
+            CloseAction::ExitProcess,
+            "读不到偏好时按默认的「隐藏到托盘」处理"
         );
     }
 
+    /// 界面进程不许再自己读配置：状态只能来自主进程的那一份。
     #[test]
-    fn rebuild_keeps_the_requested_page_or_the_last_one() {
-        assert_eq!(resolve_page(Some("settings"), "devices"), "settings");
-        assert_eq!(resolve_page(None, "settings"), "settings", "没指定就回到上次页面");
-        assert_eq!(resolve_page(Some(""), "devices"), "devices", "空串不算指定");
+    fn ui_process_never_touches_config_files() {
+        let ui = include_str!("ui.rs");
+        // 拼接出不连续的字符串：直接写字面量会把测试自己也匹配上。
+        for banned in [
+            format!("{}::config", "ph_core"),
+            format!("{}::load", "Preferences"),
+            format!("{}_legacy", "migrate"),
+        ] {
+            assert!(!ui.contains(&banned), "界面进程不能自己读写配置：{banned}");
+        }
+        for needle in [
+            "Client::connect(CONNECT_TIMEOUT)",
+            "ClientMessage::Poll",
+            "ServerMessage::Show",
+            "ServerMessage::Peek",
+            "ServerMessage::Quit",
+            "app.exit(0)",
+        ] {
+            assert!(ui.contains(needle), "界面进程缺少：{needle}");
+        }
+        assert!(
+            !ui.contains(&format!("{}::ExitRequested", "RunEvent")),
+            "界面进程不再拦退出：没有托盘要照顾，关窗就该退出"
+        );
+    }
+
+    /// 状态轮询有节奏，且状态没变就不重画（否则拖卡片会被每秒三次的重绘掀掉）。
+    #[test]
+    fn polling_is_paced_and_deduplicated() {
+        assert_eq!(POLL_INTERVAL, Duration::from_millis(300));
+        let ui = include_str!("ui.rs");
+        assert!(
+            ui.contains("std::thread::sleep(POLL_INTERVAL - spent)"),
+            "两轮轮询之间要补足间隔"
+        );
+        assert!(
+            ui.contains("if link.set_state(state.clone())"),
+            "状态和上一份一样时不能再去重画前端"
+        );
     }
 }

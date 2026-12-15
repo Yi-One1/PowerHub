@@ -1,12 +1,14 @@
-//! 界面与后台线程共享的状态，以及前端调用的设置操作。
+//! 主进程这边共享的状态，以及界面转来的设置操作。
 //!
 //! 分工：
 //!
 //! * 扫描线程每轮从这里取设备清单与偏好，扫完把快照写回来；
-//! * Tauri 命令在这里改偏好 / 设备清单并落盘，然后唤醒扫描线程。
+//! * 界面进程的命令在这里改偏好 / 设备清单并落盘，然后唤醒扫描线程；
+//! * 状态按需重建：扫描一轮或改过一次设置才重算，轮询本身不烧 CPU。
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use ph_core::config::{DeviceRegistry, STYLES};
@@ -30,16 +32,21 @@ pub struct Shared {
     pub snapshots: Mutex<HashMap<String, Snapshot>>,
     /// 数据目录（偏好落盘位置）。
     pub data_dir: PathBuf,
-    /// 扫描线程句柄（窗口建好后才有）。
+    /// 扫描线程句柄（主进程启动后就有）。
     pub worker: Mutex<Option<ScanWorker>>,
     /// 更新检查状态（节流与下载都在这里）。
     pub update: UpdateManager,
-    /// 设备状态浮层当前要显示的设备（托盘单击「查看设备状态」时写入）。
-    pub peek_target: Mutex<Option<String>>,
     /// 最近一轮托盘图标：扫描线程写入，主线程取走后交给托盘。
     pub trays: Mutex<Vec<TrayItem>>,
     /// 待弹出的系统通知（标题, 正文）：扫描线程写入，主线程取走后弹气泡。
     pub notices: Mutex<Vec<(String, String)>>,
+    /// 界面当前页面（界面进程每次切页上报）。
+    pub page: Mutex<String>,
+    /// 状态缓存。轮询每 300ms 一次，每轮重算整份 JSON 太浪费：
+    /// 只有扫描完或改过设置（[`Shared::mark_state_dirty`]）才重建。
+    state_cache: Mutex<Option<Value>>,
+    /// 状态是否已过期。
+    state_dirty: AtomicBool,
 }
 
 impl Shared {
@@ -54,10 +61,54 @@ impl Shared {
             data_dir,
             worker: Mutex::new(None),
             update: UpdateManager::new(env!("CARGO_PKG_VERSION"), installed),
-            peek_target: Mutex::new(None),
             trays: Mutex::new(Vec::new()),
             notices: Mutex::new(Vec::new()),
+            page: Mutex::new(String::from("devices")),
+            state_cache: Mutex::new(None),
+            state_dirty: AtomicBool::new(true),
         }
+    }
+
+    /// 记下界面当前页面（供新开的界面进程恢复）。
+    pub fn set_page(&self, page: &str) {
+        let mut slot = self.page.lock().unwrap_or_else(|error| error.into_inner());
+        *slot = page.to_string();
+    }
+
+    /// 界面上次停留的页面。
+    #[must_use]
+    pub fn page(&self) -> String {
+        self.page
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .clone()
+    }
+
+    /// 状态过期：下一轮轮询重建整份 JSON。
+    pub fn mark_state_dirty(&self) {
+        self.state_dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// 取状态：过期就重建，否则直接用上次那份。
+    #[must_use]
+    pub fn cached_state(&self) -> Value {
+        if !self.state_dirty.swap(false, Ordering::SeqCst) {
+            let cached = self
+                .state_cache
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .clone();
+            if let Some(state) = cached {
+                return state;
+            }
+        }
+        let state = self.state();
+        let mut slot = self
+            .state_cache
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        *slot = Some(state.clone());
+        state
     }
 
     /// 写入本轮托盘图标（扫描线程调用，主线程取走后交给托盘）。
@@ -96,24 +147,6 @@ impl Shared {
             .lock()
             .unwrap_or_else(|error| error.into_inner());
         std::mem::take(&mut *slot)
-    }
-
-    /// 记录浮层要显示的设备。
-    pub fn set_peek_target(&self, device_id: &str) {
-        let mut slot = self
-            .peek_target
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        *slot = Some(device_id.to_string());
-    }
-
-    /// 浮层当前要显示的设备；没有就是 `None`。
-    #[must_use]
-    pub fn peek_target(&self) -> Option<String> {
-        self.peek_target
-            .lock()
-            .unwrap_or_else(|error| error.into_inner())
-            .clone()
     }
 
     /// 设备清单快照。

@@ -1,8 +1,8 @@
 # 项目进展（progress）
 
 > 更新：2026-12-15　版本：**v2.6.1**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.6.1 已通过两轮验收（用户回复「没问题」）、已打包，本次收尾创建 tag 与 Release。338 项测试通过、clippy 零警告。
-> 进行中：常驻内存优化（拆进程），当前完成 G2，见第十节。
+> 状态：2.6.1 已通过两轮验收（用户回复「没问题」）、已打包，本次收尾创建 tag 与 Release。348 项测试通过、clippy 零警告。
+> 进行中：常驻内存优化（拆进程），当前完成 G3，见第十节。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 
 ## 〇、本轮（未发布，开发完成待验收）
@@ -229,10 +229,10 @@
 | 组 | 内容 | 状态 |
 |---|---|---|
 | G1 | `ph-shell/src/ipc.rs`：命名管道 NDJSON 通道，Poll 请求-应答模型（服务端主动写长连接会与阻塞读互相卡死）；管道名 `\\.\pipe\PowerHub.UI` | 完成 |
-| G2 | 托盘从 Tauri 搬到主进程：新增 `ph-shell/src/tray.rs`，`host.rs` 托盘消息带图标 id，`worker.rs` 引入 `Sink`，`shared.rs` 加托盘 / 提示队列；界面侧删掉 Tauri 托盘与 `tauri-plugin-notification` | 完成（待验收） |
-| G3 | 界面进程改造：命令经 IPC 转发、状态靠 Poll、关窗即退出进程 | 待做 |
-| G4 | 生命周期：托盘点击启动 / 激活 `--ui` 进程；「启动时最小化」开启时开机自启不起界面进程，关闭时正常起 | 待做 |
-| G5 | 文案与文档收尾、验收单、本地 commit | 待做 |
+| G2 | 托盘从 Tauri 搬到主进程：新增 `ph-shell/src/tray.rs`，`host.rs` 托盘消息带图标 id，`worker.rs` 引入 `Sink`，`shared.rs` 加托盘 / 提示队列；界面侧删掉 Tauri 托盘与 `tauri-plugin-notification` | 完成 |
+| G3 | 界面拆成独立进程：新增 `remote.rs`（主进程侧命令落地）与 `--ui` 入口，`ui.rs` 改成「连管道 + 轮询状态 + 关窗即退」，`commands.rs` 全部改成转发；状态按需重建、慢命令另开线程 | 完成（待验收） |
+| G4 | 生命周期打磨：托盘点击启动 / 激活 `--ui` 进程、「启动时最小化」只在开机自启时不起界面、退出链路复核 | 待做 |
+| G5 | 文案（`--status` / `--help` / 设置说明）、文档收尾、验收单、本地 commit | 待做 |
 
 **G2 细节**
 
@@ -241,3 +241,14 @@
 - 单击 / 双击仍在主线程判定（等一个系统双击间隔）；延迟到期用 `CMD_TRAY_SINGLE` 投回消息循环执行，绝不在子线程碰窗口。
 - 低电提醒改托盘气泡：扫描线程把提示写进 `Shared.notices` 并投递 `CMD_NOTIFY`，主线程取走弹气泡；`tauri-plugin-notification`、`notification:default` 权限与 `tray-icon` 特性一并移除。
 - 测试：`cargo test --workspace` **338 项**全过（ph-app 121 / ph-core 45 / ph-hid 59 / ph-monitor 38 / ph-shell 75）；clippy 零警告。
+
+**G3 细节**
+
+- 两个角色：无参数 = 主进程（托盘 + 监测 + 落盘，不建窗口）；`--ui --page devices|settings` = 界面进程。界面由主进程按需 `spawn`，不占单实例。
+- 命令落地：新增 `crates/ph-app/src/remote.rs`，按名字分发到 `Shared` 的方法（跟旧前端 `invoke` 的名称一一对应），结果带返回值回给界面。
+- 慢命令（`check_update` / `apply_update`）另开线程再回：否则联网会把管道上的轮询堵死，界面看起来就是卡住。为此 `ipc.rs` 加了可跨线程的 `ReplyHandle`。
+- 状态按需重建：`Shared` 加 `state_cache` + `state_dirty`，扫描一轮或改过一次设置才重算；轮询只是取缓存，3 次/秒不烧 CPU。
+- 界面侧：`ui.rs` 改成「连管道 → 建窗 → 每 300ms 轮询 → 关窗即退」，关窗不再销毁窗口（方案 A 的 destroy 逻辑已删除）；`commands.rs` 除 `set_window_theme` / `open_update_page` 外全部转发，`choose_data_dir` 只在界面侧挑目录、校验与复制交给主进程。
+- 页面记忆：前端 `switchPage` 调 `report_page` 上报，主进程记在 `Shared.page`；新拉起的界面进程按它恢复页面（界面进程会整个退出，不能只存在内存里）。
+- 生命周期已在真机跑过：主进程 28.9 MB（无窗口）/ 界面进程 37.6 MB；关掉界面进程后主进程 28.8 MB 且托盘继续扫描；再次双击由单实例激活主进程，主进程发现界面没在跑就新起一个。
+- 测试：`cargo test --workspace` **348 项**全过（ph-app 129 / ph-core 45 / ph-hid 59 / ph-monitor 38 / ph-shell 77）；clippy 零警告。

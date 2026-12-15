@@ -335,8 +335,7 @@ function bindNavigation() {
 
 function switchPage(page) {
   if (!page) return;
-  currentPage = page;
-  $$(".nav-item[data-page]").forEach((button) => {
+  currentPage = page;  $$(".nav-item[data-page]").forEach((button) => {
     const active = button.dataset.page === page;
     button.classList.toggle("active", active);
     if (active) button.setAttribute("aria-current", "page");
@@ -355,6 +354,8 @@ function switchPage(page) {
   } else {
     currentSection = "";
   }
+  /* 上报给主进程：界面进程关窗就整个退出，下次拉起时得知道回到哪一页。 */
+  invoke("report_page", { page }).catch(() => {});
 }
 
 function selectSection(section) {

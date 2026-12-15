@@ -25,13 +25,12 @@ pub const TRAY_ICON_SIZE: u32 = 32;
 
 /// 扫描结果的去处：托盘、界面、系统提示。
 ///
-/// 本轮由主进程实现（托盘 + Tauri 窗口都还在主进程里）；
-/// 界面拆成独立进程后只需换一个实现，扫描逻辑不用动。
+/// 主进程实现三个出口：把图标交给托盘、把状态标脏以便界面轮询、把提示弹成气泡。
 pub trait Sink: Send + Sync + 'static {
     /// 本轮托盘图标。
     fn trays(&self, items: Vec<TrayItem>);
-    /// 全量状态。
-    fn state(&self, state: serde_json::Value);
+    /// 一轮扫描结束：状态已变，界面下一轮轮询就能拿到。
+    fn scanned(&self);
     /// 一条系统提示。
     fn notify(&self, title: &str, message: &str);
 }
@@ -121,7 +120,7 @@ fn run_loop(
         let items = tray_items(&registry, &prefs, &snapshots);
         let count = items.len();
         sink.trays(items);
-        sink.state(shared.state());
+        sink.scanned();
 
         let muted = prefs.mute_in_fullscreen && fullscreen::foreground_is_fullscreen();
         let notices = notifier.plan(&snapshots, &registry, &prefs, now, muted);

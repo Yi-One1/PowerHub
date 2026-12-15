@@ -20,6 +20,7 @@
 #![windows_subsystem = "windows"]
 
 mod commands;
+mod remote;
 mod settings;
 mod shared;
 mod storage;
@@ -31,14 +32,16 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use ph_core::prefs::{TRAY_ACTION_NONE, TRAY_ACTION_PEEK};
 use ph_shell::host::{self, Host, HostAction, HostHwnd, HostMessage};
+use ph_shell::ipc::{self, ClientMessage, ReplyHandle, ServerMessage};
 use ph_shell::menu::{MenuItem, MenuSpec, MenuTheme};
 use ph_shell::tray::{Tray, TrayItem};
 use ph_shell::{logging, single_instance};
+use serde_json::Value;
 
 use crate::shared::Shared;
 
@@ -64,8 +67,6 @@ pub(crate) const CMD_SHOW_LAST: u32 = 9;
 pub(crate) const CMD_APPLY_TRAYS: u32 = 10;
 /// 扫描线程送来一条待弹的提示，主线程弹托盘气泡。
 pub(crate) const CMD_NOTIFY: u32 = 11;
-/// 在光标旁弹出设备卡片。
-pub(crate) const CMD_PEEK_DEVICE: u32 = 12;
 /// 单击的延迟到期：主线程执行单击动作。
 pub(crate) const CMD_TRAY_SINGLE: u32 = 13;
 
@@ -76,6 +77,9 @@ const WM_RBUTTONUP: u32 = 0x0205;
 
 /// 占位图标的 id（一台设备都不可见时的那枚灰图标）。
 const PLACEHOLDER_ID: &str = "placeholder";
+
+/// 界面进程刚被拉起后的保护期：这段时间内再点托盘不再拉第二个。
+const UI_START_GUARD: Duration = Duration::from_secs(3);
 
 /// 上一次左键点击（设备 id + 时间），用来区分单击与双击。
 static LAST_CLICK: Mutex<Option<(Instant, String)>> = Mutex::new(None);
@@ -106,6 +110,23 @@ impl StartPage {
             _ => Self::Devices,
         }
     }
+
+    /// 传给界面进程的页面名（与前端 `switchPage` 用的是同一套词）。
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Devices => "devices",
+            Self::Settings => "settings",
+        }
+    }
+
+    /// 从 `--page` 后面的值解析；不认识的一律当首页。
+    fn from_name(name: &str) -> Self {
+        if name == "settings" {
+            Self::Settings
+        } else {
+            Self::Devices
+        }
+    }
 }
 
 /// 未知参数。
@@ -119,13 +140,15 @@ fn main() -> ExitCode {
     if let Some(code) = update::run_helper_if_requested(&update::POLICY, &args) {
         return code;
     }
-    let mut args = args.into_iter();
-    match args.next().as_deref() {
+    let first = args.first().map(String::as_str);
+    match first {
         // 无参数 = 用户手动启动；`--autostart` 才允许按偏好只留托盘。
         None => run_app(false, StartPage::Devices),
         Some("--autostart") => run_app(true, StartPage::Devices),
         Some("--main") => run_app(false, StartPage::Devices),
         Some("--settings") => run_app(false, StartPage::Settings),
+        // 界面进程：由主进程按需拉起，不占单实例、不碰配置。
+        Some("--ui") => run_ui_process(page_arg(&args)),
         Some("--version" | "-V") => {
             println!("{}", version_line());
             ExitCode::SUCCESS
@@ -150,11 +173,40 @@ fn main() -> ExitCode {
     }
 }
 
-/// 常驻形态：单实例守卫 → 隐藏宿主窗口 → 打开窗口 → 消息循环。
+/// 解析 `--ui --page settings` 里的页面。
+fn page_arg(args: &[String]) -> StartPage {
+    args.iter()
+        .position(|item| item == "--page")
+        .and_then(|index| args.get(index + 1))
+        .map_or(StartPage::Devices, |name| StartPage::from_name(name))
+}
+
+/// 界面进程：连上主进程，跑窗口，直到关窗或主进程要求退出。
+fn run_ui_process(start_page: StartPage) -> ExitCode {
+    // 数据目录不用在这儿迁移（主进程已经做过），但日志得跟着它走。
+    if let Ok(dir) = ph_core::paths::resolve_data_dir() {
+        ph_core::paths::set_current(&dir);
+    }
+    logging::install_panic_hook(ph_core::LOG_FILE_NAME);
+    logging::note(
+        ph_core::LOG_FILE_NAME,
+        "界面",
+        &format!("界面进程启动（{start_page:?}）"),
+    );
+    match ui::run(start_page.as_str()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            logging::note(ph_core::LOG_FILE_NAME, "界面", &format!("界面进程退出：{error}"));
+            ExitCode::from(EXIT_RUNTIME)
+        }
+    }
+}
+
+/// 常驻形态：单实例守卫 → 隐藏宿主窗口 → 托盘 / 界面通道 / 扫描线程 → 消息循环。
 fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
     // 守卫必须活到消息循环结束；提前 drop 等于放弃单实例。
     let Some(_guard) = single_instance::acquire(ph_core::MUTEX_NAME) else {
-        // 第二实例：唤醒既有窗口后立即退出。窗口可能尚未建好，投递失败也照常退出。
+        // 第二实例：唤醒既有界面后立即退出。界面可能尚未建好，投递失败也照常退出。
         let _ = single_instance::activate_existing(
             WINDOW_CLASS,
             host::ACTIVATE_MSG,
@@ -171,16 +223,20 @@ fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
     logging::install_panic_hook(ph_core::LOG_FILE_NAME);
     // 预热菜单的 COM / 图形工厂 / 窗口类 / 字体，第一次右键不再付初始化开销。
     ph_shell::menu::warm_up();
-    let mut app = App::new(&prepared, autostart, start_page);
+    let mut app = App::new(&prepared);
 
     let Some(host) = Host::create(WINDOW_CLASS) else {
         logging::note(ph_core::LOG_FILE_NAME, "启动", "宿主窗口创建失败，退出");
         return ExitCode::from(EXIT_RUNTIME);
     };
-    app.hwnd = Some(host.hwnd());
-    // 托盘先就位：窗口起不来时至少还能从托盘打开界面。
-    app.install_tray(host.hwnd());
-    app.open_window();
+    app.attach(host.hwnd());
+
+    // 开机自启 + 「启动时最小化」= 只留托盘，等用户从托盘点开再拉界面。
+    if autostart && app.shared.prefs_snapshot().start_minimized {
+        note("启动", "按设置只留托盘，界面等托盘点击再拉起");
+    } else {
+        app.open_ui(Some(start_page.as_str()));
+    }
 
     // 处理函数接管 App 的所有权；消息循环结束时一并释放。
     let code = host.run(Box::new(move |message| app.handle(message)));
@@ -191,23 +247,23 @@ fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
     }
 }
 
-/// 主线程上的运行期状态（窗口只在第一次打开时创建，之后复用）。
+/// 主线程上的运行期状态。
+///
+/// 主进程**不建窗口**：界面是独立进程（`--ui`），这里只管托盘、监测与那条界面通道。
 struct App {
     hwnd: Option<HostHwnd>,
-    window: Option<ui::Window>,
     /// 托盘图标（主线程独占，随消息循环一起释放）。
     tray: Option<Tray>,
+    /// 界面通道（界面进程连上来之后才有连接）。
+    server: Option<ipc::Server>,
     shared: Arc<Shared>,
-    /// 首次打开时是否隐藏（只在开机自启 + 偏好开启时成立）。
-    start_hidden: bool,
-    /// 首次打开后要跳到的页面；打开一次后回到设备页。
-    start_page: StartPage,
+    /// 界面进程最近一次被拉起的时间：保护期内不再拉第二个。
+    ui_started: Option<Instant>,
 }
 
 /// 扫描线程的出口：托盘与提示寄存到 [`Shared`]，由主线程取走后落到托盘上。
 struct MainSink {
     shared: Arc<Shared>,
-    window: ui::Window,
     hwnd: isize,
 }
 
@@ -217,8 +273,9 @@ impl worker::Sink for MainSink {
         host::post_command_raw(self.hwnd, CMD_APPLY_TRAYS);
     }
 
-    fn state(&self, state: serde_json::Value) {
-        self.window.emit_state(state);
+    fn scanned(&self) {
+        // 界面下一轮轮询就会重算状态；这里只放一个「过期」标记，不重复算。
+        self.shared.mark_state_dirty();
     }
 
     fn notify(&self, title: &str, message: &str) {
@@ -229,7 +286,7 @@ impl worker::Sink for MainSink {
 
 impl App {
     /// 写启动日志。此时还没有窗口。
-    fn new(prepared: &storage::Prepared, autostart: bool, start_page: StartPage) -> Self {
+    fn new(prepared: &storage::Prepared) -> Self {
         note(
             "启动",
             &format!(
@@ -278,26 +335,65 @@ impl App {
 
         Self {
             hwnd: None,
-            window: None,
             tray: None,
-            start_hidden: autostart && prefs.start_minimized,
-            start_page,
+            server: None,
+            ui_started: None,
             shared: Arc::new(Shared::new(registry, prefs, prepared.dir.clone())),
         }
+    }
+
+    /// 托盘、界面通道与扫描线程一起就位。
+    fn attach(&mut self, hwnd: HostHwnd) {
+        self.hwnd = Some(hwnd);
+        self.install_tray(hwnd);
+        self.start_server(hwnd);
+        self.start_scan(hwnd);
+    }
+
+    /// 监听界面通道。界面进程连上来之前，管道上不会有任何消息。
+    fn start_server(&mut self, hwnd: HostHwnd) {
+        let reply: Arc<OnceLock<ReplyHandle>> = Arc::new(OnceLock::new());
+        let shared = self.shared.clone();
+        let reply_in_handler = reply.clone();
+        let raw = hwnd.0 as isize;
+        match ipc::Server::start(move |message| handle_ipc(&shared, raw, &reply_in_handler, message))
+        {
+            Ok(server) => {
+                let _ = reply.set(server.handle());
+                note("界面", "界面通道已就绪");
+                self.server = Some(server);
+            }
+            Err(error) => note(
+                "界面",
+                &format!("界面通道起不来（界面将打不开）：{error}"),
+            ),
+        }
+    }
+
+    /// 起扫描线程（托盘与提醒都由它驱动）。
+    fn start_scan(&mut self, hwnd: HostHwnd) {
+        let sink = Arc::new(MainSink {
+            shared: self.shared.clone(),
+            hwnd: hwnd.0 as isize,
+        });
+        let scan = worker::spawn(self.shared.clone(), sink);
+        self.shared.set_worker(scan);
     }
 
     /// 处理一条窗口消息。
     fn handle(&mut self, message: HostMessage) -> HostAction {
         match message {
             HostMessage::Command(CMD_QUIT) => {
-                note("退出", "收到托盘退出命令，进程退出");
+                note("退出", "收到退出命令：通知界面并退出主进程");
+                if let Some(server) = &self.server {
+                    let _ = server.send(ServerMessage::Quit);
+                }
+                // 让「退出」这条消息真的写到管道上，界面不至于走着走着被断开。
+                std::thread::sleep(Duration::from_millis(150));
                 HostAction::Exit
             }
             HostMessage::Command(CMD_SHOW_WINDOW) => {
-                self.open_window();
-                if let Some(window) = &self.window {
-                    window.show_page("devices");
-                }
+                self.open_ui(Some(StartPage::Devices.as_str()));
                 HostAction::Continue
             }
             HostMessage::Command(CMD_SHOW_LAST) => {
@@ -305,10 +401,7 @@ impl App {
                 HostAction::Continue
             }
             HostMessage::Command(CMD_SETTINGS) => {
-                self.open_window();
-                if let Some(window) = &self.window {
-                    window.show_page("settings");
-                }
+                self.open_ui(Some(StartPage::Settings.as_str()));
                 HostAction::Continue
             }
             HostMessage::Command(CMD_REFRESH) => {
@@ -328,10 +421,6 @@ impl App {
                 self.pop_notices();
                 HostAction::Continue
             }
-            HostMessage::Command(CMD_PEEK_DEVICE) => {
-                self.peek_device();
-                HostAction::Continue
-            }
             HostMessage::Command(CMD_TRAY_SINGLE) => {
                 self.run_single_click();
                 HostAction::Continue
@@ -341,14 +430,7 @@ impl App {
                 HostAction::Continue
             }
             HostMessage::Activate(page) => {
-                self.open_window();
-                if let Some(window) = &self.window {
-                    window.show_page(if StartPage::from_code(page) == StartPage::Settings {
-                        "settings"
-                    } else {
-                        "devices"
-                    });
-                }
+                self.open_ui(Some(StartPage::from_code(page).as_str()));
                 HostAction::Continue
             }
             HostMessage::Tray { id, mouse } => {
@@ -494,36 +576,80 @@ impl App {
             return;
         }
         if action == TRAY_ACTION_PEEK && device != PLACEHOLDER_ID {
-            self.peek_device_of(device);
+            self.peek_device(device);
             return;
         }
         // 占位图标没有对应设备，浮层也要不回来，一律退回软件界面（保留上次页面）。
         self.show_last();
     }
 
-    /// 打开软件界面，页面保持隐藏前的样子。
+    /// 打开软件界面，页面保持上次的样子。
     fn show_last(&mut self) {
-        self.open_window();
-        if let Some(window) = &self.window {
-            window.show();
+        self.open_ui(None);
+    }
+
+    /// 弹指定设备的卡片；界面进程不在就先把它拉起来。
+    fn peek_device(&mut self, device: &str) {
+        if let Some(server) = &self.server {
+            if server.connected() {
+                let _ = server.send(ServerMessage::Peek {
+                    device: device.to_string(),
+                });
+                return;
+            }
+        }
+        // 卡片要有自己的窗口才画得出来：先把界面进程拉起来。
+        note("界面", "界面进程没在跑，先拉起界面再弹设备卡片");
+        self.open_ui(None);
+    }
+
+    /// 打开界面：已经在跑就让它切页 / 显示；没跑就新起一个界面进程。
+    ///
+    /// `page` 为 `None` 表示「保持上次页面」——活着时不动它，新开时按主进程记下的页面恢复。
+    fn open_ui(&mut self, page: Option<&str>) {
+        if let Some(server) = &self.server {
+            if server.connected() {
+                let _ = server.send(ServerMessage::Show {
+                    page: page.map(ToString::to_string),
+                });
+                return;
+            }
+        }
+        if let Some(started) = self.ui_started {
+            if started.elapsed() < UI_START_GUARD {
+                // 上一个界面还在建窗口：别连开第二个。
+                return;
+            }
+        }
+        let start = page.map_or_else(|| self.shared.page(), ToString::to_string);
+        if self.spawn_ui(&start) {
+            self.ui_started = Some(Instant::now());
         }
     }
 
-    /// 弹托盘单击记下的那台设备的卡片。
-    fn peek_device(&mut self) {
-        let Some(device) = self.shared.peek_target() else {
-            return;
+    /// 起一个界面进程（同一个 exe 的 `--ui`），失败只写日志。
+    fn spawn_ui(&self, page: &str) -> bool {
+        let exe = match std::env::current_exe() {
+            Ok(exe) => exe,
+            Err(error) => {
+                note("界面", &format!("取不到本程序路径：{error}"));
+                return false;
+            }
         };
-        self.peek_device_of(&device);
-    }
-
-    /// 弹指定设备的卡片；界面还没建就先建出来。
-    fn peek_device_of(&mut self, device: &str) {
-        if self.window.is_none() {
-            self.open_window();
-        }
-        if let Some(window) = &self.window {
-            window.show_peek(device);
+        match std::process::Command::new(exe)
+            .arg("--ui")
+            .arg("--page")
+            .arg(page)
+            .spawn()
+        {
+            Ok(_) => {
+                note("界面", &format!("已拉起界面进程（{page}）"));
+                true
+            }
+            Err(error) => {
+                note("界面", &format!("界面进程启动失败：{error}"));
+                false
+            }
         }
     }
 
@@ -549,47 +675,78 @@ impl App {
                         "开机自启动已关闭"
                     },
                 );
-                if let Some(window) = &self.window {
-                    window.emit_state(self.shared.state());
-                }
+                // 界面下一轮轮询就会看到开关的新状态。
+                self.shared.mark_state_dirty();
             }
             Err(error) => note("托盘", &format!("切换开机自启动失败：{error}")),
         }
     }
+}
 
-    /// 打开窗口并启动扫描线程；已经开着就只叫到前面。
-    fn open_window(&mut self) {
-        if let Some(window) = &self.window {
-            window.show();
-            return;
+/// 处理界面进程发来的一条消息。
+///
+/// 返回 `Some` 表示立刻回；`None` 表示这条不用回（或稍后由慢线程回）。
+fn handle_ipc(
+    shared: &Arc<Shared>,
+    hwnd: isize,
+    reply: &Arc<OnceLock<ReplyHandle>>,
+    message: ClientMessage,
+) -> Option<ServerMessage> {
+    match message {
+        ClientMessage::Hello => Some(ServerMessage::Welcome {
+            version: VERSION.to_string(),
+        }),
+        ClientMessage::Poll => Some(ServerMessage::State {
+            state: shared.cached_state(),
+            quit: false,
+        }),
+        ClientMessage::Page { page } => {
+            shared.set_page(&page);
+            None
         }
-        let Some(hwnd) = self.hwnd else {
-            return;
-        };
-        match ui::open(
-            &ph_core::full_name(),
-            !self.start_hidden,
-            match self.start_page {
-                StartPage::Settings => "settings",
-                StartPage::Devices => "devices",
-            },
-            self.shared.clone(),
-        ) {
-            Ok(window) => {
-                self.start_page = StartPage::Devices;
-                let sink = Arc::new(MainSink {
-                    shared: self.shared.clone(),
-                    window: window.clone(),
-                    hwnd: hwnd.0 as isize,
-                });
-                let scan = worker::spawn(self.shared.clone(), sink);
-                self.shared.set_worker(scan);
-                self.window = Some(window);
-                self.start_hidden = false;
-                note("窗口", "窗口已打开，扫描线程已启动");
+        ClientMessage::Command { id, name, args } => {
+            if remote::is_slow(&name) {
+                // 联网 / 等文件的命令另开线程：管道上的读线程不能跟着卡住，
+                // 否则轮询停摆，界面看起来就是卡死。
+                let shared = shared.clone();
+                let reply = reply.clone();
+                let spawned = std::thread::Builder::new()
+                    .name(String::from("ph-ipc-slow"))
+                    .spawn(move || {
+                        let message =
+                            result_message(id, remote::dispatch(&shared, hwnd, &name, &args));
+                        if let Some(handle) = reply.get() {
+                            let _ = handle.send(message);
+                        }
+                    });
+                return match spawned {
+                    Ok(_) => None,
+                    Err(error) => Some(result_message(
+                        id,
+                        Err(format!("命令线程起不来：{error}")),
+                    )),
+                };
             }
-            Err(e) => note("窗口", &format!("窗口打不开：{e}")),
+            Some(result_message(id, remote::dispatch(shared, hwnd, &name, &args)))
         }
+    }
+}
+
+/// 把命令结果包成一条回复。
+fn result_message(id: u64, result: Result<Option<Value>, String>) -> ServerMessage {
+    match result {
+        Ok(value) => ServerMessage::Result {
+            id,
+            ok: true,
+            error: None,
+            value,
+        },
+        Err(error) => ServerMessage::Result {
+            id,
+            ok: false,
+            error: Some(error),
+            value: None,
+        },
     }
 }
 
@@ -2182,7 +2339,7 @@ mod tests {
         );
     }
 
-    /// 托盘左键「打开软件界面」：只显示窗口、不切页，回到隐藏前的界面；
+    /// 托盘左键「打开软件界面」：不带页面参数，回到上次停留的界面；
     /// 托盘菜单的「主界面」仍固定回首页。
     #[test]
     fn tray_open_action_keeps_the_last_page() {
@@ -2195,13 +2352,15 @@ mod tests {
         let action = slice_between(main, "fn run_tray_action(", "fn show_last(");
         assert!(
             action.contains("self.show_last()"),
-            "「打开软件界面」必须走「只显示、不切页」的入口"
+            "「打开软件界面」必须走「不指定页面」的入口"
         );
-        assert!(!action.contains("show_page"), "切页就记不住上次界面");
 
         let last = slice_between(main, "fn show_last(", "fn peek_device(");
-        assert!(last.contains("window.show();"), "只显示窗口即可");
-        assert!(!last.contains("show_page"), "show_last 也不许切页");
+        assert!(
+            last.contains("self.open_ui(None)"),
+            "只显示界面、不指定页面，才能记住上次界面"
+        );
+        assert!(!last.contains("Some("), "show_last 不许指定页面");
 
         let menu_handler = slice_between(
             main,
@@ -2209,8 +2368,18 @@ mod tests {
             "HostAction::Continue",
         );
         assert!(
-            menu_handler.contains("show_page(\"devices\")"),
+            menu_handler.contains("open_ui(Some(StartPage::Devices.as_str()))"),
             "托盘菜单的「主界面」语义不变，仍回首页"
+        );
+
+        let page_arg = slice_between(main, "fn open_ui(", "fn spawn_ui(");
+        assert!(
+            page_arg.contains("self.shared.page()"),
+            "新拉起的界面进程要按主进程记下的页面恢复"
+        );
+        assert!(
+            page_arg.contains("UI_START_GUARD"),
+            "界面进程还在建窗口时不能再拉第二个"
         );
     }
 

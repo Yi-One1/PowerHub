@@ -61,6 +61,11 @@ pub enum ClientMessage {
     /// 用轮询而不是服务端主动推：主动推要在读线程阻塞时往同一管道写，
     /// 实测会互相卡住；请求-应答只有一条写入路径，稳定得多。
     Poll,
+    /// 界面换了页面。主进程记下来，下次新开界面进程就回到这一页。
+    Page {
+        /// 页面名（`devices` / `settings`）。
+        page: String,
+    },
 }
 
 /// 主进程发给界面进程的消息。
@@ -89,6 +94,10 @@ pub enum ServerMessage {
         /// 失败原因（成功时为 `None`）。
         #[serde(default)]
         error: Option<String>,
+        /// 返回值：改设置时是全量状态，检查更新时是更新信息，
+        /// 选数据目录时是选中的路径。
+        #[serde(default)]
+        value: Option<Value>,
     },
     /// 主进程要求界面切页（托盘菜单「设置」等）。
     Show {
@@ -248,6 +257,36 @@ impl Server {
         if let Ok(mut guard) = self.inner.connection.lock() {
             *guard = None;
         }
+    }
+
+    /// 拿一个可跨线程的发送端。
+    ///
+    /// 联网、等安装包这类慢命令不能在读线程上算完再回（会把同一连接上的轮询堵死），
+    /// 于是先返回 `None`，等慢线程算完再用这个句柄把结果补发回去。
+    #[must_use]
+    pub fn handle(&self) -> ReplyHandle {
+        ReplyHandle {
+            inner: self.inner.clone(),
+        }
+    }
+}
+
+/// 可跨线程的发送端。
+#[derive(Clone)]
+pub struct ReplyHandle {
+    inner: Arc<ServerInner>,
+}
+
+impl ReplyHandle {
+    /// 给界面推一条消息；没有连接返回 `false`。
+    pub fn send(&self, message: ServerMessage) -> bool {
+        let connection = self
+            .inner
+            .connection
+            .lock()
+            .ok()
+            .and_then(|guard| guard.clone());
+        connection.is_some_and(|connection| connection.send(&message).is_ok())
     }
 }
 
@@ -446,14 +485,14 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::<String>::new()));
         let seen_in_server = seen.clone();
         let _server = Server::start_at(&path, move |message| match message {
-            ClientMessage::Hello => None,
-            ClientMessage::Poll => None,
+            ClientMessage::Hello | ClientMessage::Poll | ClientMessage::Page { .. } => None,
             ClientMessage::Command { id, name, .. } => {
                 seen_in_server.lock().unwrap().push(name.clone());
                 Some(ServerMessage::Result {
                     id,
                     ok: true,
                     error: None,
+                    value: Some(serde_json::json!({"devices": []})),
                 })
             }
         })
@@ -474,10 +513,38 @@ mod tests {
             ServerMessage::Result {
                 id: 42,
                 ok: true,
-                error: None
+                error: None,
+                value: Some(serde_json::json!({"devices": []})),
             }
         );
         assert_eq!(seen.lock().unwrap().as_slice(), ["refresh_now"]);
+    }
+
+    /// 结果里的返回值可缺省（开关类命令不回东西），不能因此解析失败。
+    #[test]
+    fn result_value_is_optional() {
+        let back: ServerMessage =
+            serde_json::from_str(r#"{"type":"result","id":3,"ok":true}"#).unwrap();
+        assert_eq!(
+            back,
+            ServerMessage::Result {
+                id: 3,
+                ok: true,
+                error: None,
+                value: None
+            }
+        );
+    }
+
+    /// 界面切页上报也要能往返。
+    #[test]
+    fn page_message_roundtrip() {
+        let message = ClientMessage::Page {
+            page: String::from("settings"),
+        };
+        let text = serde_json::to_string(&message).unwrap();
+        assert!(text.contains("\"type\":\"page\""), "{text}");
+        assert_eq!(serde_json::from_str::<ClientMessage>(&text).unwrap(), message);
     }
 
     /// 服务端推送能到达客户端（应答路径与命令回包同一条）。

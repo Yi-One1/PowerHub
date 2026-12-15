@@ -54,6 +54,8 @@ Windows 11 桌面端的 2.4G 无线外设电量监测工具。常驻托盘，**�
 | 安装版 | `电量中枢PowerHub-v2.6.0-setup.exe` | 按当前用户安装，卸载项在「应用和功能」 |
 | 便携版 | `电量中枢PowerHub-v2.6.0-portable.exe` | 单文件运行，数据在 exe 同级 `data` |
 
+> 2.6.1 起发布资产带架构段，便携版改为 zip：GitHub 上的名字是 `PowerHub-v<版本>-x64-setup.exe` 与 `PowerHub-v<版本>-x64-portable.zip`（本地 `dist/` 里前面还有「电量中枢」中文名）。便携 zip 里是 `powerhub.exe` 加一份说明，解压即用，数据仍在同目录 `data`。
+
 1. 运行安装版或便携版；首次启动会在托盘出现设备图标。
 2. 如果图标在托盘溢出区，点任务栏的 `^` 展开。
 3. 右键图标进入主界面或设置；关闭行为可在「启动与关闭」里选「隐藏到托盘」或「退出程序」。
@@ -139,10 +141,17 @@ cargo tauri build             # 产出 NSIS 安装包（原始名）
 
 ```powershell
 pwsh -NoProfile -File build.ps1
-pwsh -NoProfile -File build.ps1 -LegacySetup   # 仅 2.2.0：额外生成旧客户端兼容包
+pwsh -NoProfile -File build.ps1 -CompatSetup   # 仅 2.6.1：额外生成一个无架构段的旧名安装包
 ```
 
-脚本会跑测试、构建、改名并放进 `dist/`。
+脚本会跑测试、构建、打包并把产物放进 `dist/`。发布资产命名：
+
+| 位置 | 名字 |
+|---|---|
+| `dist/` | `电量中枢PowerHub-v<版本>-x64-setup.exe` / `电量中枢PowerHub-v<版本>-x64-portable.zip` |
+| GitHub Release | `PowerHub-v<版本>-x64-setup.exe` / `PowerHub-v<版本>-x64-portable.zip`（上传时中文前缀被剥掉） |
+
+便携 zip 里是 `powerhub.exe` 与 `README.txt`，解压即用，不写注册表。
 
 ## 项目结构
 
@@ -178,10 +187,10 @@ PowerHub/
 
 - 版本唯一来源：`desktop/Cargo.toml` 的 workspace `version`；`tauri.conf.json` 的版本由单测锁死。
 - 语义化版本：不兼容变更 → MAJOR；向下兼容的新功能 → MINOR；向下兼容的修复 → PATCH。
-- 命名（2.2.0 起）：`电量中枢PowerHub-v<版本>-setup.exe` / `…-portable.exe`；GitHub 会自动去掉中文，线上名为 `PowerHub-v<版本>-setup.exe` 等。新更新器只识别短横线命名。
-- **不往资产名里加架构段**：更新器按 `PowerHub-v<版本>-setup.exe` 精确匹配，加了 `-x64` 老客户端就认不出新包；架构写在发布说明里（目前只有 x64）。
-- 2.2.0 额外上传一次 `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），供 2.1.0 旧客户端自动更新；2.2.1 起恢复只发短横线命名，不再生成下划线兼容包。
-- 发布流程：改版本 → `build.ps1`（仅 2.2.0 加 `-LegacySetup`）→ 提交并打 `v<版本>` tag → 用 `gh release create` 上传安装版、便携版（2.2.0 那次另加兼容包）；不生成 `.sha256`，哈希直接取 GitHub Release 资产的 digest。
+- 命名（2.6.1 起）：`电量中枢PowerHub-v<版本>-x64-setup.exe` / `…-x64-portable.zip`；GitHub 会自动去掉中文，线上名为 `PowerHub-v<版本>-x64-setup.exe` / `…-x64-portable.zip`，更新器按这个名字精确匹配。
+- 2.2.0～2.6.0 的资产名没有架构段（`PowerHub-v<版本>-setup.exe`）。2.6.1 起带 `-x64`，更新器同步改；发布 2.6.1 时额外上传一次无架构段的 `电量中枢PowerHub-v2.6.1-setup.exe`，让 2.6.0 的更新器也能直接升上来，之后不再产出旧名。
+- 2.2.0 额外上传过 `电量中枢PowerHub_v2.2.0_Setup.exe`（大写 `S`），供 2.1.0 旧客户端自动更新；2.2.1 起不再生成下划线兼容包。
+- 发布流程：改版本 → `build.ps1`（2.6.1 加 `-CompatSetup`）→ 提交并打 `v<版本>` tag → 用 `gh release create` 上传安装版、便携 zip（2.6.1 那次另加旧名安装包）；不生成 `.sha256`，哈希直接取 GitHub Release 资产的 digest。
 - 安装版判定：扫 `HKCU` / `HKLM` 的 `…\Uninstall`，`DisplayName` 含 `PowerHub` 或 `电量中枢`，且**任意一条** `InstallLocation`（去掉外层引号后）等于当前 exe 所在目录；不匹配就按便携版处理，只打开发布页。
 
 ## 已知限制

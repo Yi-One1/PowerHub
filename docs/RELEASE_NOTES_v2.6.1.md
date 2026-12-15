@@ -18,10 +18,15 @@
 
 ## 资产
 
-| 形态 | 文件名 |
-| --- | --- |
-| 安装版 | `电量中枢PowerHub-v2.6.1-setup.exe` |
-| 便携版 | `电量中枢PowerHub-v2.6.1-portable.exe` |
+| 形态 | `dist/` 里的名字 | GitHub Release 上的名字 |
+| --- | --- | --- |
+| 安装版 | `电量中枢PowerHub-v2.6.1-x64-setup.exe` | `PowerHub-v2.6.1-x64-setup.exe` |
+| 便携版（zip） | `电量中枢PowerHub-v2.6.1-x64-portable.zip` | `PowerHub-v2.6.1-x64-portable.zip` |
+| 旧名安装包（仅本次） | `电量中枢PowerHub-v2.6.1-setup.exe` | `PowerHub-v2.6.1-setup.exe` |
+
+命名规则：英文名 - `v` 版本 - 架构 - 形态。`dist/` 里前面多一段中文名，GitHub 上传时会剥掉中文。
+便携 zip 里是 `powerhub.exe` 与 `README.txt`，解压即用，数据在同目录 `data`。
+旧名安装包只为 2.6.0 及更早的更新器准备（它们只认 `PowerHub-v<版本>-setup.exe`），下一个版本不再提供。
 
 ## 测试
 

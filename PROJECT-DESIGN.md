@@ -175,5 +175,7 @@
 | 浮层提示 | 浮层里没有「进设置」这条路径，`body.peek .card-hint` 直接 `display: none` |
 | 托盘动作说明 | 两行不写说明小字：单击延迟 / 双击即时属实现细节，界面上不解释。`Row.description` 传空串即整行不渲染 `<small>` |
 | 快捷方式名 | 内部名（productName、安装目录、卸载注册表键、更新器匹配名）保持 `PowerHub`，只改用户看得见的名字：`nsis/hooks.nsh` 在 POSTINSTALL（静默 / 被动 / 升级）与完成页动作（图形安装）后把 `PowerHub.lnk` 改名「电量中枢PowerHub」，并把卸载注册表键的 `DisplayName` 覆盖为「电量中枢PowerHub」（与快捷方式同名，都不留空格）（键路径不动，卸载照原路走）；PREUNINSTALL 清掉中文名 `.lnk`。hooks 存 UTF-8 BOM，makensis 才认中文 |
+| 发布资产命名 | 「英文名-v版本-架构-形态」：`dist/` 里 `电量中枢PowerHub-v2.6.1-x64-setup.exe` / `…-x64-portable.zip`，GitHub 剥掉中文后是 `PowerHub-v2.6.1-x64-setup.exe` / `…-x64-portable.zip`。更新器 `Policy` 增加 `arch` 字段按新名精确匹配；2.6.1 额外发一次无架构段旧名包给 ≤2.6.0 的更新器，之后不再产出 |
+| 便携版形态 | 由单 exe 改成 zip（根目录 `powerhub.exe` + `README.txt`，无子文件夹）：解压即用、数据落在同目录 `data`、不写注册表；更新器仍只自动替换安装版，便携版只打开发布页 |
 
 2.6.1 未新增 §0.1 数值例外。四条需求按四组落地，每组一次提交、各补测试；验收单见 [`docs/ACCEPTANCE_2.6.1.md`](docs/ACCEPTANCE_2.6.1.md)。

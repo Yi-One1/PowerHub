@@ -12,7 +12,7 @@
 | 测试 | `cargo test --workspace` **323 项**（ph-app 115 / ph-core 45 / ph-hid 59 / ph-monitor 37 / ph-shell 67）；clippy 无警告 |
 | 发布 | 2.6.1 尚未发布（没有 tag、没有 Release、`dist/` 未打包）；线上仍是 tag `v2.6.0` |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗（可改名）、六点手柄拖动排序；24 小时电量曲线；自绘 Direct2D 托盘菜单；设备状态浮层（360×210 透明置顶小窗，只出卡片） |
-| 产物 | `dist/电量中枢PowerHub-v2.6.0-setup.exe`（1,314,230 字节）/ `-portable.exe`（3,518,976 字节）；2.6.1 安装包已构建在 `desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/PowerHub_2.6.1_x64-setup.exe`（1,314,430 字节），未进 `dist/` |
+| 产物 | 2.6.1 已进 `dist/`：`电量中枢PowerHub-v2.6.1-x64-setup.exe`（1,315,106 字节）/ `-x64-portable.zip`（1,557,826 字节）/ 旧名兼容包 `电量中枢PowerHub-v2.6.1-setup.exe`（1,315,106 字节）；2.6.0 的 `-v2.6.0-setup.exe` / `-v2.6.0-portable.exe` 仍留在 `dist/`，未发布 |
 | 历史包 | `dist/历史版本/` 保留 v1.7.0 起的全部安装版 / 便携版（含 v2.5.0） |
 | 启动 | 右键 `1. 一键启动预览.ps1` →「使用 PowerShell 运行」；中文提示；只编译调试版、不打包 |
 
@@ -26,6 +26,10 @@
 | 2 | #3 浮层去壳：`build_peek_window` 加 `transparent(true)` + `shadow(false)`；`html.peek`/`body.peek` 底色透明、`padding` 归零、`.device-grid` 用 `fixed; inset: 0` 铺满；`body.peek .card-hint` 隐藏 | `6eeaf38` |
 | 3 | #4 设置收字：托盘单击 / 双击两行 `description` 置空，预览夹具同步清空 | `5790d99` |
 | 4 | #2 快捷方式名：新增 `nsis/hooks.nsh`（POSTINSTALL / 完成页 / PREUNINSTALL 三处改名与清理），接入 `installerHooks`，hooks 存 UTF-8 BOM | `3fbe98b` |
+
+| 5 | #5 卸载项名：`NSIS_HOOK_POSTINSTALL` 覆盖 `DisplayName` | `ae9b672` |
+| 6 | 名称统一：快捷方式与卸载项都写「电量中枢PowerHub」（无空格） | `3d644dd` |
+| 7 | #6 发布资产命名：`Policy.arch` + 新名精确匹配；`build.ps1` 打包便携 zip、`-CompatSetup` 产旧名包 | `8a857e9` |
 
 第一轮验收整改（2026-12-15）：用户要求「设置 → 应用 → 安装的应用」里的卸载项也叫中文名。官方那段写的是 `WriteRegStr ... "DisplayName" "${PRODUCTNAME}"`，改法是在 `NSIS_HOOK_POSTINSTALL` 里覆盖 `DisplayName` 为「电量中枢PowerHub」（与快捷方式同名、不带空格）——卸载注册表键路径仍是英文名，升级与卸载不换路；契约测试加一条断言。
 
@@ -116,7 +120,7 @@
   若 `cargo` 不在 PATH 里，用装了 Rust 的那台机器上的 `cargo\bin` 绝对路径，别把本机路径写进仓库。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口；`--id <设备 id>` 单台。
 - **启动**：右键仓库根 `1. 一键启动预览.ps1`，或 `cargo run -p ph-app --bin powerhub`；`--main` / `--settings` 指定启动页。
-- **打包**：仓库根 `pwsh -NoProfile -File build.ps1`（全量测试 + 构建 + 改名进 `dist/`）；原始 NSIS 产物在 `desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。
+- **打包**：仓库根 `pwsh -NoProfile -File build.ps1`（全量测试 + 构建 + 打包进 `dist/`：`电量中枢PowerHub-v<版本>-x64-setup.exe` 与 `…-x64-portable.zip`；2.6.1 加 `-CompatSetup` 另出旧名安装包）；原始 NSIS 产物在 `desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。便携 zip 里是 `powerhub.exe` + `README.txt`，由脚本现场生成，不手工维护。
 - **改前端后必须重新构建**：`build.rs` 跟踪 `ui/dist`，安装包资源是编译期嵌入的；只替换 exe 旁的文件不会生效。
 - **界面预览**：`pwsh -NoProfile -File scripts\preview-shot.ps1 -Out .screenshots\preview.png`（深色加 `-Theme dark`，`-Page settings`，`-Click "<选择器>"`，`-Drag "<id>,<dx>,<dy>"`，`-Hold` 只拖不松手）。
   拖动那组必须配 `-Width 920 -Height 640 -Scale 1`，否则无头模式滚动条会把网格挤成单列，看起来像「拖动失效」；<10 KB 判白屏失败。
@@ -168,7 +172,8 @@
 | `progress.md` | 「当前状态」改 2.6.1 待验收；新增第二节记录四组提交、浮层核对方式、安装包实测结果；后续节次顺次后移 |
 | `PROJECT-DESIGN.md` | 新增第十二节：版本号字体、浮层窗口与提示、托盘动作说明、快捷方式中文名四条口径 |
 | `docs/ACCEPTANCE_2.6.1.md` | 新建：20 步验收单（四组 + 回归 + 已知取舍），标出【真机】与安装包路径 |
-| `docs/RELEASE_NOTES_v2.6.1.md` | 新建：用户可见变化、兼容性、资产名 |
+| `docs/RELEASE_NOTES_v2.6.1.md` | 新建：用户可见变化、兼容性、资产名（含架构段与便携 zip、旧名兼容包） |
+| `build.ps1` | 命名改「英文名-v版本-架构-形态」，便携版打 zip（`powerhub.exe` + `README.txt`），`-LegacySetup` 换成 `-CompatSetup` |
 | `scripts/fixtures/preview-state.json` | 托盘两行 `description` 置空、版本号改 2.6.1 |
 
 ## 九、仓库体检与清理清单

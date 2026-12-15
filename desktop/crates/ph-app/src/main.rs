@@ -919,12 +919,14 @@ mod tests {
         let hooks = include_str!("../nsis/hooks.nsh");
         for needle in [
             "!define SHORTCUT_NAME \"电量中枢PowerHub\"",
+            "!define PRODUCT_DISPLAY_NAME \"电量中枢 PowerHub\"",
             "IfFileExists \"$DESKTOP\\${SHORTCUT_OLD}.lnk\"",
             "Rename \"$DESKTOP\\${SHORTCUT_OLD}.lnk\" \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
             "Rename \"$SMPROGRAMS\\${SHORTCUT_OLD}.lnk\" \"$SMPROGRAMS\\${SHORTCUT_NAME}.lnk\"",
             "Delete \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
             "Call CreateOrUpdateDesktopShortcut",
             "!macro NSIS_HOOK_POSTINSTALL",
+            "WriteRegStr SHCTX \"${UNINSTKEY}\" \"DisplayName\" \"${PRODUCT_DISPLAY_NAME}\"",
             "!macro NSIS_HOOK_PREFINISHPAGE",
             "!undef MUI_FINISHPAGE_SHOWREADME_FUNCTION",
             "!macro NSIS_HOOK_PREUNINSTALL",

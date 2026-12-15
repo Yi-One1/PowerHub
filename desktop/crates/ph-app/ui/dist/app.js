@@ -1,5 +1,6 @@
 /* 电量中枢 PowerHub —— 主界面与设置页 */
 
+
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => Array.from(root.querySelectorAll(selector));
 
@@ -47,6 +48,8 @@ let settingsRowElements = new Map();
 let colorTimers = new Map();
 let errorTimer = 0;
 let nativeDark = null;
+/* 已经同步给窗口的皮肤（主题/主题色）：没有变化就不必再发一次 IPC。 */
+let appliedSkin = null;
 /* 卡片底色 / 墨色的探针缓存：theme + accent 变了才重建。 */
 let cardPaint = null;
 const COLOR_DEBOUNCE_MS = 350;
@@ -64,6 +67,8 @@ async function init() {
   }
   const startupPage = window.__POWERHUB_START_PAGE__;
   applyTheme();
+  /* 首帧就落到启动页：等 get_state 回来再切，会先闪一下首页。 */
+  switchPage(startupPage === "settings" ? "settings" : "devices");
   window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyTheme);
   bindWindowControls();
   bindTitlebarUpdate();
@@ -84,10 +89,11 @@ async function init() {
   await listen("powerhub:close-exit", () => openQuitConfirm());
   try {
     render(await invoke("get_state"));
-    if (startupPage === "settings") switchPage("settings");
   } catch (error) {
     flashError(`读取状态失败：${error}`);
   }
+  /* 页面已经画好，通知主进程可以把窗口露出来了：先显示会露出一块白底。 */
+  invoke("ui_ready").catch(() => {});
 }
 
 /* ---------- 设备状态浮层 ---------- */
@@ -111,8 +117,16 @@ async function initPeek() {
     if (event && event.payload) renderPeek(event.payload);
   });
   await listen("powerhub:peek", () => {
-    refreshPeek();
+    void showPeekCard();
   });
+  /* 页面就绪：主进程可以放心发「要弹哪台」了，早发会丢。 */
+  invoke("peek_loaded").catch(() => {});
+}
+
+/* 卡片要「先换内容再出现」：先显示会露出上一台的状态，或者一块白底。 */
+async function showPeekCard() {
+  await refreshPeek();
+  invoke("peek_ready").catch(() => {});
 }
 
 async function refreshPeek() {
@@ -1465,10 +1479,19 @@ function applyTheme() {
   // 换主题或换主题色都会换掉卡片底色，探针缓存跟着失效。
   if (cardPaint && cardPaint.signature !== `${theme}/${accent}`) cardPaint = null;
   const isDark = theme === "dark";
-  if (isDark !== nativeDark) {
-    nativeDark = isDark;
-    invoke("set_window_theme", { dark: isDark }).catch(() => { nativeDark = null; });
-  }
+  const skin = `${theme}/${accent}`;
+  if (skin === appliedSkin && isDark === nativeDark) return;
+  appliedSkin = skin;
+  nativeDark = isDark;
+  /* 窗口底色跟着页面走：系统默认是白底，换主题重绘的那一瞬会闪白。
+     透明浮层没有底色，传 null。 */
+  const background = PEEK_MODE
+    ? null
+    : getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  invoke("set_window_theme", { dark: isDark, background }).catch(() => {
+    appliedSkin = null;
+    nativeDark = null;
+  });
 }
 
 /* ---------- 渲染 ---------- */

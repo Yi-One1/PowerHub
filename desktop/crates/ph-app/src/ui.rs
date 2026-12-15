@@ -3,16 +3,26 @@
 //! # 为什么单独一个进程
 //!
 //! 常驻内存的大头是 WebView2。界面独立成进程后，关窗 = 这个进程退出，
-//! 网页内核随之全部释放；托盘与设备监测留在主进程，常驻只剩纯 Rust 那一档。
+//! 网页内核随之释放；托盘与设备监测留在主进程，常驻只剩纯 Rust 那一档。
 //!
 //! # 与主进程怎么说话
 //!
 //! 一条命名管道（[`ph_shell::ipc`]）：命令转发过去、状态每 300ms 拉一次；
 //! 主进程反过来能要求切页、弹设备卡片或退出。界面这边**不碰任何配置文件**，
 //! 也就不可能在退出时留下写了一半的偏好。
+//!
+//! # 读与轮询分开
+//!
+//! 收消息单独一条线程（阻塞读，收到就处理），发轮询是另一条线程。
+//! 合成一条的话，点托盘后的卡片要等当前这轮轮询睡醒才处理，最长拖 300ms。
+//!
+//! # 「先画好再显示」
+//!
+//! 新起的窗口如果先显示再加载网页，用户会看到一块白底。所以主窗口与设备卡片
+//! 都先建成隐藏的，等前端报「画好了」（`ui_ready` / `peek_ready`）再显示。
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -41,8 +51,17 @@ const POLL_INTERVAL: Duration = Duration::from_millis(300);
 /// 等主进程开好管道的上限（主进程要先建宿主窗口再监听）。
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// 等一条命令的结果上限。
+/// 等一条命令结果的上限。
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// 前端这么久还没报「画好了」就强制显示窗口：宁可闪一下，也不能留个看不见的进程。
+const READY_FALLBACK: Duration = Duration::from_secs(8);
+
+/// 卡片收起后再等这么久才退出：期间可能又点了另一台设备。
+const CARD_LINGER: Duration = Duration::from_millis(900);
+
+/// 只弹卡片的进程，卡片一直没弹出来时的兜底时长（WebView2 冷启动要一两秒）。
+const CARD_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// 一条命令的回复：`Ok(None)` 表示命令没有返回值。
 type Reply = Result<Option<Value>, String>;
@@ -53,7 +72,7 @@ type Pending = Mutex<HashMap<u64, mpsc::Sender<Reply>>>;
 /// 与主进程的连接。
 ///
 /// 一条连接上混着三类消息：轮询回来的状态、命令的回复、主进程的要求（切页 / 浮层 / 退出）。
-/// 所以读只在轮询线程里做，回复按请求编号分发回各自的等待者。
+/// 所以读只在收消息线程里做，回复按请求编号分发回各自的等待者。
 pub struct Link {
     client: Client,
     /// 最近一次轮询拿到的状态。
@@ -77,7 +96,7 @@ impl Link {
         }
     }
 
-    /// 最近一次状态（界面上所有命令的返回值都从主进程来，这里只给兜底）。
+    /// 最近一次状态（命令的返回值都从主进程来，这里只给兜底）。
     #[must_use]
     pub fn state(&self) -> Value {
         self.state
@@ -134,7 +153,17 @@ impl Link {
         });
     }
 
-    /// 断开与主进程的连接标记（退出时不再等回复）。
+    /// 告诉主进程「界面已经画好了，可以把待补弹的卡片发过来了」。
+    pub fn announce_ready(&self) {
+        let _ = self.send(&ClientMessage::Ready);
+    }
+
+    /// 拉一轮状态。
+    fn poll(&self) -> Result<(), String> {
+        self.send(&ClientMessage::Poll)
+    }
+
+    /// 不再等某个请求的回复（退出与超时路径用）。
     fn forget(&self, id: u64) {
         let mut pending = self
             .pending
@@ -158,7 +187,10 @@ impl Link {
     /// 轮询 3 次/秒，但状态只在扫描完或改过设置时才变：不比较的话，
     /// 页面会每秒被重绘三遍，拖卡片、改名字这种手头操作都会被掀掉。
     fn set_state(&self, state: Value) -> bool {
-        let mut slot = self.state.lock().unwrap_or_else(|error| error.into_inner());
+        let mut slot = self
+            .state
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
         if *slot == state {
             return false;
         }
@@ -187,6 +219,173 @@ impl Link {
     }
 }
 
+/// 界面进程的进程级状态。
+///
+/// 除了连接，还要记住「这个进程是被叫来干什么的」：正常打开时该显示主窗口；
+/// 只为了弹一张卡片时（`--hidden`）主窗口一直藏着，卡片收起后就该退出。
+pub struct Ui {
+    /// 与主进程的连接。
+    link: Link,
+    /// 拉起时是否要显示主窗口。
+    show_main: bool,
+    /// 主窗口是否已经显示过。
+    main_shown: AtomicBool,
+    /// 浮层页面是否加载完（没加载完先发事件会丢）。
+    peek_loaded: AtomicBool,
+    /// 卡片是否成功显示过。
+    card_seen: AtomicBool,
+    /// 卡片收起的时间；`None` 表示当前没在收起状态。
+    card_hidden_at: Mutex<Option<Instant>>,
+    /// 进程启动时间（卡片一直没弹出来时的兜底参考）。
+    started: Instant,
+}
+
+impl Ui {
+    fn new(link: Link, show_main: bool) -> Self {
+        Self {
+            link,
+            show_main,
+            main_shown: AtomicBool::new(false),
+            peek_loaded: AtomicBool::new(false),
+            card_seen: AtomicBool::new(false),
+            card_hidden_at: Mutex::new(None),
+            started: Instant::now(),
+        }
+    }
+
+    /// 与主进程的连接。
+    #[must_use]
+    pub const fn link(&self) -> &Link {
+        &self.link
+    }
+
+    /// 主窗口首帧画好了：该显示就显示，永远不显示的就标记为已处理。
+    pub fn main_ready(&self, app: &AppHandle) {
+        if !self.show_main {
+            return;
+        }
+        self.show_main_window(app);
+    }
+
+    /// 显示主窗口并置前（托盘「打开软件界面」也走这里）。
+    pub fn show_main_window(&self, app: &AppHandle) {
+        if self.main_shown.swap(true, Ordering::SeqCst) {
+            // 已经显示过：还是要置前，但不用再走一遍显示流程。
+            self.focus_main(app);
+            return;
+        }
+        let app = app.clone();
+        let _ = app.clone().run_on_main_thread(move || {
+            let Some(window) = app.get_webview_window(LABEL) else {
+                logging::note(ph_core::LOG_FILE_NAME, "界面", "主窗口不存在，忽略显示请求");
+                return;
+            };
+            let _ = window.show();
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        });
+    }
+
+    /// 只是把窗口叫到前面（不改变显示状态）。
+    fn focus_main(&self, app: &AppHandle) {
+        let app = app.clone();
+        let _ = app.clone().run_on_main_thread(move || {
+            if let Some(window) = app.get_webview_window(LABEL) {
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        });
+    }
+
+    /// 主窗口是否已经显示过。
+    fn main_shown(&self) -> bool {
+        self.main_shown.load(Ordering::SeqCst)
+    }
+
+    /// 浮层页面加载完了：之前没送出去的那张卡片现在可以送了。
+    pub fn peek_loaded(&self, app: &AppHandle) {
+        self.peek_loaded.store(true, Ordering::SeqCst);
+        self.deliver_peek(app);
+    }
+
+    /// 有卡片要弹且浮层页面就绪时，通知前端去画。
+    pub fn deliver_peek(&self, app: &AppHandle) {
+        if !self.peek_loaded.load(Ordering::SeqCst) {
+            return;
+        }
+        let Some(device) = self.link.peek_id() else {
+            return;
+        };
+        let _ = app.emit("powerhub:peek", device);
+    }
+
+    /// 卡片画好了：定位到光标旁边显示。前端渲染完才调这里，所以不会露出旧内容。
+    pub fn card_ready(&self, app: &AppHandle) {
+        self.card_seen.store(true, Ordering::SeqCst);
+        *self
+            .card_hidden_at
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = None;
+        let app = app.clone();
+        let _ = app.clone().run_on_main_thread(move || {
+            let Some(window) = app.get_webview_window(PEEK_LABEL) else {
+                logging::note(ph_core::LOG_FILE_NAME, "浮层", "设备状态浮层窗口不存在，已跳过");
+                return;
+            };
+            let (cursor_x, cursor_y) = ph_shell::cursor::point();
+            let (left, top, right, bottom) = ph_shell::cursor::work_area();
+            let size = window
+                .outer_size()
+                .unwrap_or(PhysicalSize::new(PEEK_WIDTH, PEEK_HEIGHT));
+            let width = i32::try_from(size.width).unwrap_or(i32::try_from(PEEK_WIDTH).unwrap_or(340));
+            let height =
+                i32::try_from(size.height).unwrap_or(i32::try_from(PEEK_HEIGHT).unwrap_or(214));
+            let gap = 12;
+            // 默认出现在光标右下；右边或下边放不开就翻到反方向，最后再夹进可用区。
+            let mut x = cursor_x + gap;
+            let mut y = cursor_y + gap;
+            if x + width > right {
+                x = cursor_x - width - gap;
+            }
+            if y + height > bottom {
+                y = cursor_y - height - gap;
+            }
+            let x = x.clamp(left, (right - width).max(left));
+            let y = y.clamp(top, (bottom - height).max(top));
+            let _ = window.set_position(PhysicalPosition::new(x, y));
+            let _ = window.show();
+            let _ = window.set_focus();
+        });
+    }
+
+    /// 卡片收起了（失焦或主动隐藏）。
+    fn card_hidden(&self) {
+        *self
+            .card_hidden_at
+            .lock()
+            .unwrap_or_else(|error| error.into_inner()) = Some(Instant::now());
+    }
+
+    /// 只弹卡片的进程该不该退出：主窗口没显示过、卡片收起超过 [`CARD_LINGER`]。
+    ///
+    /// 留这段等待是为了「点 A 再点 B」：点第二枚图标时卡片先收起，
+    /// 新的卡片要一两百毫秒才渲染好，不能在这中间把进程送走。
+    fn should_quit(&self) -> bool {
+        if self.show_main || self.main_shown() {
+            return false;
+        }
+        if !self.card_seen.load(Ordering::SeqCst) {
+            // 卡片一次都没弹出来：给足冷启动时间，超时才退。
+            return self.started.elapsed() >= CARD_TIMEOUT;
+        }
+        let hidden = *self
+            .card_hidden_at
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        hidden.is_some_and(|at| at.elapsed() >= CARD_LINGER)
+    }
+}
+
 /// 关窗时该做什么。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum CloseAction {
@@ -207,17 +406,19 @@ fn close_action(state: &Value) -> CloseAction {
 
 /// 跑起界面进程。返回即事件循环结束（关窗或主进程要求退出）。
 ///
+/// `show_main = false`（`--hidden`）表示这次只为弹一张卡片，主窗口先藏着。
+///
 /// # Errors
 ///
 /// 连不上主进程的管道，或窗口建不出来。
-pub fn run(start_page: &str) -> Result<(), String> {
+pub fn run(start_page: &str, show_main: bool) -> Result<(), String> {
     let client = Client::connect(CONNECT_TIMEOUT)?;
-    let link = Arc::new(Link::new(client));
-    let link_in_setup = link.clone();
+    let ui = Arc::new(Ui::new(Link::new(client), show_main));
+    let ui_in_setup = ui.clone();
     let start = start_page.to_string();
 
     tauri::Builder::default()
-        .manage(link)
+        .manage(ui)
         .invoke_handler(tauri::generate_handler![
             crate::commands::get_state,
             crate::commands::peek_state,
@@ -242,17 +443,26 @@ pub fn run(start_page: &str) -> Result<(), String> {
             crate::commands::reset_data_dir,
             crate::commands::clear_cache,
             crate::commands::report_page,
+            crate::commands::ui_ready,
+            crate::commands::peek_loaded,
+            crate::commands::peek_ready,
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
-            match build_main_window(&handle, &start, link_in_setup.clone()) {
+            match build_main_window(&handle, &start, ui_in_setup.clone()) {
                 Ok(_) => {
                     build_peek_window(&handle);
-                    spawn_poller(handle, link_in_setup.clone());
+                    spawn_reader(handle.clone(), ui_in_setup.clone());
+                    spawn_poller(handle.clone(), ui_in_setup.clone());
+                    spawn_ready_guard(handle, ui_in_setup.clone());
                     logging::note(
                         ph_core::LOG_FILE_NAME,
                         "界面",
-                        "窗口已建好，开始轮询主进程",
+                        if ui_in_setup.show_main {
+                            "窗口已建好，等前端画好后显示"
+                        } else {
+                            "窗口已建好（只为弹卡片），等前端画好后弹卡片"
+                        },
                     );
                     Ok(())
                 }
@@ -269,8 +479,8 @@ pub fn run(start_page: &str) -> Result<(), String> {
             }
             api.prevent_close();
             let app = window.app_handle();
-            let link = app.state::<Arc<Link>>().inner().clone();
-            match close_action(&link.state()) {
+            let ui = app.state::<Arc<Ui>>().inner().clone();
+            match close_action(&ui.link().state()) {
                 CloseAction::ConfirmExit => {
                     logging::note(
                         ph_core::LOG_FILE_NAME,
@@ -295,11 +505,11 @@ pub fn run(start_page: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// 建主窗口；`link` 用于窗口获得焦点时静默查一次更新。
+/// 建主窗口。**先建成隐藏的**：网页画好之后由 `ui_ready` 显示，避免露白底。
 fn build_main_window(
     app: &AppHandle,
     start_page: &str,
-    link: Arc<Link>,
+    ui: Arc<Ui>,
 ) -> Result<WebviewWindow, String> {
     let script = format!(
         "window.__POWERHUB_START_PAGE__ = {};",
@@ -316,28 +526,28 @@ fn build_main_window(
     .min_inner_size(720.0, 520.0)
     .center()
     .decorations(false)
-    .visible(true)
+    .visible(false)
     .build()
     .map_err(|error| format!("窗口创建失败：{error}"))?;
 
-    let _ = window.set_focus();
-    let link_for_focus = link.clone();
     window.on_window_event(move |event| {
         if matches!(event, WindowEvent::Focused(true)) {
-            check_update_quietly(link_for_focus.clone());
+            ui.check_update_quietly();
         }
     });
-    check_update_quietly(link);
     Ok(window)
 }
 
-/// 后台检查更新。窗口打开/获得焦点时调用，失败不会弹任何东西。
-fn check_update_quietly(link: Arc<Link>) {
-    let _ = std::thread::Builder::new()
-        .name(String::from("ph-ui-update"))
-        .spawn(move || {
-            let _ = link.invoke("check_update", json!({"force": false}));
-        });
+impl Ui {
+    /// 后台查一次更新；失败不弹任何东西。
+    fn check_update_quietly(self: &Arc<Self>) {
+        let ui = self.clone();
+        let _ = std::thread::Builder::new()
+            .name(String::from("ph-ui-update"))
+            .spawn(move || {
+                let _ = ui.link.invoke("check_update", json!({"force": false}));
+            });
+    }
 }
 
 /// 建一个隐藏的设备状态浮层：与主界面同一份页面，靠初始化脚本切成浮层模式。
@@ -366,6 +576,9 @@ fn build_peek_window(app: &AppHandle) {
             window.on_window_event(move |event| {
                 if matches!(event, WindowEvent::Focused(false)) {
                     let _ = handle.hide();
+                    if let Some(ui) = handle.try_state::<Arc<Ui>>() {
+                        ui.card_hidden();
+                    }
                 }
             });
         }
@@ -377,172 +590,127 @@ fn build_peek_window(app: &AppHandle) {
     }
 }
 
-/// 轮询线程：每 `POLL_INTERVAL` 拉一次状态，顺带处理插进来的消息。
-fn spawn_poller(app: AppHandle, link: Arc<Link>) {
+/// 收消息线程：阻塞读，收到就处理。点托盘后的卡片靠它立刻反应。
+fn spawn_reader(app: AppHandle, ui: Arc<Ui>) {
     let _ = std::thread::Builder::new()
-        .name(String::from("ph-ui-poll"))
+        .name(String::from("ph-ui-read"))
         .spawn(move || loop {
-            let round = Instant::now();
-            if let Err(error) = poll_once(&app, &link) {
+            let message = match ui.link.next() {
+                Ok(Some(message)) => message,
+                Ok(None) => {
+                    logging::note(ph_core::LOG_FILE_NAME, "界面", "主进程已关闭管道，界面进程退出");
+                    app.exit(0);
+                    return;
+                }
+                Err(error) => {
+                    logging::note(
+                        ph_core::LOG_FILE_NAME,
+                        "界面",
+                        &format!("读主进程消息失败（{error}），界面进程退出"),
+                    );
+                    app.exit(0);
+                    return;
+                }
+            };
+            if let Err(reason) = handle_message(&app, &ui, message) {
                 logging::note(
                     ph_core::LOG_FILE_NAME,
                     "界面",
-                    &format!("与主进程的连接结束（{error}），界面进程退出"),
+                    &format!("{reason}，界面进程退出"),
                 );
                 app.exit(0);
                 return;
             }
-            let spent = round.elapsed();
-            if spent < POLL_INTERVAL {
-                std::thread::sleep(POLL_INTERVAL - spent);
-            }
         });
 }
 
-/// 拉一轮状态，并处理这一轮里混进来的消息。
-fn poll_once(app: &AppHandle, link: &Link) -> Result<(), String> {
-    link.send(&ClientMessage::Poll)?;
-    loop {
-        match link.next()? {
-            None => return Err(String::from("主进程已关闭管道")),
-            Some(ServerMessage::State { state, quit }) => {
-                if link.set_state(state.clone()) {
-                    let _ = app.emit("powerhub:state", state);
-                }
-                if quit {
-                    return Err(String::from("主进程要求退出"));
-                }
-                return Ok(());
+/// 处理主进程发来的一条消息；`Err` 表示该退出了。
+fn handle_message(app: &AppHandle, ui: &Arc<Ui>, message: ServerMessage) -> Result<(), String> {
+    match message {
+        ServerMessage::State { state, quit } => {
+            if ui.link.set_state(state.clone()) {
+                let _ = app.emit("powerhub:state", state);
             }
-            Some(ServerMessage::Welcome { .. }) => {}
-            Some(ServerMessage::Result {
-                id,
-                ok,
-                error,
-                value,
-            }) => {
-                let result = if ok {
-                    Ok(value)
-                } else {
-                    Err(error.unwrap_or_else(|| String::from("命令执行失败")))
-                };
-                link.resolve(id, result);
+            if quit {
+                return Err(String::from("主进程要求退出"));
             }
-            Some(ServerMessage::Show { page }) => focus_main_window(app, page),
-            Some(ServerMessage::Peek { device }) => show_peek(app, link, &device),
-            Some(ServerMessage::Quit) => return Err(String::from("主进程要求退出")),
         }
+        ServerMessage::Welcome { .. } => {}
+        ServerMessage::Result {
+            id,
+            ok,
+            error,
+            value,
+        } => {
+            let result = if ok {
+                Ok(value)
+            } else {
+                Err(error.unwrap_or_else(|| String::from("命令执行失败")))
+            };
+            ui.link.resolve(id, result);
+        }
+        ServerMessage::Show { page } => {
+            ui.show_main_window(app);
+            if let Some(page) = page {
+                let _ = app.emit("powerhub:page", page);
+            }
+        }
+        ServerMessage::Peek { device } => {
+            ui.link.set_peek(&device);
+            ui.deliver_peek(app);
+        }
+        ServerMessage::Quit => return Err(String::from("主进程要求退出")),
     }
+    Ok(())
 }
 
-/// 把主窗口叫到前面；`page` 有值再切页。
-///
-/// 托盘点「打开软件界面」时窗口往往被别的窗口挡着：只发一条切页消息，
-/// 用户会觉得「点了没反应」。所以这里先显示、取消最小化、置前，最后才切页。
-fn focus_main_window(app: &AppHandle, page: Option<String>) {
-    let app = app.clone();
-    let _ = app.clone().run_on_main_thread(move || {
-        let Some(window) = app.get_webview_window(LABEL) else {
-            logging::note(
-                ph_core::LOG_FILE_NAME,
-                "界面",
-                "主窗口不存在，忽略显示请求",
-            );
-            return;
-        };
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
-        if let Some(page) = page {
-            let _ = app.emit("powerhub:page", page);
-        }
-    });
+/// 轮询线程：每 `POLL_INTERVAL` 拉一次状态；只弹卡片的进程在这里收尾。
+fn spawn_poller(app: AppHandle, ui: Arc<Ui>) {
+    let _ = std::thread::Builder::new()
+        .name(String::from("ph-ui-poll"))
+        .spawn(move || loop {
+            if ui.should_quit() {
+                logging::note(
+                    ph_core::LOG_FILE_NAME,
+                    "界面",
+                    "卡片已收起且没有别的窗口，界面进程退出",
+                );
+                app.exit(0);
+                return;
+            }
+            if let Err(error) = ui.link.poll() {
+                logging::note(
+                    ph_core::LOG_FILE_NAME,
+                    "界面",
+                    &format!("与主进程的连接断了（{error}），界面进程退出"),
+                );
+                app.exit(0);
+                return;
+            }
+            std::thread::sleep(POLL_INTERVAL);
+        });
 }
 
-/// 在光标旁弹出某台设备的卡片。
-fn show_peek(app: &AppHandle, link: &Link, device: &str) {
-    link.set_peek(device);
-    let app = app.clone();
-    let device = device.to_string();
-    let _ = app.clone().run_on_main_thread(move || {
-        let Some(window) = app.get_webview_window(PEEK_LABEL) else {
-            logging::note(
-                ph_core::LOG_FILE_NAME,
-                "浮层",
-                "设备状态浮层窗口不存在，已跳过",
-            );
-            return;
-        };
-        let _ = window.emit("powerhub:peek", device);
-
-        let (cursor_x, cursor_y) = ph_shell::cursor::point();
-        let (left, top, right, bottom) = ph_shell::cursor::work_area();
-        let size = window
-            .outer_size()
-            .unwrap_or(PhysicalSize::new(PEEK_WIDTH, PEEK_HEIGHT));
-        let width = i32::try_from(size.width).unwrap_or(i32::try_from(PEEK_WIDTH).unwrap_or(340));
-        let height =
-            i32::try_from(size.height).unwrap_or(i32::try_from(PEEK_HEIGHT).unwrap_or(214));
-        let gap = 12;
-        // 默认出现在光标右下；右边或下边放不开就翻到反方向，最后再夹进可用区。
-        let mut x = cursor_x + gap;
-        let mut y = cursor_y + gap;
-        if x + width > right {
-            x = cursor_x - width - gap;
-        }
-        if y + height > bottom {
-            y = cursor_y - height - gap;
-        }
-        let x = x.clamp(left, (right - width).max(left));
-        let y = y.clamp(top, (bottom - height).max(top));
-        let _ = window.set_position(PhysicalPosition::new(x, y));
-        let _ = window.show();
-        let _ = window.set_focus();
-    });
+/// 兜底：前端迟迟不报「画好了」时也把主窗口显示出来。
+fn spawn_ready_guard(app: AppHandle, ui: Arc<Ui>) {
+    let _ = std::thread::Builder::new()
+        .name(String::from("ph-ui-guard"))
+        .spawn(move || {
+            std::thread::sleep(READY_FALLBACK);
+            if ui.show_main && !ui.main_shown() {
+                logging::note(
+                    ph_core::LOG_FILE_NAME,
+                    "界面",
+                    "前端迟迟没报就绪，强制显示窗口",
+                );
+                ui.show_main_window(&app);
+            }
+        });
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// 点托盘要真的把窗口叫到前面：只发切页消息，窗口被挡着就等于没反应。
-    #[test]
-    fn show_brings_the_window_to_front() {
-        let ui = include_str!("ui.rs");
-        let show = slice_between(ui, "fn focus_main_window(", "/// 在光标旁弹出某台设备的卡片");
-        for needle in [
-            "window.show()",
-            "window.unminimize()",
-            "window.set_focus()",
-        ] {
-            assert!(show.contains(needle), "叫到前面必须包含：{needle}");
-        }
-        assert!(
-            show.contains("if let Some(page) = page"),
-            "页面是可选的：没指定页面也要把窗口置前"
-        );
-        let poll = slice_between(
-            ui,
-            "Some(ServerMessage::Show { page }) =>",
-            "Some(ServerMessage::Peek",
-        );
-        assert!(
-            poll.contains("focus_main_window(app, page)"),
-            "显示请求必须走置前，而不是只发一条切页事件"
-        );
-    }
-
-    /// 截一段静态文本：从 `start` 到其后第一个 `end`，把断言锁在单个函数里。
-    fn slice_between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
-        let from = text
-            .find(start)
-            .unwrap_or_else(|| panic!("缺少片段起点：{start}"));
-        let rest = &text[from..];
-        let to = rest
-            .find(end)
-            .unwrap_or_else(|| panic!("缺少片段终点：{end}"));
-        &rest[..to]
-    }
 
     #[test]
     fn close_action_follows_the_preference() {
@@ -594,18 +762,61 @@ mod tests {
         );
     }
 
-    /// 状态轮询有节奏，且状态没变就不重画（否则拖卡片会被每秒三次的重绘掀掉）。
+    /// 窗口先建成隐藏，等前端画好再显示：否则新进程必然露一块白底。
     #[test]
-    fn polling_is_paced_and_deduplicated() {
-        assert_eq!(POLL_INTERVAL, Duration::from_millis(300));
+    fn windows_are_shown_only_after_the_first_paint() {
         let ui = include_str!("ui.rs");
+        let build = slice_between(ui, "fn build_main_window(", "impl Ui {");
         assert!(
-            ui.contains("std::thread::sleep(POLL_INTERVAL - spent)"),
-            "两轮轮询之间要补足间隔"
+            build.contains(".visible(false)"),
+            "主窗口必须建成隐藏的：等 ui_ready 再显示"
         );
         assert!(
-            ui.contains("if link.set_state(state.clone())"),
-            "状态和上一份一样时不能再去重画前端"
+            !build.contains(".visible(true)"),
+            "主窗口不能一建出来就显示"
         );
+        assert!(
+            ui.contains("crate::commands::ui_ready")
+                && ui.contains("crate::commands::peek_ready")
+                && ui.contains("crate::commands::peek_loaded"),
+            "三个就绪回执必须注册进 invoke_handler"
+        );
+        let ready = slice_between(ui, "pub fn main_ready(", "pub fn show_main_window(");
+        assert!(
+            ready.contains("if !self.show_main"),
+            "只为弹卡片拉起的进程不该显示主窗口"
+        );
+    }
+
+    /// 卡片：页面加载完才发事件，渲染完才显示；只弹卡片的进程收起后退出。
+    #[test]
+    fn card_is_rendered_before_it_is_shown() {
+        let ui = include_str!("ui.rs");
+        let deliver = slice_between(ui, "pub fn deliver_peek(", "pub fn card_ready(");
+        assert!(
+            deliver.contains("peek_loaded"),
+            "浮层页面没加载完就发事件会丢，必须先记住再补发"
+        );
+        let message = slice_between(ui, "ServerMessage::Peek { device } =>", "ServerMessage::Quit");
+        assert!(
+            !message.contains("window.show()"),
+            "收到 Peek 不许直接显示窗口：那时卡片还是上一台的内容"
+        );
+        let quit = slice_between(ui, "fn should_quit(", "/// 关窗时该做什么");
+        for needle in ["CARD_LINGER", "CARD_TIMEOUT", "main_shown()"] {
+            assert!(quit.contains(needle), "卡片收起后的退出条件缺少：{needle}");
+        }
+    }
+
+    /// 截一段静态文本：从 `start` 到其后第一个 `end`，把断言锁在单个函数里。
+    fn slice_between<'a>(text: &'a str, start: &str, end: &str) -> &'a str {
+        let from = text
+            .find(start)
+            .unwrap_or_else(|| panic!("缺少片段起点：{start}"));
+        let rest = &text[from..];
+        let to = rest
+            .find(end)
+            .unwrap_or_else(|| panic!("缺少片段终点：{end}"));
+        &rest[..to]
     }
 }

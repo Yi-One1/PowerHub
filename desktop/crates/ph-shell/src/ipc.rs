@@ -12,10 +12,10 @@
 //!
 //! # 线程模型
 //!
-//! 读写各用一把锁：读线程会长时间阻塞在 `read_line` 上，若与写共用一把锁，
-//! 主进程推状态时就会被卡住。
+//! 读写各用一把锁，也各走一条单向管道：读线程会长时间阻塞在 `read_line` 上，
+//! 若与写共用一条同步管道，主进程推状态时就会被卡住（见 [`UP_SUFFIX`] 的说明）。
 //!
-//! * 服务端（主进程）：一个 Accept 线程 + 每条连接一个读线程；
+//! * 服务端（主进程）：两条管道各一个接受线程，凑齐两半后每条连接一个读线程；
 //!   [`Server::send`] 可从任意线程调用。
 //! * 客户端（界面进程）：一个阻塞读线程；写操作串行化。
 
@@ -28,13 +28,15 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, HANDLE};
-use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+use windows::Win32::Storage::FileSystem::{
+    PIPE_ACCESS_INBOUND, PIPE_ACCESS_OUTBOUND,
+};
 use windows::Win32::System::Pipes::{
     ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, PIPE_READMODE_BYTE, PIPE_TYPE_BYTE,
     PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
 };
 
-/// 管道名的固定部分；测试会换成带进程号的名字，避免并行测试互撞。
+/// 下行管道名的固定部分（主进程写、界面读）。上行是同名加 `.up`。
 pub const PIPE_BASE: &str = r"\\.\pipe\PowerHub.UI";
 
 /// 单条消息的长度上限（防止坏数据把内存吃满）。
@@ -66,6 +68,11 @@ pub enum ClientMessage {
         /// 页面名（`devices` / `settings`）。
         page: String,
     },
+    /// 界面首帧画好了。
+    ///
+    /// 主进程把「待补弹的设备卡片」留到这个时刻才发：界面进程刚起来时网页还在加载，
+    /// 早发过去的事件会被丢掉，卡片就永远不出现。
+    Ready,
 }
 
 /// 主进程发给界面进程的消息。
@@ -114,37 +121,43 @@ pub enum ServerMessage {
     Quit,
 }
 
-/// 一条连接：读一半 + 写一半，各一把锁。
+/// 上行管道名的后缀：界面写、主进程读。
+///
+/// # 为什么拆成两条单向管道
+///
+/// 同步（非 Overlapped）命名管道的同一个文件对象上一次只能挂一个 I/O：
+/// 读线程正阻塞在 `ReadFile` 上时，另一端（哪怕用的是 `try_clone` 出来的句柄副本，
+/// 底层还是同一个文件对象）发起的 `WriteFile` 会一直排队，直到那次读完成。
+/// 界面进程的读线程是常驻阻塞读，于是它的「写」永远等不到机会，
+/// 主进程与界面互相等，整个程序冻结——窗口不出现、托盘也没反应。
+/// 拆成两条各管一个方向后，一条上的阻塞读不再影响另一条上的写。
+const UP_SUFFIX: &str = ".up";
+
+/// 上行（界面 → 主进程）管道名。
+fn upstream_of(path: &str) -> String {
+    format!("{path}{UP_SUFFIX}")
+}
+
+/// 一条连接：读一半 + 写一半，各一把锁，也各走一条管道。
 struct Connection {
     reader: Mutex<BufReader<File>>,
     writer: Mutex<File>,
 }
 
 impl Connection {
-    /// 由管道句柄包装（读写各持一个克隆句柄，避免借用冲突）。
-    fn from_handle(handle: HANDLE) -> Option<Self> {
-        if handle.is_invalid() {
-            return None;
+    /// 读端与写端分别来自两条单向管道。
+    fn new(reader: File, writer: File) -> Self {
+        Self {
+            reader: Mutex::new(BufReader::new(reader)),
+            writer: Mutex::new(writer),
         }
-        // SAFETY: handle 是有效的管道句柄，交给 File 接管所有权。
-        let reader_file = unsafe { File::from_raw_handle(handle.0 as RawHandle) };
-        let writer = reader_file.try_clone().ok()?;
-        Some(Self {
-            reader: Mutex::new(BufReader::new(reader_file)),
-            writer: Mutex::new(writer),
-        })
     }
 
-    /// 从已打开的普通文件（客户端连接）包装。
-    fn from_file(file: File) -> Result<Self, String> {
-        let writer = file.try_clone().map_err(|error| error.to_string())?;
-        Ok(Self {
-            reader: Mutex::new(BufReader::new(file)),
-            writer: Mutex::new(writer),
-        })
-    }
-
-    /// 写一条消息（自动补换行并刷出）。
+    /// 写一条消息（自动补换行）。
+    ///
+    /// 写完就返回，**不调 `flush()`**：管道没有用户态缓冲，`WriteFile` 返回时
+    /// 对端已经能读到；而 `FlushFileBuffers` 会一直等到对端把数据读走，
+    /// 对端还没读到的那一刻反而会把写线程卡住。
     fn send<T: Serialize>(&self, message: &T) -> Result<(), String> {
         let mut line = serde_json::to_string(message).map_err(|error| error.to_string())?;
         line.push('\n');
@@ -154,7 +167,6 @@ impl Connection {
             .map_err(|_| String::from("写入端状态损坏"))?;
         writer
             .write_all(line.as_bytes())
-            .and_then(|()| writer.flush())
             .map_err(|error| error.to_string())
     }
 
@@ -187,10 +199,22 @@ pub struct Server {
 }
 
 struct ServerInner {
-    path: String,
+    /// 下行（主进程写、界面读）管道名。
+    down_path: String,
+    /// 上行（界面写、主进程读）管道名。
+    up_path: String,
     connection: Mutex<Option<Arc<Connection>>>,
+    /// 只到一半的连接：两条管道各来一个句柄，凑齐才算一条连接。
+    halves: Mutex<Halves>,
     /// 处理客户端消息的函数；返回的 `Result` 会回给界面。
     on_message: Box<dyn Fn(ClientMessage) -> Option<ServerMessage> + Send + Sync>,
+}
+
+/// 等待配对的半条连接。
+#[derive(Default)]
+struct Halves {
+    reader: Option<File>,
+    writer: Option<File>,
 }
 
 impl Server {
@@ -216,15 +240,15 @@ impl Server {
         F: Fn(ClientMessage) -> Option<ServerMessage> + Send + Sync + 'static,
     {
         let inner = Arc::new(ServerInner {
-            path: path.to_string(),
+            down_path: path.to_string(),
+            up_path: upstream_of(path),
             connection: Mutex::new(None),
+            halves: Mutex::new(Halves::default()),
             on_message: Box::new(on_message),
         });
-        let accept = inner.clone();
-        std::thread::Builder::new()
-            .name(String::from("ph-ipc-accept"))
-            .spawn(move || accept_loop(accept))
-            .map_err(|error| format!("IPC 线程创建失败：{error}"))?;
+        // 两条管道各一个接受线程：谁先连上都行，凑齐两半才组装成一条连接。
+        spawn_accept(inner.clone(), true)?;
+        spawn_accept(inner.clone(), false)?;
         Ok(Self { inner })
     }
 
@@ -290,10 +314,28 @@ impl ReplyHandle {
     }
 }
 
-/// Accept 循环：每次连接成功就交给读线程，读完再回去等下一个。
-fn accept_loop(inner: Arc<ServerInner>) {
+/// 起一个接受线程：`read_side = true` 收上行（主进程读），否则收下行（主进程写）。
+fn spawn_accept(inner: Arc<ServerInner>, read_side: bool) -> Result<(), String> {
+    std::thread::Builder::new()
+        .name(String::from(if read_side {
+            "ph-ipc-up"
+        } else {
+            "ph-ipc-down"
+        }))
+        .spawn(move || accept_loop(inner, read_side))
+        .map(|_| ())
+        .map_err(|error| format!("IPC 线程创建失败：{error}"))
+}
+
+/// 接受循环：一条管道收一个句柄，交到「半条连接」槽位，凑齐两半就交给读线程。
+fn accept_loop(inner: Arc<ServerInner>, read_side: bool) {
+    let path = if read_side {
+        inner.up_path.clone()
+    } else {
+        inner.down_path.clone()
+    };
     loop {
-        let Some(handle) = create_pipe(&inner.path) else {
+        let Some(handle) = create_pipe(&path, read_side) else {
             // 管道创建失败（通常是同名实例都占满了），稍等再试。
             std::thread::sleep(std::time::Duration::from_millis(200));
             continue;
@@ -302,44 +344,71 @@ fn accept_loop(inner: Arc<ServerInner>) {
         let connected = unsafe { ConnectNamedPipe(handle, None) };
         // 客户端可能抢在 ConnectNamedPipe 之前连上：此时返回 ERROR_PIPE_CONNECTED，
         // 那是「已经连上」而不是失败，不能当成错误把连接丢掉。
-        let already = |error: &windows::core::Error| error.code().0 as u32 == ERROR_PIPE_CONNECTED.0;
-        if let Err(error) = connected {
-            if !already(&error) {
-                // 对端在连接前就退出了：断开并重来。
-                // SAFETY: handle 由本函数创建，只关闭一次。
-                unsafe {
-                    let _ = DisconnectNamedPipe(handle);
-                    let _ = CloseHandle(handle);
-                }
-                continue;
-            }
-        }
-        let Some(connection) = Connection::from_handle(handle) else {
-            // SAFETY: 同上。
+        let ok = match connected {
+            Ok(()) => true,
+            Err(error) => already_connected(&error),
+        };
+        if !ok {
+            // 对端在连接前就退出了：关掉这个实例重来。
+            // SAFETY: handle 由本函数创建，只关闭一次。
             unsafe {
+                let _ = DisconnectNamedPipe(handle);
                 let _ = CloseHandle(handle);
             }
             continue;
-        };
-        let connection = Arc::new(connection);
-        if let Ok(mut guard) = inner.connection.lock() {
-            *guard = Some(connection.clone());
         }
-        let reader_inner = inner.clone();
-        let spawned = std::thread::Builder::new()
-            .name(String::from("ph-ipc-client"))
-            .spawn(move || read_loop(reader_inner, connection));
-        if spawned.is_err() {
-            if let Ok(mut guard) = inner.connection.lock() {
-                *guard = None;
+        // SAFETY: handle 有效且已连上，交给 File 接管所有权。
+        let file = unsafe { File::from_raw_handle(handle.0 as RawHandle) };
+        let assembled = {
+            let mut halves = inner
+                .halves
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if read_side {
+                halves.reader = Some(file);
+            } else {
+                halves.writer = Some(file);
             }
+            match (halves.reader.take(), halves.writer.take()) {
+                (Some(reader), Some(writer)) => Some(Connection::new(reader, writer)),
+                (reader, writer) => {
+                    halves.reader = reader;
+                    halves.writer = writer;
+                    None
+                }
+            }
+        };
+        if let Some(connection) = assembled {
+            attach(&inner, connection);
+        }
+    }
+}
+
+/// `ConnectNamedPipe` 报「已经连上」时算成功（Win32 码藏在 HRESULT 低 16 位）。
+fn already_connected(error: &windows::core::Error) -> bool {
+    error.code().0 as u32 & 0xFFFF == ERROR_PIPE_CONNECTED.0
+}
+
+/// 登记一条新连接并起读线程；顶掉的旧连接由它自己的读线程收尾。
+fn attach(inner: &Arc<ServerInner>, connection: Connection) {
+    let connection = Arc::new(connection);
+    if let Ok(mut guard) = inner.connection.lock() {
+        *guard = Some(connection.clone());
+    }
+    let reader_inner = inner.clone();
+    let spawned = std::thread::Builder::new()
+        .name(String::from("ph-ipc-client"))
+        .spawn(move || read_loop(reader_inner, connection));
+    if spawned.is_err() {
+        if let Ok(mut guard) = inner.connection.lock() {
+            *guard = None;
         }
     }
 }
 
 /// 读一条连接的循环：消息交给回调，连接断开就清空槽位。
 ///
-/// 同一个管道只服务一个界面进程：后来的连接会把槽位顶掉，
+/// 同一组管道只服务一个界面进程：后来的连接会把槽位顶掉，
 /// 被顶掉的那条在这里发现「我已经不是当前连接」就退出，服务端句柄随之关闭，
 /// 那个客户端读到 EOF 会自己退出。否则两台界面的回复会串到另一台去。
 fn read_loop(inner: Arc<ServerInner>, connection: Arc<Connection>) {
@@ -383,14 +452,19 @@ fn is_current(inner: &ServerInner, connection: &Arc<Connection>) -> bool {
         .unwrap_or(false)
 }
 
-/// 创建一个管道实例。
-fn create_pipe(path: &str) -> Option<HANDLE> {
+/// 创建一个单向管道实例（`read_side` 决定主进程这一端只读还是只写）。
+fn create_pipe(path: &str, read_side: bool) -> Option<HANDLE> {
     let name = HSTRING::from(path);
+    let access = if read_side {
+        PIPE_ACCESS_INBOUND
+    } else {
+        PIPE_ACCESS_OUTBOUND
+    };
     // SAFETY: 名字有效；缓冲区与超时参数为普通常量。
     let handle = unsafe {
         CreateNamedPipeW(
             &name,
-            PIPE_ACCESS_DUPLEX,
+            access,
             PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
             PIPE_UNLIMITED_INSTANCES,
             64 * 1024,
@@ -410,6 +484,29 @@ pub struct Client {
     connection: Connection,
 }
 
+/// 打开管道的一端并在超时内重试。
+///
+/// `read = true` 打开下行（只读），否则打开上行（只写）。
+fn open_pipe(path: &str, read: bool, deadline: std::time::Instant) -> Result<File, String> {
+    let mut options = std::fs::OpenOptions::new();
+    if read {
+        options.read(true);
+    } else {
+        options.write(true);
+    }
+    loop {
+        match options.open(path) {
+            Ok(file) => return Ok(file),
+            Err(error) => {
+                if std::time::Instant::now() >= deadline {
+                    return Err(format!("连接主进程失败（{path}）：{error}"));
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(80));
+    }
+}
+
 impl Client {
     /// 连接默认管道，最多等 `timeout`。
     ///
@@ -422,26 +519,18 @@ impl Client {
 
     /// 连接指定管道（测试用）。
     ///
+    /// 读端接下行、写端接上行：两条管道各连一次，谁先连上都行。
+    ///
     /// # Errors
     ///
     /// 超时或管道不可用。
     pub fn connect_at(path: &str, timeout: std::time::Duration) -> Result<Self, String> {
         let deadline = std::time::Instant::now() + timeout;
-        loop {
-            match std::fs::OpenOptions::new()
-                .read(true)
-                .write(true)
-                .open(path)
-            {
-                Ok(file) => return Ok(Self { connection: Connection::from_file(file)? }),
-                Err(error) => {
-                    if std::time::Instant::now() >= deadline {
-                        return Err(format!("连接主进程失败：{error}"));
-                    }
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(80));
-        }
+        let reader = open_pipe(path, true, deadline)?;
+        let writer = open_pipe(&upstream_of(path), false, deadline)?;
+        Ok(Self {
+            connection: Connection::new(reader, writer),
+        })
     }
 
     /// 发一条消息。
@@ -507,7 +596,10 @@ mod tests {
         let seen = Arc::new(Mutex::new(Vec::<String>::new()));
         let seen_in_server = seen.clone();
         let _server = Server::start_at(&path, move |message| match message {
-            ClientMessage::Hello | ClientMessage::Poll | ClientMessage::Page { .. } => None,
+            ClientMessage::Hello
+            | ClientMessage::Poll
+            | ClientMessage::Page { .. }
+            | ClientMessage::Ready => None,
             ClientMessage::Command { id, name, .. } => {
                 seen_in_server.lock().unwrap().push(name.clone());
                 Some(ServerMessage::Result {

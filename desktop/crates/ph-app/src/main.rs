@@ -148,7 +148,8 @@ fn main() -> ExitCode {
         Some("--main") => run_app(false, StartPage::Devices),
         Some("--settings") => run_app(false, StartPage::Settings),
         // 界面进程：由主进程按需拉起，不占单实例、不碰配置。
-        Some("--ui") => run_ui_process(page_arg(&args)),
+        // `--hidden` = 这次只为弹一张设备卡片，主窗口先藏着。
+        Some("--ui") => run_ui_process(page_arg(&args), !args.iter().any(|arg| arg == "--hidden")),
         Some("--version" | "-V") => {
             println!("{}", version_line());
             ExitCode::SUCCESS
@@ -182,7 +183,7 @@ fn page_arg(args: &[String]) -> StartPage {
 }
 
 /// 界面进程：连上主进程，跑窗口，直到关窗或主进程要求退出。
-fn run_ui_process(start_page: StartPage) -> ExitCode {
+fn run_ui_process(start_page: StartPage, show_main: bool) -> ExitCode {
     // 数据目录不用在这儿迁移（主进程已经做过），但日志得跟着它走。
     if let Ok(dir) = ph_core::paths::resolve_data_dir() {
         ph_core::paths::set_current(&dir);
@@ -191,9 +192,12 @@ fn run_ui_process(start_page: StartPage) -> ExitCode {
     logging::note(
         ph_core::LOG_FILE_NAME,
         "界面",
-        &format!("界面进程启动（{start_page:?}）"),
+        &format!(
+            "界面进程启动（{start_page:?}{}）",
+            if show_main { "" } else { "，只弹卡片" }
+        ),
     );
-    match ui::run(start_page.as_str()) {
+    match ui::run(start_page.as_str(), show_main) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             logging::note(ph_core::LOG_FILE_NAME, "界面", &format!("界面进程退出：{error}"));
@@ -598,16 +602,22 @@ impl App {
                 return;
             }
         }
-        // 卡片要有自己的窗口才画得出来：先把界面拉起来，卡片挂到「待补弹」上。
+        // 卡片要有自己的窗口才画得出来：把界面拉起来，但**不显示主窗口**，
+        // 卡片等界面首帧画好（`Ready`）后再补发。
         note("界面", "界面进程没在跑，先拉起界面再补弹设备卡片");
         self.shared.set_pending_peek(device);
-        self.open_ui(None);
+        self.open_ui_with(None, false);
     }
 
     /// 打开界面：已经在跑就让它切页 / 显示；没跑就新起一个界面进程。
     ///
     /// `page` 为 `None` 表示「保持上次页面」——活着时不动它，新开时按主进程记下的页面恢复。
     fn open_ui(&mut self, page: Option<&str>) {
+        self.open_ui_with(page, true);
+    }
+
+    /// 同上，但可以要求「新起的进程先藏着主窗口」（只为弹卡片时用）。
+    fn open_ui_with(&mut self, page: Option<&str>, show_main: bool) {
         if let Some(server) = &self.server {
             if server.connected() {
                 let _ = server.send(ServerMessage::Show {
@@ -623,13 +633,13 @@ impl App {
             }
         }
         let start = page.map_or_else(|| self.shared.page(), ToString::to_string);
-        if self.spawn_ui(&start) {
+        if self.spawn_ui(&start, show_main) {
             self.ui_started = Some(Instant::now());
         }
     }
 
     /// 起一个界面进程（同一个 exe 的 `--ui`），失败只写日志。
-    fn spawn_ui(&self, page: &str) -> bool {
+    fn spawn_ui(&self, page: &str, show_main: bool) -> bool {
         let exe = match std::env::current_exe() {
             Ok(exe) => exe,
             Err(error) => {
@@ -637,14 +647,17 @@ impl App {
                 return false;
             }
         };
-        match std::process::Command::new(exe)
-            .arg("--ui")
-            .arg("--page")
-            .arg(page)
-            .spawn()
-        {
+        let mut command = std::process::Command::new(exe);
+        command.arg("--ui").arg("--page").arg(page);
+        if !show_main {
+            command.arg("--hidden");
+        }
+        match command.spawn() {
             Ok(_) => {
-                note("界面", &format!("已拉起界面进程（{page}）"));
+                note(
+                    "界面",
+                    &format!("已拉起界面进程（{page}{}）", if show_main { "" } else { "，只弹卡片" }),
+                );
                 true
             }
             Err(error) => {
@@ -697,17 +710,18 @@ fn handle_ipc(
         ClientMessage::Hello => Some(ServerMessage::Welcome {
             version: VERSION.to_string(),
         }),
-        ClientMessage::Poll => {
-            // 界面刚被拉起时，先把「待补弹的卡片」补给它：能发 Poll 说明窗口已建好。
+        ClientMessage::Poll => Some(ServerMessage::State {
+            state: shared.cached_state(),
+            quit: false,
+        }),
+        // 界面首帧画好了：这时候补发「待弹的卡片」才不会被丢掉。
+        ClientMessage::Ready => {
             if let Some(handle) = reply.get() {
                 if let Some(device) = shared.take_pending_peek() {
                     let _ = handle.send(ServerMessage::Peek { device });
                 }
             }
-            Some(ServerMessage::State {
-                state: shared.cached_state(),
-                quit: false,
-            })
+            None
         }
         ClientMessage::Page { page } => {
             shared.set_page(&page);
@@ -1816,13 +1830,13 @@ mod tests {
         );
     }
 
-    /// 原生标题栏必须跟随页面明暗，不能深色页面顶白条。
+    /// 原生窗口外观必须跟随页面：标题栏明暗 + 窗口底色（换主题时不能闪白）。
     #[test]
-    fn native_title_bar_follows_the_page_theme() {
+    fn native_window_appearance_follows_the_page_theme() {
         let commands = include_str!("commands.rs");
         assert!(
             commands.contains("pub fn set_window_theme"),
-            "缺少同步标题栏明暗的命令"
+            "缺少同步窗口外观的命令"
         );
         let ui = include_str!("ui.rs");
         assert!(
@@ -1834,10 +1848,22 @@ mod tests {
             chrome.contains("DWMWA_USE_IMMERSIVE_DARK_MODE"),
             "标题栏明暗要用 DWM 沉浸式属性"
         );
+        assert!(
+            commands.contains("set_background_color"),
+            "窗口与网页底色也要同步，否则重绘那一瞬会露出系统白底"
+        );
         let app = include_str!("../ui/dist/app.js");
         assert!(
-            app.contains(r#"invoke("set_window_theme", { dark: isDark })"#),
-            "applyTheme 每次换肤后都要同步标题栏"
+            app.contains(r#"invoke("set_window_theme", { dark: isDark, background })"#),
+            "applyTheme 每次换肤后都要同步标题栏与底色"
+        );
+        assert!(
+            app.contains("getPropertyValue(\"--bg\")"),
+            "底色要取页面的 --bg，不能写死"
+        );
+        assert!(
+            app.contains("const background = PEEK_MODE"),
+            "透明浮层不能设底色，否则卡片外面会多一层实心"
         );
         let declared = app.find("let nativeDark").expect("缺少 nativeDark 声明");
         let started = app.find("\ninit();").expect("缺少 init 调用");
@@ -2412,20 +2438,25 @@ mod tests {
             "其余情况都要把界面建出来：{startup}"
         );
 
-        // 界面没开时点「查看设备状态」：先记住卡片，再拉界面，连上后补弹。
+        // 界面没开时点「查看设备状态」：先记住卡片，再拉一个**不显示主窗口**的界面。
         let peek = slice_between(main, "fn peek_device(", "fn open_ui(");
         assert!(
             peek.contains("set_pending_peek(device)"),
             "卡片要先挂到「待补弹」上：{peek}"
         );
         assert!(
-            peek.contains("self.open_ui(None)"),
-            "界面没开就先拉界面：{peek}"
+            peek.contains("self.open_ui_with(None, false)"),
+            "只为弹卡片时不能显示主窗口：{peek}"
         );
-        let poll = slice_between(main, "ClientMessage::Poll => {", "ClientMessage::Page {");
+        let ready = slice_between(main, "ClientMessage::Ready => {", "ClientMessage::Command {");
         assert!(
-            poll.contains("take_pending_peek()") && poll.contains("ServerMessage::Peek"),
-            "界面第一轮轮询要把待补弹的卡片补给它：{poll}"
+            ready.contains("take_pending_peek()") && ready.contains("ServerMessage::Peek"),
+            "界面报「画好了」时才补发卡片，早了会被丢：{ready}"
+        );
+        let poll = slice_between(main, "ClientMessage::Poll =>", "ClientMessage::Ready => {");
+        assert!(
+            !poll.contains("ServerMessage::Peek"),
+            "轮询第一轮就来发卡片会被前端丢掉：{poll}"
         );
 
         // 退出：先通知界面，再结束主进程，别让界面活得比主进程久。

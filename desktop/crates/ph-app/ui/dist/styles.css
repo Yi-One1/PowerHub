@@ -245,6 +245,12 @@ symbol { overflow: visible; }
   transition: background 0.12s ease, color 0.12s ease;
 }
 .nav-item svg { width: 16px; height: 16px; flex: none; opacity: 0.85; }
+/* 中文字形在行盒里天然偏低约 1px：CJK 回退字体的 ascent 远大于 descent，
+   而 flex 居中对齐的是行盒，不是字形墨迹。图标是几何图形不受影响，
+   所以只把文字上移 1px，才能和图标、按钮在视觉上同一条中线。
+   改这条规则后必须重新量：文字墨迹中心应与按钮中心重合（误差 <0.3px）。 */
+.nav-item > span,
+.settings-entry > span { position: relative; top: -1px; }
 .nav-item:hover { background: var(--hover); color: var(--ink); }
 .nav-item.active {
   background: var(--card);

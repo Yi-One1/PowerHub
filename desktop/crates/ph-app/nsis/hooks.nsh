@@ -1,13 +1,13 @@
 ﻿; 安装包的用户可见名与内部名分开：
 ;   内部名（productName / 安装目录 / 卸载注册表键 / 更新器）仍叫 PowerHub，
-;   快捷方式写「电量中枢PowerHub」，「应用和功能」里的卸载项写「电量中枢 PowerHub」。
+;   快捷方式与「应用和功能」里的卸载项都写「电量中枢PowerHub」（不留空格）。
 ;
 ; NSIS 侧改名的唯一入口就在这里：tauri 生成的 installer.nsi 会把它 !include 在
 ; 定义 PRODUCTNAME 之前，所以本文件不能引用 ${PRODUCTNAME}，两边名字各自写死，
 ; 由 ph-app 的契约测试盯着 tauri.conf.json 的 productName 别改跑。
 
 !define SHORTCUT_NAME "电量中枢PowerHub"
-!define PRODUCT_DISPLAY_NAME "电量中枢 PowerHub"
+!define PRODUCT_DISPLAY_NAME "电量中枢PowerHub"
 !define SHORTCUT_OLD "PowerHub"
 
 ; 把桌面上的英文名快捷方式改成中文名。

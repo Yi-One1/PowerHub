@@ -919,7 +919,7 @@ mod tests {
         let hooks = include_str!("../nsis/hooks.nsh");
         for needle in [
             "!define SHORTCUT_NAME \"电量中枢PowerHub\"",
-            "!define PRODUCT_DISPLAY_NAME \"电量中枢 PowerHub\"",
+            "!define PRODUCT_DISPLAY_NAME \"电量中枢PowerHub\"",
             "IfFileExists \"$DESKTOP\\${SHORTCUT_OLD}.lnk\"",
             "Rename \"$DESKTOP\\${SHORTCUT_OLD}.lnk\" \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
             "Rename \"$SMPROGRAMS\\${SHORTCUT_OLD}.lnk\" \"$SMPROGRAMS\\${SHORTCUT_NAME}.lnk\"",

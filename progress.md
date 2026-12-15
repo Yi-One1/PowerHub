@@ -27,7 +27,7 @@
 | 3 | #4 设置收字：托盘单击 / 双击两行 `description` 置空，预览夹具同步清空 | `5790d99` |
 | 4 | #2 快捷方式名：新增 `nsis/hooks.nsh`（POSTINSTALL / 完成页 / PREUNINSTALL 三处改名与清理），接入 `installerHooks`，hooks 存 UTF-8 BOM | `3fbe98b` |
 
-第一轮验收整改（2026-12-15）：用户要求「设置 → 应用 → 安装的应用」里的卸载项也叫中文名。官方那段写的是 `WriteRegStr ... "DisplayName" "${PRODUCTNAME}"`，改法是在 `NSIS_HOOK_POSTINSTALL` 里覆盖 `DisplayName` 为「电量中枢 PowerHub」——卸载注册表键路径仍是英文名，升级与卸载不换路；契约测试加一条断言。
+第一轮验收整改（2026-12-15）：用户要求「设置 → 应用 → 安装的应用」里的卸载项也叫中文名。官方那段写的是 `WriteRegStr ... "DisplayName" "${PRODUCTNAME}"`，改法是在 `NSIS_HOOK_POSTINSTALL` 里覆盖 `DisplayName` 为「电量中枢PowerHub」（与快捷方式同名、不带空格）——卸载注册表键路径仍是英文名，升级与卸载不换路；契约测试加一条断言。
 
 - 浮层外观用无头 Edge 核对：360×210 透明底渲染，四角 alpha=0、中心 alpha=255，卡片铺满窗口，无外圈底色。
 - 安装包实测：`cargo tauri build` 通过，`makensis` 编译无报错，生成的 `installer.nsi` 第 40 行包含 `!include ...\nsis\hooks.nsh`。

@@ -92,8 +92,15 @@ async function init() {
   } catch (error) {
     flashError(`读取状态失败：${error}`);
   }
-  /* 页面已经画好，通知主进程可以把窗口露出来了：先显示会露出一块白底。 */
-  invoke("ui_ready").catch(() => {});
+  /* 页面已经画好，通知主进程可以把窗口露出来了：先显示会露出一块白底。
+     只写 DOM 还不够——浏览器这时还没把这一帧交给系统，窗口会先空一两帧
+     （背后是什么就透出什么，看着很像闪白）。等两帧再回执，显示时已经有内容。 */
+  afterPaint(() => invoke("ui_ready").catch(() => {}));
+}
+
+/* 浏览器画完这一帧之后再执行：两次 rAF 的第二次回调排在下一帧绘制之后。 */
+function afterPaint(callback) {
+  requestAnimationFrame(() => requestAnimationFrame(callback));
 }
 
 /* ---------- 设备状态浮层 ---------- */
@@ -126,7 +133,7 @@ async function initPeek() {
 /* 卡片要「先换内容再出现」：先显示会露出上一台的状态，或者一块白底。 */
 async function showPeekCard() {
   await refreshPeek();
-  invoke("peek_ready").catch(() => {});
+  afterPaint(() => invoke("peek_ready").catch(() => {}));
 }
 
 async function refreshPeek() {

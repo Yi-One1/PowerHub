@@ -2139,10 +2139,26 @@ mod tests {
         ] {
             assert!(js.contains(needle), "设备弹窗脚本缺少：{needle}");
         }
-        // 首页「恢复默认设置」改读 prefs 四个覆盖键，不再依赖设置设备节。
+        // 首页「恢复默认设置」改读 prefs 三个覆盖键，不再依赖设置设备节；排序不参与覆盖判断。
         assert!(
             !js.contains("deviceSection"),
             "设备节已删除，首页重置按钮不能再找 deviceSection"
+        );
+        let overrides_from = js
+            .find("function hasDeviceOverrides")
+            .expect("缺少首页设备覆盖判断函数");
+        let overrides_end = overrides_from
+            + js[overrides_from..]
+                .find("\n}\n")
+                .expect("hasDeviceOverrides 必须闭合")
+            + 3;
+        assert!(
+            !js[overrides_from..overrides_end].contains("device_order"),
+            "首页「恢复默认设置」不能把 device_order 当成可清覆盖项"
+        );
+        assert!(
+            js.contains("会清除设备颜色、样式与托盘显示设置；设备排序与设备清单不受影响。"),
+            "首页恢复默认的确认文案要写明排序不受影响"
         );
         // 排序已搬到首页卡片手柄，弹窗里不能再留排序行。
         assert!(

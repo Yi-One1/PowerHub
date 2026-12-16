@@ -620,9 +620,9 @@ fn reset_prefs_section(prefs: &mut Preferences, section: &str) -> Result<(), Str
             prefs.tray_double_click_action = defaults.tray_double_click_action;
         }
         "devices" => {
+            // 排序不动：和设备弹窗的「恢复默认」同一口径，用户拖出来的顺序不因恢复默认丢掉。
             prefs.device_colors.clear();
             prefs.device_styles.clear();
-            prefs.device_order.clear();
             prefs.tray_hidden_devices.clear();
         }
         other => return Err(format!("未知设置节：{other}")),
@@ -836,6 +836,32 @@ mod tests {
         let prefs = shared.prefs_snapshot();
         assert_eq!(prefs.refresh_seconds, 60);
         assert_eq!(prefs.low_battery_threshold, 20);
+    }
+
+    #[test]
+    fn reset_devices_section_clears_overrides_but_keeps_order() {
+        let shared = shared();
+        let id = "logitech-gpx-superlight";
+        let mut flipped: Vec<String> = shared
+            .registry_snapshot()
+            .devices()
+            .iter()
+            .map(|device| device.id.clone())
+            .collect();
+        flipped.swap(0, 1);
+        shared.set_device_order(flipped.clone()).unwrap();
+        shared.set_device_color(id, "#123456").unwrap();
+        shared.set_device_style(id, "bar").unwrap();
+        shared.set_device_tray_visible(id, false).unwrap();
+        shared.reset_section("devices").unwrap();
+        let prefs = shared.prefs_snapshot();
+        assert!(!prefs.device_colors.contains_key(id));
+        assert!(!prefs.device_styles.contains_key(id));
+        assert!(!prefs.tray_hidden_devices.contains(&id.to_string()));
+        assert_eq!(
+            prefs.device_order, flipped,
+            "首页「恢复默认设置」也只清颜色 / 样式 / 托盘显示，拖动出来的顺序必须保留"
+        );
     }
 
     #[test]

@@ -892,7 +892,7 @@ function syncSettings(sections) {
     syncRowControl(element, control, enabled);
   });
 
-  // 设备节已移入卡片弹窗：首页「恢复默认设置」直接看 prefs 里四个设备覆盖键是否为空。
+  // 设备节已移入卡片弹窗：首页「恢复默认设置」直接看 prefs 里三个设备覆盖键是否为空。
   const deviceReset = $("#btn-reset-devices");
   if (deviceReset) deviceReset.disabled = !hasDeviceOverrides();
   $$("[data-reset-section]").forEach((button) => {
@@ -903,8 +903,7 @@ function syncSettings(sections) {
 
 function hasDeviceOverrides() {
   const prefs = (state && state.prefs) || {};
-  return (prefs.device_order || []).length > 0
-    || (prefs.tray_hidden_devices || []).length > 0
+  return (prefs.tray_hidden_devices || []).length > 0
     || Object.keys(prefs.device_styles || {}).length > 0
     || Object.keys(prefs.device_colors || {}).length > 0;
 }
@@ -1078,7 +1077,7 @@ function openConfirm(section) {
 
 function resetCopy(section) {
   if (section === "devices") {
-    return "会清除设备颜色、样式、排序与托盘显示设置；设备清单不受影响。";
+    return "会清除设备颜色、样式与托盘显示设置；设备排序与设备清单不受影响。";
   }
   if (section === "data") {
     return "会删除外部数据目录覆盖，重启后回到程序同级 data；缓存不会被清空。";

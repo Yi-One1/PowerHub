@@ -791,8 +791,7 @@ function renderControl(control, enabled, label) {
     case "toggle":
       return `<button class="toggle" role="switch" aria-checked="${!!control.value}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}></button>`;
     case "range":
-      return `<input type="range" min="${control.min}" max="${control.max}" step="${control.step}" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}>
-        <span class="value">${escapeHtml(formatControlValue(control))}</span>`;
+      return `<span class="range-ctl"><input type="range" min="${control.min}" max="${control.max}" step="${control.step}" value="${escapeHtml(control.value)}" data-control-key="${key}" data-action="${action}" aria-label="${escapeHtml(label)}"${disabled}><span class="value">${escapeHtml(formatControlValue(control))}</span></span>`;
     case "segment": {
       const choices = control.choices || [];
       if (choices.length === 1) {

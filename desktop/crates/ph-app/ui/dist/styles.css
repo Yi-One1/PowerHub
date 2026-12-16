@@ -524,7 +524,7 @@ symbol { overflow: visible; }
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  min-width: 168px;
+  min-width: 170px;
   flex: none;
 }
 .row.path-row,
@@ -592,7 +592,7 @@ symbol { overflow: visible; }
   font-size: 14px;
   color: var(--ink-2);
 }
-.value { font-size: 14px; line-height: 20px; font-family: var(--font-text); color: var(--ink-2); min-width: 52px; text-align: right; font-variant-numeric: tabular-nums; }
+.value { flex: none; width: 44px; font-size: 14px; line-height: 20px; font-family: var(--font-text); color: var(--ink-2); text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mono { font-family: var(--mono); }
 button:focus-visible, input:focus-visible, .path:focus-visible {
   outline: 2px solid var(--accent);
@@ -611,10 +611,14 @@ button:focus-visible, input:focus-visible, .path:focus-visible {
 }
 .settings-section { min-height: 0; }
 
+/* 滑块统一标准（三项目共用，2026-12-16）：滑轨 120 + 间距 6 + 数值列 44 = 控件块 170。
+   间距 6px 是 4 网格的唯一登记例外。 */
+.range-ctl { display: inline-flex; align-items: center; gap: 6px; flex: none; width: 170px; }
 input[type="range"] {
-  width: 168px;
+  width: 120px;
   accent-color: var(--accent);
   height: 20px;
+  flex: none;
 }
 
 /* 开关 40×23 */

@@ -2623,8 +2623,8 @@ mod tests {
             "min-height: 56px;",
             ".row-label span { font-size: 14px; line-height: 20px; font-weight: 400; }",
             ".info-value { font-size: 14px; color: var(--ink); line-height: 20px;",
-            ".value { font-size: 14px; line-height: 20px; font-family: var(--font-text);",
-            "min-width: 52px; text-align: right; font-variant-numeric: tabular-nums;",
+            ".value { flex: none; width: 44px; font-size: 14px; line-height: 20px; font-family: var(--font-text);",
+            "text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }",
             "grid-template-columns: 84px minmax(0, 1fr)",
             ".update-status { flex: 1; min-width: 0; font-size: 14px;",
             "border-radius: var(--radius-ctl);",
@@ -2663,6 +2663,31 @@ mod tests {
         ] {
             assert!(settings.contains(needle), "设置文案缺少：{needle}");
         }
+    }
+
+    /// 滑块统一标准（三项目共用，2026-12-16）：滑轨 120×20、间距 6、数值列 44、控件块 170。
+    #[test]
+    fn slider_standard_contract_is_intact() {
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            "/* 滑块统一标准（三项目共用，2026-12-16）：滑轨 120 + 间距 6 + 数值列 44 = 控件块 170。",
+            ".range-ctl { display: inline-flex; align-items: center; gap: 6px; flex: none; width: 170px; }",
+            "input[type=\"range\"] {\n  width: 120px;\n  accent-color: var(--accent);\n  height: 20px;\n  flex: none;\n}",
+            ".value { flex: none; width: 44px; font-size: 14px; line-height: 20px; font-family: var(--font-text);",
+            "text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }",
+            "min-width: 170px;",
+        ] {
+            assert!(css.contains(needle), "滑块标准样式缺少：{needle}");
+        }
+        assert!(
+            !css.contains("width: 168px"),
+            "旧滑轨宽度 168px 必须清掉，统一到 120px"
+        );
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains("<span class=\"range-ctl\"><input type=\"range\""),
+            "滑块与数值列必须包在 .range-ctl 里（间距 6px、控件块 170px）"
+        );
     }
 
     /// 外观主题：色块用 Barline 的亮色，实际强调色仍用柔和值；悬停反馈与行距对齐。

@@ -48,6 +48,8 @@
   --ok: #2fc48a;
   --ok-ink: #12734a;
   --ok-wash: rgba(47, 196, 138, 0.14);
+  --info: #0067c0;
+  --info-ink: #005a9e;
 
   --hover: rgba(0, 0, 0, 0.045);
   --nav-hover: rgba(0, 0, 0, 0.045);
@@ -137,6 +139,8 @@ html[data-accent-dot="purple"] { --accent-dot: var(--raw-purple); }
   --ok: #2fc48a;
   --ok-ink: #7fe0b4;
   --ok-wash: rgba(47, 196, 138, 0.16);
+  --info: #4cc2ff;
+  --info-ink: #6cd0ff;
 
   --hover: rgba(255, 255, 255, 0.06);
   --nav-hover: rgba(255, 255, 255, 0.055);

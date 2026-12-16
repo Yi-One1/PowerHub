@@ -2342,6 +2342,26 @@ mod tests {
         for needle in ["已断开", "休眠中", "充电中", "低电", "在线", "正常"] {
             assert!(model.contains(needle), "统一状态词缺少：{needle}");
         }
+
+        // 「正常」「在线」走固定的语义蓝（不跟自定义主题色变）；其余状态色保持原口径。
+        let theme = include_str!("../ui/dist/theme.css");
+        for needle in [
+            "--info: #0067c0;",
+            "--info-ink: #005a9e;",
+            "--info: #4cc2ff;",
+            "--info-ink: #6cd0ff;",
+        ] {
+            assert!(theme.contains(needle), "主题令牌缺少语义蓝：{needle}");
+        }
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".meta-status.normal { color: var(--info-ink); }",
+            ".meta-status.normal .dot { background: var(--info); }",
+            ".meta-status.online { color: var(--info-ink); }",
+            ".meta-status.online .dot { background: var(--info); }",
+        ] {
+            assert!(css.contains(needle), "状态蓝样式缺少：{needle}");
+        }
     }
 
     /// 托盘菜单：窗口类与 WM_SETCURSOR 都把光标设回箭头；菜单在宿主线程创建，

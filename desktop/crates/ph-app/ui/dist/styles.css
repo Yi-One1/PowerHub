@@ -409,6 +409,10 @@ symbol { overflow: visible; }
 .meta-left { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .meta-status { flex: none; display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
 .meta-status .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
+.meta-status.normal { color: var(--info-ink); }
+.meta-status.normal .dot { background: var(--info); }
+.meta-status.online { color: var(--info-ink); }
+.meta-status.online .dot { background: var(--info); }
 .meta-status.charging { color: var(--ok-ink); }
 .meta-status.charging .dot { background: var(--ok); }
 .meta-status.low { color: var(--danger-ink); }

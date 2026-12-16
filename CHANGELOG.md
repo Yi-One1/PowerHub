@@ -5,7 +5,9 @@
 向下兼容的修复升 PATCH。2.6.1 及更早的逐版本详细说明在 [`docs/`](docs/)，2.7.0 起写在 GitHub Release；
 1.x 的实现从 tag `v1.10.1` 取回。
 
-## [未发布]
+## [2.7.1] - 2026-12-16
+
+界面细节收口：刷新按钮加旋转反馈、状态色统一成固定蓝、滑块按三项目统一标准收口，并修正首页「恢复默认设置」会清掉卡片排序的问题。配置与数据格式不变，属 PATCH。
 
 ### 变更
 
@@ -280,6 +282,7 @@
 
 Python 实现，最后版本 `v1.10.1`。源码已从仓库移除，需要时从该 tag 取回；发布记录见 GitHub Releases。
 
+[2.7.1]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.7.1
 [2.7.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.7.0
 [2.6.1]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.1
 [2.6.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.0

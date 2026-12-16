@@ -179,7 +179,7 @@ pub fn reset_device(ui: State<'_, Arc<Ui>>, id: String) -> Result<Value, String>
     state_of(&ui, "reset_device", json!({ "id": id }))
 }
 
-/// 立即刷新。
+/// 刷新。
 #[tauri::command]
 pub fn refresh_now(ui: State<'_, Arc<Ui>>) -> Result<(), String> {
     ui.link().invoke("refresh_now", json!({}))?;

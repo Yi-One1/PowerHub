@@ -55,7 +55,7 @@ const WINDOW_CLASS: &str = "PowerHub.MainWindow";
 pub(crate) const CMD_QUIT: u32 = 3;
 /// 菜单命令：显示主界面。
 pub(crate) const CMD_SHOW_WINDOW: u32 = 4;
-/// 菜单命令：立即刷新。
+/// 菜单命令：刷新。
 pub(crate) const CMD_REFRESH: u32 = 5;
 /// 菜单命令：打开设置页。
 pub(crate) const CMD_SETTINGS: u32 = 6;
@@ -278,8 +278,8 @@ impl worker::Sink for MainSink {
     }
 
     fn scanned(&self) {
-        // 界面下一轮轮询就会重算状态；这里只放一个「过期」标记，不重复算。
-        self.shared.mark_state_dirty();
+        // 扫描完成：推进扫描序号（界面靠它停掉刷新动画）并让状态缓存过期，下一轮轮询重建。
+        self.shared.note_scan_finished();
     }
 
     fn notify(&self, title: &str, message: &str) {
@@ -2011,7 +2011,7 @@ mod tests {
     }
 
     /// 设备页：卡片、三种电量样式、趋势与空态都由渲染契约锁住。
-    /// 页头动作区改为「立即刷新 + 恢复默认设置」，状态胶囊退役后由副标题承担状态。
+    /// 页头动作区改为「刷新 + 恢复默认设置」，状态胶囊退役后由副标题承担状态。
     #[test]
     fn device_page_contract_is_intact() {
         let html = include_str!("../ui/dist/index.html");
@@ -2030,7 +2030,7 @@ mod tests {
         let actions = &html[actions_at..actions_end];
         let refresh_at = actions
             .find("id=\"btn-refresh\"")
-            .expect("「立即刷新」必须从侧栏底部移到页头动作区");
+            .expect("「刷新」必须从侧栏底部移到页头动作区");
         let reset_at = actions
             .find("id=\"btn-reset-devices\"")
             .expect("「恢复默认设置」必须留在页头动作区");
@@ -2045,7 +2045,11 @@ mod tests {
         assert_eq!(
             html.matches("id=\"btn-refresh\"").count(),
             1,
-            "「立即刷新」只能有一处：已从侧栏底部移到页头，不能两边都在"
+            "「刷新」只能有一处：已从侧栏底部移到页头，不能两边都在"
+        );
+        assert!(
+            html.contains("<span>刷新</span>") && !html.contains("立即刷新"),
+            "页头按钮文案必须是「刷新」，「立即刷新」已改名"
         );
 
         let js = include_str!("../ui/dist/app.js");
@@ -2107,6 +2111,51 @@ mod tests {
         assert!(
             !css.contains("head-chip"),
             "页头状态胶囊样式已删除，不能残留 .head-chip 规则"
+        );
+    }
+
+    /// 刷新按钮：文案叫「刷新」，点击后图标旋转，等主进程扫完一轮（scan_seq 前进）才停。
+    #[test]
+    fn refresh_button_contract_is_intact() {
+        let html = include_str!("../ui/dist/index.html");
+        assert!(html.contains("<span>刷新</span>"), "页头刷新按钮文案必须是「刷新」");
+        assert!(!html.contains("立即刷新"), "「立即刷新」已改名，不能残留");
+
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "function startRefresh",
+            "function checkRefreshDone",
+            "function stopRefreshSpin",
+            "classList.add(\"spinning\")",
+            "classList.remove(\"spinning\")",
+            "scan_seq",
+            "refresh_now",
+        ] {
+            assert!(js.contains(needle), "刷新按钮脚本缺少：{needle}");
+        }
+        assert!(
+            js.contains("checkRefreshDone(next);"),
+            "每次收到新状态（render）都要检查刷新是否完成"
+        );
+
+        let css = include_str!("../ui/dist/styles.css");
+        for needle in [
+            ".btn.spinning svg { animation: spin 0.8s linear infinite; }",
+            "@keyframes spin {",
+        ] {
+            assert!(css.contains(needle), "刷新按钮旋转样式缺少：{needle}");
+        }
+
+        let shared = include_str!("shared.rs");
+        assert!(
+            shared.contains("pub fn note_scan_finished") && shared.contains("\"scan_seq\""),
+            "状态里要带扫描序号，扫描完成时推进"
+        );
+        let main = include_str!("main.rs");
+        let sink = slice_between(main, "impl worker::Sink for MainSink {", "impl App {");
+        assert!(
+            sink.contains("note_scan_finished()"),
+            "扫描线程每轮结束要推进扫描序号，界面才停得下刷新动画"
         );
     }
 

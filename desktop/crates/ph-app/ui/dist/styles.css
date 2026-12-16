@@ -825,6 +825,9 @@ input[type="range"] {
 .btn.subtle { background: transparent; border-color: transparent; color: var(--ink-2); justify-content: flex-start; padding: 0 8px; }
 .btn.subtle:hover { background: var(--hover); color: var(--ink); }
 .btn svg { width: 16px; height: 16px; }
+/* 刷新按钮：点击后图标持续旋转，扫描完成（scan_seq 前进）由脚本去掉 .spinning。 */
+.btn.spinning svg { animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .path {
   max-width: 100%;

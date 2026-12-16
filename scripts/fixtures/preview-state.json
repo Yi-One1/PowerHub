@@ -1,6 +1,7 @@
 {
   "version": "2.7.0",
   "product": "电量中枢 PowerHub",
+  "scan_seq": 0,
   "data_dir": "C:\\Users\\Public\\PowerHub\\data",
   "autostart": true,
   "prefs": {

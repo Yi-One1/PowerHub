@@ -52,6 +52,8 @@ let nativeDark = null;
 let appliedSkin = null;
 /* 卡片底色 / 墨色的探针缓存：theme + accent 变了才重建。 */
 let cardPaint = null;
+/* 刷新按钮的目标扫描序号：看到 state.scan_seq 追平就停转（null = 没在转）。 */
+let refreshTarget = null;
 const COLOR_DEBOUNCE_MS = 350;
 /* 设备名上限，与后端 ph-core 的 MAX_DISPLAY_NAME_CHARS 保持一致。 */
 const MAX_DEVICE_NAME = 24;
@@ -351,7 +353,33 @@ function bindNavigation() {
   $("#btn-open-settings").addEventListener("click", () => switchPage("settings"));
   $("#btn-back").addEventListener("click", () => switchPage("devices"));
   $("#btn-reset-devices").addEventListener("click", () => openConfirm("devices"));
-  $("#btn-refresh").addEventListener("click", () => act(() => invoke("refresh_now").then(() => null)));
+  $("#btn-refresh").addEventListener("click", () => { void startRefresh(); });
+}
+
+/* 刷新：点一下图标立刻转起来，主进程扫完一轮（scan_seq 前进）才停。 */
+async function startRefresh() {
+  const button = $("#btn-refresh");
+  refreshTarget = Number(state?.scan_seq ?? 0) + 1;
+  if (button) button.classList.add("spinning");
+  try {
+    await invoke("refresh_now");
+  } catch (error) {
+    stopRefreshSpin();
+    flashError(String(error));
+    return;
+  }
+  checkRefreshDone(state);
+}
+
+function checkRefreshDone(next) {
+  if (refreshTarget === null) return;
+  if (Number(next?.scan_seq ?? 0) >= refreshTarget) stopRefreshSpin();
+}
+
+function stopRefreshSpin() {
+  refreshTarget = null;
+  const button = $("#btn-refresh");
+  if (button) button.classList.remove("spinning");
 }
 
 function switchPage(page) {
@@ -1504,6 +1532,7 @@ function applyTheme() {
 
 function render(next) {
   state = next;
+  checkRefreshDone(next);
   applyTheme();
   $("#tb-version").textContent = `v${state.version}`;
   $("#side-version").textContent = `v${state.version}`;

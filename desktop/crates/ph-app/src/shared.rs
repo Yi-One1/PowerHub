@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use ph_core::config::{DeviceRegistry, STYLES};
@@ -49,6 +49,8 @@ pub struct Shared {
     state_cache: Mutex<Option<Value>>,
     /// 状态是否已过期。
     state_dirty: AtomicBool,
+    /// 已完成的扫描轮数：只增不减，界面靠它判断手动刷新是否已经完成。
+    scan_seq: AtomicU64,
 }
 
 impl Shared {
@@ -69,6 +71,7 @@ impl Shared {
             pending_peek: Mutex::new(None),
             state_cache: Mutex::new(None),
             state_dirty: AtomicBool::new(true),
+            scan_seq: AtomicU64::new(0),
         }
     }
 
@@ -110,6 +113,14 @@ impl Shared {
 
     /// 状态过期：下一轮轮询重建整份 JSON。
     pub fn mark_state_dirty(&self) {
+        self.state_dirty.store(true, Ordering::SeqCst);
+    }
+
+    /// 扫描线程扫完一轮：推进扫描序号并让状态缓存过期。
+    ///
+    /// 界面点「刷新」后转到序号越过点击前的值为止，对应的是「这一轮真的扫完了」。
+    pub fn note_scan_finished(&self) {
+        self.scan_seq.fetch_add(1, Ordering::SeqCst);
         self.state_dirty.store(true, Ordering::SeqCst);
     }
 
@@ -290,6 +301,7 @@ impl Shared {
             },
             "last_sync": last_sync,
             "now": now,
+            "scan_seq": self.scan_seq.load(Ordering::SeqCst),
         })
     }
 
@@ -861,6 +873,20 @@ mod tests {
         assert_eq!(
             prefs.device_order, flipped,
             "首页「恢复默认设置」也只清颜色 / 样式 / 托盘显示，拖动出来的顺序必须保留"
+        );
+    }
+
+    #[test]
+    fn scan_finished_advances_scan_seq_and_dirties_state() {
+        let shared = shared();
+        assert_eq!(shared.state()["scan_seq"], 0);
+        assert_eq!(shared.cached_state()["scan_seq"], 0);
+        shared.note_scan_finished();
+        assert_eq!(shared.state()["scan_seq"], 1);
+        assert_eq!(
+            shared.cached_state()["scan_seq"],
+            1,
+            "扫描完成要让缓存失效，界面下一轮轮询才能看到新序号"
         );
     }
 

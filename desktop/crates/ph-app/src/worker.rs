@@ -60,7 +60,7 @@ pub struct ScanWorker {
 }
 
 impl ScanWorker {
-    /// 立即触发一次刷新（与托盘菜单"立即刷新"对应）。
+    /// 立即触发一次刷新（手动刷新）。
     pub fn refresh(&self) {
         // 先拿锁再置标志：wait_next 在同一把锁下复查，避免丢唤醒。
         let _guard = self.lock.lock().unwrap_or_else(|error| error.into_inner());

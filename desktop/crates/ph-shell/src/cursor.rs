@@ -31,10 +31,9 @@ pub fn point() -> (i32, i32) {
     (width / 2, height / 2)
 }
 
-/// 光标所在显示器的可用区（去掉任务栏），返回 `(left, top, right, bottom)`。
+/// 指定屏幕坐标所在显示器的可用区（去掉任务栏），返回 `(left, top, right, bottom)`。
 #[must_use]
-pub fn work_area() -> (i32, i32, i32, i32) {
-    let (x, y) = point();
+pub fn work_area_at(x: i32, y: i32) -> (i32, i32, i32, i32) {
     let cursor = POINT { x, y };
     // SAFETY: cursor 是值类型；MonitorFromPoint 失败返回空句柄，随后由 GetMonitorInfoW 校验。
     let monitor = unsafe { MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST) };
@@ -56,6 +55,13 @@ pub fn work_area() -> (i32, i32, i32, i32) {
     // SAFETY: 同上。
     let height = unsafe { GetSystemMetrics(SM_CYSCREEN) }.max(1);
     (0, 0, width, height)
+}
+
+/// 光标所在显示器的可用区（去掉任务栏），返回 `(left, top, right, bottom)`。
+#[must_use]
+pub fn work_area() -> (i32, i32, i32, i32) {
+    let (x, y) = point();
+    work_area_at(x, y)
 }
 
 /// 系统双击间隔（毫秒），钳到 200~1000；用户把系统设成极端值时也不至于卡死单击。
@@ -80,5 +86,7 @@ mod tests {
         assert!(right > left && bottom > top, "可用区必须非空");
         let (x, y) = point();
         assert!(x.abs() < 100_000 && y.abs() < 100_000, "光标坐标必须合理");
+        let (left, top, right, bottom) = work_area_at(x, y);
+        assert!(right > left && bottom > top, "指定点的可用区必须非空");
     }
 }

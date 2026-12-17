@@ -219,3 +219,10 @@
 
 2.7.2 未新增 §0.1 数值例外。安装包快捷方式改动配了契约测试；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。
 
+## 十六、未发布（2026-12-17）
+
+| 项 | 设计口径 |
+|---|---|
+| 设备状态卡片定位 | 点击锚点在主进程收到 `WM_LBUTTONUP` 时用 `GetCursorPos` 捕获，随 `ServerMessage::Peek { device, point }` 或 `pending_peek` 带到界面进程；`card_ready` 用锚点算位置（右下 12px、越界翻转、夹进 `work_area_at(anchor)`），不再在显示时读当前鼠标。`ServerMessage::Peek.point` 缺省可解析，旧消息退回当前光标 |
+| 托盘单击时序 | 双击动作是「无操作」时不用等双击间隔，单击立即执行；双击动作有操作时保持原来的延迟与双击优先（第二次点击作废待执行单击并执行双击动作）。默认单击 peek、双击 open 的时序不变 |
+

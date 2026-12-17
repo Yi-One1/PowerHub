@@ -116,6 +116,9 @@ pub enum ServerMessage {
     Peek {
         /// 设备 id。
         device: String,
+        /// 点击托盘时的屏幕坐标（物理像素）；老消息缺省时由界面按当前光标定位。
+        #[serde(default)]
+        point: Option<(i32, i32)>,
     },
     /// 主进程要求界面退出（用户在托盘选了退出）。
     Quit,
@@ -587,6 +590,24 @@ mod tests {
         let text = serde_json::to_string(&state).unwrap();
         let back: ServerMessage = serde_json::from_str(&text).unwrap();
         assert_eq!(back, state);
+
+        let peek = ServerMessage::Peek {
+            device: String::from("mchose-g98pro"),
+            point: Some((1920, 1080)),
+        };
+        let text = serde_json::to_string(&peek).unwrap();
+        assert!(text.contains("\"point\":[1920,1080]"), "{text}");
+        assert_eq!(serde_json::from_str::<ServerMessage>(&text).unwrap(), peek);
+        let legacy: ServerMessage =
+            serde_json::from_str(r#"{"type":"peek","device":"a"}"#).unwrap();
+        assert_eq!(
+            legacy,
+            ServerMessage::Peek {
+                device: String::from("a"),
+                point: None
+            },
+            "缺少点击锚点的旧消息也要能解析，界面会退回当前光标"
+        );
     }
 
     /// 端到端：客户端发命令，服务端回调被调用并回结果。

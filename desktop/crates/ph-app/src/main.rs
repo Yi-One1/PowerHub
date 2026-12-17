@@ -85,8 +85,8 @@ const UI_START_GUARD: Duration = Duration::from_secs(3);
 static LAST_CLICK: Mutex<Option<(Instant, String)>> = Mutex::new(None);
 /// 点击代号：第二次点击到来时把还在等的那次单击作废。
 static CLICK_GENERATION: AtomicU64 = AtomicU64::new(0);
-/// 等双击间隔过期的那次单击，要把设备 id 交给主线程，先寄存在这里。
-static SINGLE_CLICK: Mutex<Option<String>> = Mutex::new(None);
+/// 托盘单击要等到双击间隔过期的设备与点击坐标，先寄存在这里。
+static SINGLE_CLICK: Mutex<Option<(String, (i32, i32))>> = Mutex::new(None);
 
 /// 启动后要显示的页面。第二实例也用它表达“跳设置页”。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -518,10 +518,13 @@ impl App {
     ///
     /// 单击动作最多等一个双击间隔再执行（默认 500ms），这样双击不会被误判成两次单击；
     /// 第二次点击到来时用代号把还在等的那次单击作废，立刻走双击动作。
+    /// 双击动作设为「无操作」时不用等双击间隔，单击直接执行。
     fn tray_left_click(&mut self, device: &str) {
         let Some(hwnd) = self.hwnd.map(|handle| handle.0 as isize) else {
             return;
         };
+        // 位置锚点必须在点击当下取：等双击间隔或界面渲染时鼠标可能已经移走。
+        let anchor = ph_shell::cursor::point();
         let now = Instant::now();
         let interval = ph_shell::cursor::double_click_ms();
         let generation = CLICK_GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
@@ -536,13 +539,18 @@ impl App {
             *LAST_CLICK
                 .lock()
                 .unwrap_or_else(|error| error.into_inner()) = None;
-            self.run_tray_action(device, true);
+            self.run_tray_action(device, anchor, true);
             return;
         }
 
         *LAST_CLICK
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = Some((now, device.to_string()));
+        let double_action = self.shared.prefs_snapshot().tray_action(true).to_string();
+        if !should_defer_single_click(&double_action) {
+            self.run_tray_action(device, anchor, false);
+            return;
+        }
         let device = device.to_string();
         let _ = std::thread::Builder::new()
             .name(String::from("ph-tray-click"))
@@ -553,7 +561,7 @@ impl App {
                 }
                 *SINGLE_CLICK
                     .lock()
-                    .unwrap_or_else(|error| error.into_inner()) = Some(device);
+                    .unwrap_or_else(|error| error.into_inner()) = Some((device, anchor));
                 host::post_command_raw(hwnd, CMD_TRAY_SINGLE);
                 *LAST_CLICK
                     .lock()
@@ -563,24 +571,24 @@ impl App {
 
     /// 执行被推迟到双击间隔之后的单击动作。
     fn run_single_click(&mut self) {
-        let Some(device) = SINGLE_CLICK
+        let Some((device, anchor)) = SINGLE_CLICK
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .take()
         else {
             return;
         };
-        self.run_tray_action(&device, false);
+        self.run_tray_action(&device, anchor, false);
     }
 
     /// 执行托盘动作：无操作 / 打开主界面 / 弹该设备的卡片。
-    fn run_tray_action(&mut self, device: &str, double: bool) {
+    fn run_tray_action(&mut self, device: &str, anchor: (i32, i32), double: bool) {
         let action = self.shared.prefs_snapshot().tray_action(double).to_string();
         if action == TRAY_ACTION_NONE {
             return;
         }
         if action == TRAY_ACTION_PEEK && device != PLACEHOLDER_ID {
-            self.peek_device(device);
+            self.peek_device(device, anchor);
             return;
         }
         // 占位图标没有对应设备，浮层也要不回来，一律退回软件界面（保留上次页面）。
@@ -593,11 +601,12 @@ impl App {
     }
 
     /// 弹指定设备的卡片；界面进程不在就先把它拉起来，连上后补弹这张卡片。
-    fn peek_device(&mut self, device: &str) {
+    fn peek_device(&mut self, device: &str, anchor: (i32, i32)) {
         if let Some(server) = &self.server {
             if server.connected() {
                 let _ = server.send(ServerMessage::Peek {
                     device: device.to_string(),
+                    point: Some(anchor),
                 });
                 return;
             }
@@ -605,7 +614,7 @@ impl App {
         // 卡片要有自己的窗口才画得出来：把界面拉起来，但**不显示主窗口**，
         // 卡片等界面首帧画好（`Ready`）后再补发。
         note("界面", "界面进程没在跑，先拉起界面再补弹设备卡片");
-        self.shared.set_pending_peek(device);
+        self.shared.set_pending_peek(device, anchor);
         self.open_ui_with(None, false);
     }
 
@@ -717,8 +726,11 @@ fn handle_ipc(
         // 界面首帧画好了：这时候补发「待弹的卡片」才不会被丢掉。
         ClientMessage::Ready => {
             if let Some(handle) = reply.get() {
-                if let Some(device) = shared.take_pending_peek() {
-                    let _ = handle.send(ServerMessage::Peek { device });
+                if let Some((device, point)) = shared.take_pending_peek() {
+                    let _ = handle.send(ServerMessage::Peek {
+                        device,
+                        point: Some(point),
+                    });
                 }
             }
             None
@@ -771,6 +783,11 @@ fn result_message(id: u64, result: Result<Option<Value>, String>) -> ServerMessa
             value: None,
         },
     }
+}
+
+/// 托盘单击是否要等一个双击间隔：只有双击动作是「无操作」时才不用等。
+fn should_defer_single_click(double_action: &str) -> bool {
+    double_action != TRAY_ACTION_NONE
 }
 
 /// 第二次点击是否算双击：必须是同一枚图标，且距上次不超过系统双击间隔。
@@ -2508,6 +2525,14 @@ mod tests {
             click.contains("host::post_command_raw(hwnd, CMD_TRAY_SINGLE)"),
             "延迟到双击间隔之后的单击必须投回主线程执行，不能在子线程里动窗口"
         );
+        assert!(
+            click.contains("ph_shell::cursor::point()"),
+            "点击锚点必须在点击当下取，不能等界面显示时再读鼠标：{click}"
+        );
+        assert!(
+            click.contains("should_defer_single_click(&double_action)"),
+            "双击动作是否有操作决定单击要不要等双击间隔：{click}"
+        );
         let action = slice_between(main, "fn run_tray_action(", "fn show_last(");
         assert!(
             action.contains("self.show_last()"),
@@ -2542,6 +2567,26 @@ mod tests {
         );
     }
 
+    /// 双击动作是「无操作」时单击立即执行；双击有动作时仍等双击间隔保证双击优先。
+    #[test]
+    fn single_click_waits_only_when_double_click_has_an_action() {
+        assert!(!should_defer_single_click(TRAY_ACTION_NONE));
+        assert!(should_defer_single_click("open"));
+        assert!(should_defer_single_click(TRAY_ACTION_PEEK));
+        let main = include_str!("main.rs");
+        let click = slice_between(main, "fn tray_left_click(", "fn run_single_click(");
+        let immediate = click
+            .find("if !should_defer_single_click(&double_action)")
+            .expect("缺少双击为无操作时立即执行的判断");
+        let deferred = click
+            .find("std::thread::sleep(Duration::from_millis")
+            .expect("缺少等待双击间隔的分支");
+        assert!(
+            immediate < deferred,
+            "无操作分支必须在推迟分支之前直接执行单击：{click}"
+        );
+    }
+
     /// 生命周期口径：启动形态、待补弹的卡片、退出链路。
     #[test]
     fn lifecycle_semantics_are_locked() {
@@ -2565,8 +2610,13 @@ mod tests {
         // 界面没开时点「查看设备状态」：先记住卡片，再拉一个**不显示主窗口**的界面。
         let peek = slice_between(main, "fn peek_device(", "fn open_ui(");
         assert!(
-            peek.contains("set_pending_peek(device)"),
-            "卡片要先挂到「待补弹」上：{peek}"
+            peek.contains("set_pending_peek(device, anchor)"),
+            "卡片要先挂到「待补弹」上并记住点击锚点：{peek}"
+        );
+        assert!(
+            peek.contains("ServerMessage::Peek")
+                && peek.contains("point: Some(anchor)"),
+            "界面已在跑时也要把点击锚点随卡片一起发过去：{peek}"
         );
         assert!(
             peek.contains("self.open_ui_with(None, false)"),

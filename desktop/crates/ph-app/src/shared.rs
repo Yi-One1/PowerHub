@@ -42,8 +42,8 @@ pub struct Shared {
     pub notices: Mutex<Vec<(String, String)>>,
     /// 界面当前页面（界面进程每次切页上报）。
     pub page: Mutex<String>,
-    /// 界面还没连上时要补弹的设备卡片（托盘单击「查看设备状态」时写入）。
-    pending_peek: Mutex<Option<String>>,
+    /// 界面还没连上时要补弹的设备卡片（设备 id + 点击时的屏幕坐标）。
+    pending_peek: Mutex<Option<(String, (i32, i32))>>,
     /// 状态缓存。轮询每 300ms 一次，每轮重算整份 JSON 太浪费：
     /// 只有扫描完或改过设置（[`Shared::mark_state_dirty`]）才重建。
     state_cache: Mutex<Option<Value>>,
@@ -90,21 +90,21 @@ impl Shared {
             .clone()
     }
 
-    /// 记下「界面进程拉起后要补弹的卡片」。
+    /// 记下「界面进程拉起后要补弹的卡片」以及点击时的屏幕坐标。
     ///
     /// 界面没在跑时点「查看设备状态」，卡片没有窗口画不出来：只能先把界面拉起来，
     /// 等它连上并开始轮询（说明窗口已就绪）再把这张卡片补给它。
-    pub fn set_pending_peek(&self, device: &str) {
+    pub fn set_pending_peek(&self, device: &str, point: (i32, i32)) {
         let mut slot = self
             .pending_peek
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        *slot = Some(device.to_string());
+        *slot = Some((device.to_string(), point));
     }
 
-    /// 取走待弹的卡片；没有就返回 `None`。
+    /// 取走待弹的卡片（设备 id + 点击坐标）；没有就返回 `None`。
     #[must_use]
-    pub fn take_pending_peek(&self) -> Option<String> {
+    pub fn take_pending_peek(&self) -> Option<(String, (i32, i32))> {
         self.pending_peek
             .lock()
             .unwrap_or_else(|error| error.into_inner())

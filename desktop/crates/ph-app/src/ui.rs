@@ -69,6 +69,12 @@ type Reply = Result<Option<Value>, String>;
 /// 正在等回复的命令表（请求编号 → 回信通道）。
 type Pending = Mutex<HashMap<u64, mpsc::Sender<Reply>>>;
 
+/// 浮层当前要显示的设备与点击锚点。
+struct PeekTarget {
+    device: String,
+    point: Option<(i32, i32)>,
+}
+
 /// 与主进程的连接。
 ///
 /// 一条连接上混着三类消息：轮询回来的状态、命令的回复、主进程的要求（切页 / 浮层 / 退出）。
@@ -77,8 +83,8 @@ pub struct Link {
     client: Client,
     /// 最近一次轮询拿到的状态。
     state: Mutex<Value>,
-    /// 浮层当前要显示的设备（主进程要求弹哪台就写哪台）。
-    peek: Mutex<Option<String>>,
+    /// 浮层当前要显示的设备与点击锚点（主进程要求弹哪台就写哪台）。
+    peek: Mutex<Option<PeekTarget>>,
     /// 等待回复的命令：请求编号 → 回信通道。
     pending: Pending,
     /// 请求编号。
@@ -111,7 +117,18 @@ impl Link {
         self.peek
             .lock()
             .unwrap_or_else(|error| error.into_inner())
-            .clone()
+            .as_ref()
+            .map(|target| target.device.clone())
+    }
+
+    /// 浮层的点击锚点（屏幕物理像素）。
+    #[must_use]
+    pub fn peek_point(&self) -> Option<(i32, i32)> {
+        self.peek
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .as_ref()
+            .and_then(|target| target.point)
     }
 
     /// 转发一条命令并等回复；`Ok(None)` 表示命令没有返回值。
@@ -198,10 +215,13 @@ impl Link {
         true
     }
 
-    /// 记下浮层要显示的设备。
-    fn set_peek(&self, device: &str) {
+    /// 记下浮层要显示的设备与点击锚点。
+    fn set_peek(&self, device: &str, point: Option<(i32, i32)>) {
         let mut slot = self.peek.lock().unwrap_or_else(|error| error.into_inner());
-        *slot = Some(device.to_string());
+        *slot = Some(PeekTarget {
+            device: device.to_string(),
+            point,
+        });
     }
 
     /// 把一条命令的回复交给等待者。
@@ -319,39 +339,31 @@ impl Ui {
         let _ = app.emit("powerhub:peek", device);
     }
 
-    /// 卡片画好了：定位到光标旁边显示。前端渲染完才调这里，所以不会露出旧内容。
+    /// 卡片画好了：按点击时的锚点定位并显示。前端渲染完才调这里，所以不会露出旧内容。
     pub fn card_ready(&self, app: &AppHandle) {
         self.card_seen.store(true, Ordering::SeqCst);
         *self
             .card_hidden_at
             .lock()
             .unwrap_or_else(|error| error.into_inner()) = None;
+        let anchor = self
+            .link
+            .peek_point()
+            .unwrap_or_else(ph_shell::cursor::point);
         let app = app.clone();
         let _ = app.clone().run_on_main_thread(move || {
             let Some(window) = app.get_webview_window(PEEK_LABEL) else {
                 logging::note(ph_core::LOG_FILE_NAME, "浮层", "设备状态浮层窗口不存在，已跳过");
                 return;
             };
-            let (cursor_x, cursor_y) = ph_shell::cursor::point();
-            let (left, top, right, bottom) = ph_shell::cursor::work_area();
+            let (left, top, right, bottom) = ph_shell::cursor::work_area_at(anchor.0, anchor.1);
             let size = window
                 .outer_size()
                 .unwrap_or(PhysicalSize::new(PEEK_WIDTH, PEEK_HEIGHT));
             let width = i32::try_from(size.width).unwrap_or(i32::try_from(PEEK_WIDTH).unwrap_or(340));
             let height =
                 i32::try_from(size.height).unwrap_or(i32::try_from(PEEK_HEIGHT).unwrap_or(214));
-            let gap = 12;
-            // 默认出现在光标右下；右边或下边放不开就翻到反方向，最后再夹进可用区。
-            let mut x = cursor_x + gap;
-            let mut y = cursor_y + gap;
-            if x + width > right {
-                x = cursor_x - width - gap;
-            }
-            if y + height > bottom {
-                y = cursor_y - height - gap;
-            }
-            let x = x.clamp(left, (right - width).max(left));
-            let y = y.clamp(top, (bottom - height).max(top));
+            let (x, y) = place_card(anchor, width, height, (left, top, right, bottom), 12);
             let _ = window.set_position(PhysicalPosition::new(x, y));
             let _ = window.show();
             let _ = window.set_focus();
@@ -384,6 +396,31 @@ impl Ui {
             .unwrap_or_else(|error| error.into_inner());
         hidden.is_some_and(|at| at.elapsed() >= CARD_LINGER)
     }
+}
+
+/// 按点击锚点算卡片左上角：默认在锚点右下 `gap`，右边或下边放不开就翻到对侧，
+/// 最后夹进锚点所在显示器的可用区。
+fn place_card(
+    anchor: (i32, i32),
+    width: i32,
+    height: i32,
+    work_area: (i32, i32, i32, i32),
+    gap: i32,
+) -> (i32, i32) {
+    let (anchor_x, anchor_y) = anchor;
+    let (left, top, right, bottom) = work_area;
+    let mut x = anchor_x + gap;
+    let mut y = anchor_y + gap;
+    if x + width > right {
+        x = anchor_x - width - gap;
+    }
+    if y + height > bottom {
+        y = anchor_y - height - gap;
+    }
+    (
+        x.clamp(left, (right - width).max(left)),
+        y.clamp(top, (bottom - height).max(top)),
+    )
 }
 
 /// 关窗时该做什么。
@@ -655,8 +692,8 @@ fn handle_message(app: &AppHandle, ui: &Arc<Ui>, message: ServerMessage) -> Resu
                 let _ = app.emit("powerhub:page", page);
             }
         }
-        ServerMessage::Peek { device } => {
-            ui.link.set_peek(&device);
+        ServerMessage::Peek { device, point } => {
+            ui.link.set_peek(&device, point);
             ui.deliver_peek(app);
         }
         ServerMessage::Quit => return Err(String::from("主进程要求退出")),
@@ -797,15 +834,37 @@ mod tests {
             deliver.contains("peek_loaded"),
             "浮层页面没加载完就发事件会丢，必须先记住再补发"
         );
-        let message = slice_between(ui, "ServerMessage::Peek { device } =>", "ServerMessage::Quit");
+        let message = slice_between(ui, "ServerMessage::Peek { device, point } =>", "ServerMessage::Quit");
         assert!(
             !message.contains("window.show()"),
             "收到 Peek 不许直接显示窗口：那时卡片还是上一台的内容"
+        );
+        let ready = slice_between(ui, "pub fn card_ready(", "pub fn card_hidden(");
+        assert!(
+            ready.contains("peek_point()") && ready.contains("work_area_at("),
+            "卡片位置必须用点击时记下的锚点与它所在显示器的可用区，不能在显示时才读鼠标：{ready}"
         );
         let quit = slice_between(ui, "fn should_quit(", "/// 关窗时该做什么");
         for needle in ["CARD_LINGER", "CARD_TIMEOUT", "main_shown()"] {
             assert!(quit.contains(needle), "卡片收起后的退出条件缺少：{needle}");
         }
+    }
+
+    /// 卡片定位用点击锚点：右下默认、越界翻转、尺寸超可用区时夹回左上。
+    #[test]
+    fn place_card_follows_click_anchor_and_flips_at_edges() {
+        let area = (0, 0, 1920, 1040);
+        assert_eq!(place_card((100, 100), 360, 210, area, 12), (112, 112));
+        assert_eq!(place_card((1900, 1000), 360, 210, area, 12), (1528, 778));
+        assert_eq!(
+            place_card((10, 10), 2000, 1200, area, 12),
+            (0, 0),
+            "卡片比可用区还大时贴左上，不能算出负坐标"
+        );
+        assert_eq!(
+            place_card((-50, -80), 360, 210, (0, 0, 1280, 720), 12),
+            (0, 0)
+        );
     }
 
     /// 截一段静态文本：从 `start` 到其后第一个 `end`，把断言锁在单个函数里。

@@ -219,7 +219,7 @@
 
 2.7.2 未新增 §0.1 数值例外。安装包快捷方式改动配了契约测试；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。
 
-## 十六、未发布（2026-12-17）
+## 十六、2.7.3（2026-12-17）
 
 | 项 | 设计口径 |
 |---|---|
@@ -227,4 +227,6 @@
 | 托盘单击时序 | 双击动作是「无操作」时不用等双击间隔，单击立即执行；双击动作有操作时保持原来的延迟与双击优先（第二次点击作废待执行单击并执行双击动作）。默认单击 peek、双击 open 的时序不变 |
 | 界面窗口按需创建 | 保持关窗即退不变；界面进程启动只建当前角色需要的窗口：正常打开（`show_main=true`）只建主窗口，隐藏卡片进程（`--hidden`）只建浮层窗口。正常进程第一次收到 `Peek` 时在主线程按需建浮层；隐藏卡片进程收到 `Show` 时按需建主窗口（目标页给 `Some(page)`，否则用启动页），等前端 `ui_ready` 再显示。`peek_built` / `main_built` 原子位防重复创建，创建失败回滚。浮层页面 `peek_loaded` 也调用 `announce_ready`，保证没有主窗口的卡片进程也能触发 `pending_peek` 补发 |
 | 设置搜索框聚焦 | `.search:focus-within` 用 `2px solid var(--accent)`、`outline-offset: 2px` 包住整个搜索框（含图标与内边距）；`.search input:focus-visible { outline: 0; }` 压掉全局 `input:focus-visible` 落在内部输入框上的蓝框；占位文字只留 `Ctrl+F` |
+
+2.7.3 未新增 §0.1 数值例外。三组交互 / 性能修复都配了契约测试与单元测试；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。
 

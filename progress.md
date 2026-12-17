@@ -119,4 +119,4 @@
 - 已跟踪文本扫描：无个人绝对路径、用户名、Token 或密钥；命中的 `C:\Users\Public\PowerHub\data` 是预览夹具里的示例路径。
 - 已检查 README 首页图（`docs/images/powerhub-devices.png`）：示例数据渲染，无个人路径或账号信息。
 - 单测会在 `%TEMP%` 留下 `ph-config-rename-*`、`ph-remote-file-*`、`ph-shared-*`、`ph-remote-*`、`ph-paths-probe-*` 夹具残留；不影响仓库，需要时可整体清空。
-- 清理候选见本轮对话末尾清单（等用户确认）；`desktop/target/`（构建缓存）、`dist/` 当前版本与 `dist/历史版本/` 全部安装包一律保留。
+- 清理已按用户确认执行（2026-12-17）：删除 `.screenshots/`（首页图渲染草稿 0.12 MB）、`.trae-html-share-packages/`（0.04 MB）、`%TEMP%` 下 PowerHub 相关残留 1061 项（`ph-*` 测试 / 调试残留与 `powerhub-update-*`，共约 165 MB）；删除后 `%TEMP%` 相关残留为 0 项。`desktop/target/`（构建缓存）、`dist/` 当前版本与 `dist/历史版本/` 全部安装包、`.workbuddy/`、`data/`、`desktop/crates/ph-app/gen/` 一律保留。

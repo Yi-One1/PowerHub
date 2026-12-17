@@ -2702,6 +2702,30 @@ mod tests {
         }
     }
 
+    /// 设置页搜索框：聚焦蓝框要包住整个搜索框（含图标和内边距），内部输入框不再单独画框；
+/// 占位文字只保留快捷键提示。
+    #[test]
+    fn settings_search_focus_ring_wraps_the_whole_box() {
+        let html = include_str!("../ui/dist/index.html");
+        assert!(
+            html.contains(r#"<input id="search" type="search" placeholder="Ctrl+F" autocomplete="off">"#),
+            "搜索框占位文字必须只保留 Ctrl+F"
+        );
+        assert!(
+            !html.contains("搜索设置   Ctrl+F"),
+            "旧的「搜索设置   Ctrl+F」占位文案必须移除"
+        );
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            css.contains(".search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }"),
+            "蓝色聚焦框必须画在整个 .search 容器上"
+        );
+        assert!(
+            css.contains(".search input:focus-visible { outline: 0; }"),
+            "内部 input 要压掉全局 input:focus-visible 蓝框，否则会出现框里套框"
+        );
+    }
+
     /// 设置页：组、行、信息行、更新面板与搜索都要落在 4px 网格上。
     #[test]
     fn settings_page_contract_is_intact() {

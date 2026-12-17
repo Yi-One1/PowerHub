@@ -474,6 +474,7 @@ symbol { overflow: visible; }
   background: var(--card);
 }
 .search svg { width: 16px; height: 16px; color: var(--ink-3); flex: none; }
+.search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .search input {
   border: 0;
   outline: 0;
@@ -485,6 +486,7 @@ symbol { overflow: visible; }
   user-select: text;
   cursor: text;
 }
+.search input:focus-visible { outline: 0; }
 .search input::placeholder { color: var(--ink-3); }
 
 .group { margin-bottom: 12px; }

@@ -211,9 +211,11 @@
 
 2.7.1 未新增 §0.1 数值例外（滑块间距 6px 已登记在例外清单）。界面改动都配了契约测试；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。
 
-## 十五、未发布（2026-12-17）
+## 十五、2.7.2（2026-12-17）
 
 | 项 | 设计口径 |
 |---|---|
 | 安装包快捷方式 | 不再借道模板的 `PowerHub.lnk` 改名（模板的 `CreateShortcut` 不检查同名文件，会覆盖用户自己叫 `PowerHub` 的快捷方式）：`NSIS_HOOK_PREINSTALL` 先把官方 `/NS` 标记存进 `$PhSavedNoShortcut`，再把 `$NoShortcutMode` 临时置 1 让模板跳过自建快捷方式；装完后由 hooks 直接 `CreateShortcut` 中文名「电量中枢PowerHub.lnk」（桌面与 `$SMPROGRAMS`）并设 AUMID——开始菜单必建，桌面在静默 / 被动安装时建，图形安装由完成页 `PH_CreateDesktopShortcut` 按复选框决定；`/NS`、`/UPDATE` 语义与官方一致。卸载的 `NSIS_HOOK_PREUNINSTALL` 改为先用 `IsShortcutTarget` 核对目标确为本程序 exe 才删。契约测试 `installer_shortcuts_never_clobber_user_shortcuts` 锁住这些约束 |
+
+2.7.2 未新增 §0.1 数值例外。安装包快捷方式改动配了契约测试；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。
 

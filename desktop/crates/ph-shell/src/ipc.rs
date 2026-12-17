@@ -667,7 +667,7 @@ mod tests {
         let path = pipe_name("poll");
         let _server = Server::start_at(&path, |message| match message {
             ClientMessage::Poll => Some(ServerMessage::State {
-                state: serde_json::json!({"devices": [], "version": "2.7.1"}),
+                state: serde_json::json!({"devices": [], "version": "2.7.2"}),
                 quit: false,
             }),
             _ => None,
@@ -679,7 +679,7 @@ mod tests {
         assert_eq!(
             reply,
             ServerMessage::State {
-                state: serde_json::json!({"devices": [], "version": "2.7.1"}),
+                state: serde_json::json!({"devices": [], "version": "2.7.2"}),
                 quit: false
             }
         );

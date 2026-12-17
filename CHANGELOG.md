@@ -5,7 +5,9 @@
 向下兼容的修复升 PATCH。2.6.1 及更早的逐版本详细说明在 [`docs/`](docs/)，2.7.0 起写在 GitHub Release；
 1.x 的实现从 tag `v1.10.1` 取回。
 
-## [未发布]
+## [2.7.2] - 2026-12-17
+
+安装包修复：安装与更新不再占用桌面上的 `PowerHub` 快捷方式名，用户自己的同名快捷方式不会再被覆盖。程序本身与数据格式不变，属 PATCH。
 
 ### 修复
 
@@ -288,6 +290,7 @@
 
 Python 实现，最后版本 `v1.10.1`。源码已从仓库移除，需要时从该 tag 取回；发布记录见 GitHub Releases。
 
+[2.7.2]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.7.2
 [2.7.1]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.7.1
 [2.7.0]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.7.0
 [2.6.1]: https://github.com/Yi-One1/PowerHub/releases/tag/v2.6.1

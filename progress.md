@@ -1,7 +1,7 @@
 # 电量中枢 PowerHub · 会话交接单
 
-> 更新：2026-12-17　版本：**v2.7.2**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.7.2 已通过验收（用户回复「没问题」）、357 项测试全过、clippy 零警告；本次收尾创建 tag 与 Release。
+> 更新：2026-12-17　版本：**v2.7.2（已发布）**，另有未发布改动待验收　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：2.7.2 已发布；当前工作区在 2.7.2 之上完成 3 组未发布改动并本地提交，361 项测试全过、clippy 零警告，等待用户验收（未升版本、未打 tag、未推送、未发布）。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 > 历史版本要点见 [`CHANGELOG.md`](CHANGELOG.md)，逐版本发布说明与验收单见 `docs/`（2.7.0 起发布说明写在 GitHub Release）。
 
@@ -10,7 +10,7 @@
 | 项 | 值 |
 |---|---|
 | 版本 | **2.7.2**；唯一来源 `desktop/Cargo.toml` 的 workspace `version`，`tauri.conf.json` 与静态壳 `v2.7.2` 由单测锁死 |
-| 测试 | `cargo test --workspace` **357 项**（ph-app 137 / ph-core 45 / ph-hid 59 / ph-monitor 38 / ph-shell 78）；clippy 无警告 |
+| 测试 | `cargo test --workspace` **361 项**（ph-app 141 / ph-core 45 / ph-hid 59 / ph-monitor 38 / ph-shell 78）；clippy 无警告 |
 | 常驻形态 | 主进程（托盘 + 监测 + 落盘，无窗口，约 29 MB）+ 界面子进程（Tauri 窗口，关窗即退） |
 | 界面 | 880×620；Fluent 2 基线；四档主题 + 五套主题色；五节设置页；首页卡片可点开设备弹窗（可改名）、六点手柄拖动排序；页头「刷新」带旋转反馈；「正常」「在线」文字与圆点为固定系统蓝；滑块按三项目统一标准；24 小时电量曲线；自绘 Direct2D 托盘菜单；设备状态浮层（360×210 透明置顶小窗，只出卡片） |
 | 产物 | `dist/电量中枢PowerHub-v2.7.2-x64-setup.exe`、`dist/电量中枢PowerHub-v2.7.2-x64-portable.zip`；旧版本在 `dist/历史版本/`（全部保留） |
@@ -59,7 +59,7 @@
 
 ## 五、环境与常用命令
 
-- **跑测试**：`cd desktop` → `cargo test --workspace`（**357 项**）；`cargo clippy --workspace --all-targets -- -D warnings`。
+- **跑测试**：`cd desktop` → `cargo test --workspace`（**361 项**）；`cargo clippy --workspace --all-targets -- -D warnings`。
 - **真机读数**：`cargo run -p ph-hid --bin ph-probe`；`--enum` 只看接口；`--id <设备 id>` 单台。
 - **启动**：右键仓库根 `1. 一键启动预览.ps1`，或 `cargo run -p ph-app --bin powerhub`；`--main` / `--settings` 指定启动页；`--ui --page devices|settings [--hidden]` 是界面进程（由主进程拉起，正常不用手跑）。
 - **打包**：仓库根 `pwsh -NoProfile -File build.ps1`（全量测试 + 构建 + 打包进 `dist/`：`电量中枢PowerHub-v<版本>-x64-setup.exe` 与 `…-x64-portable.zip`）；原始 NSIS 产物在 `desktop/target/x86_64-pc-windows-msvc/release/bundle/nsis/`。便携 zip 里是 `powerhub.exe` + `README.txt`，脚本现场生成。
@@ -120,3 +120,16 @@
 - 已检查 README 首页图（`docs/images/powerhub-devices.png`）：示例数据渲染，无个人路径或账号信息。
 - 单测会在 `%TEMP%` 留下 `ph-config-rename-*`、`ph-remote-file-*`、`ph-shared-*`、`ph-remote-*`、`ph-paths-probe-*` 夹具残留；不影响仓库，需要时可整体清空。
 - 清理已按用户确认执行（2026-12-17）：删除 `.screenshots/`（首页图渲染草稿 0.12 MB）、`.trae-html-share-packages/`（0.04 MB）、`%TEMP%` 下 PowerHub 相关残留 1061 项（`ph-*` 测试 / 调试残留与 `powerhub-update-*`，共约 165 MB）；删除后 `%TEMP%` 相关残留为 0 项。`desktop/target/`（构建缓存）、`dist/` 当前版本与 `dist/历史版本/` 全部安装包、`.workbuddy/`、`data/`、`desktop/crates/ph-app/gen/` 一律保留。
+
+## 九、未发布改动（2026-12-17，待验收）
+
+基于 v2.7.2 之上，未升版本、未打 tag、未推送、未发布；3 个本地提交，测试 361 项全过、clippy 零警告。
+
+| 提交 | 分组 | 内容 |
+|---|---|---|
+| `e3000f0` | A：托盘卡片 | 点击瞬间捕获鼠标坐标，经 `ServerMessage::Peek { device, point }` / `pending_peek` 带给界面；`card_ready` 用 `place_card(anchor, ...)` + `work_area_at(anchor)` 定位，不再显示时读鼠标。双击动作是「无操作」时单击立即执行（不等双击间隔）；双击有操作时保持原有延迟与双击优先 |
+| `aac6b72` | B：冷启动提速 | 保持关窗即退；正常打开只建主窗口、`--hidden` 只建浮层窗口，另一个窗口按需创建（`ensure_main_window` / `ensure_peek_window`，主线程 + 原子位防重）；隐藏卡片进程收到 `Show` 按需建主窗口并等 `ui_ready` 显示；`peek_loaded` 也 `announce_ready` 触发 `pending_peek` 补发 |
+| `8c8c093` | C：搜索框 | `.search:focus-within` 让蓝色描边包住整个搜索框，`.search input:focus-visible { outline: 0; }` 去掉内部蓝框；占位文字只留 `Ctrl+F`；契约测试 `settings_search_focus_ring_wraps_the_whole_box` |
+
+- 新增 / 更新测试：`place_card_follows_click_anchor_and_flips_at_edges`、`single_click_waits_only_when_double_click_has_an_action`、`cold_start_creates_only_the_window_it_needs`、`settings_search_focus_ring_wraps_the_whole_box`，以及 `ipc` 的 Peek 锚点序列化 / 旧消息兼容断言。
+- 文档：`CHANGELOG.md` 新增 `## [未发布]`；`PROJECT-DESIGN.md` 新增「十六、未发布（2026-12-17）」；`README.md` 更新托盘点击说明与进程模型说明。

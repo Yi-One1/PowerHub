@@ -1342,31 +1342,31 @@ mod tests {
         assert_eq!(
             conf["productName"],
             serde_json::json!("PowerHub"),
-            "内部名变了要同步 hooks.nsh 的 SHORTCUT_OLD"
+            "内部名变了要同步 hooks.nsh 的快捷方式与卸载注册表键"
         );
         let nsis = &conf["bundle"]["windows"]["nsis"];
         assert_eq!(
             nsis["installerHooks"],
             serde_json::json!("nsis/hooks.nsh"),
-            "hooks 没接进 NSIS，快捷方式不会改名"
+            "hooks 没接进 NSIS，快捷方式不会用中文名"
         );
         assert!(
             nsis.get("startMenuFolder").is_none(),
-            "开始菜单不能配子目录：hooks 里的改名与卸载按平铺路径写"
+            "开始菜单不能配子目录：hooks 里的创建与卸载按平铺路径写"
         );
         let hooks = include_str!("../nsis/hooks.nsh");
         for needle in [
             "!define SHORTCUT_NAME \"电量中枢PowerHub\"",
             "!define PRODUCT_DISPLAY_NAME \"电量中枢PowerHub\"",
-            "IfFileExists \"$DESKTOP\\${SHORTCUT_OLD}.lnk\"",
-            "Rename \"$DESKTOP\\${SHORTCUT_OLD}.lnk\" \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
-            "Rename \"$SMPROGRAMS\\${SHORTCUT_OLD}.lnk\" \"$SMPROGRAMS\\${SHORTCUT_NAME}.lnk\"",
-            "Delete \"$DESKTOP\\${SHORTCUT_NAME}.lnk\"",
-            "Call CreateOrUpdateDesktopShortcut",
+            "!macro NSIS_HOOK_PREINSTALL",
+            "StrCpy $NoShortcutMode 1",
             "!macro NSIS_HOOK_POSTINSTALL",
+            "CreateShortcut \"$DESKTOP\\${SHORTCUT_NAME}.lnk\" \"$INSTDIR\\${MAINBINARYNAME}.exe\"",
+            "CreateShortcut \"$SMPROGRAMS\\${SHORTCUT_NAME}.lnk\" \"$INSTDIR\\${MAINBINARYNAME}.exe\"",
             "WriteRegStr SHCTX \"${UNINSTKEY}\" \"DisplayName\" \"${PRODUCT_DISPLAY_NAME}\"",
             "!macro NSIS_HOOK_PREFINISHPAGE",
             "!undef MUI_FINISHPAGE_SHOWREADME_FUNCTION",
+            "!define MUI_FINISHPAGE_SHOWREADME_FUNCTION PH_CreateDesktopShortcut",
             "!macro NSIS_HOOK_PREUNINSTALL",
         ] {
             assert!(hooks.contains(needle), "hooks.nsh 缺少：{needle}");
@@ -1377,6 +1377,45 @@ mod tests {
             &[0xEF, 0xBB, 0xBF],
             "hooks.nsh 必须存成 UTF-8 BOM，否则 makensis 会把中文名读成乱码"
         );
+    }
+
+    /// 安装 / 更新不能再借道英文名 PowerHub.lnk：模板的 CreateShortcut 不检查同名文件，
+    /// 会直接覆盖用户自己的 PowerHub 快捷方式（2.7.1 及更早版本踩过这个坑）。
+    #[test]
+    fn installer_shortcuts_never_clobber_user_shortcuts() {
+        let hooks = include_str!("../nsis/hooks.nsh");
+        for banned in [
+            "SHORTCUT_OLD",
+            "Call CreateOrUpdateDesktopShortcut",
+            "Rename \"$DESKTOP\\",
+            "Rename \"$SMPROGRAMS\\",
+        ] {
+            assert!(
+                !hooks.contains(banned),
+                "hooks.nsh 不能借道 PowerHub.lnk 改名（会覆盖用户同名快捷方式）：{banned}"
+            );
+        }
+        // 卸载段必须先用 IsShortcutTarget 核对目标，只删指向本程序 exe 的那一枚。
+        for needle in [
+            "!insertmacro IsShortcutTarget \"$DESKTOP\\${SHORTCUT_NAME}.lnk\" \"$INSTDIR\\${MAINBINARYNAME}.exe\"",
+            "!insertmacro IsShortcutTarget \"$SMPROGRAMS\\${SHORTCUT_NAME}.lnk\" \"$INSTDIR\\${MAINBINARYNAME}.exe\"",
+        ] {
+            assert!(hooks.contains(needle), "卸载前缺少目标核对：{needle}");
+        }
+        let pre = hooks
+            .split_once("!macro NSIS_HOOK_PREUNINSTALL")
+            .map(|(_, rest)| rest)
+            .expect("缺少 PREUNINSTALL");
+        for target in [
+            "$DESKTOP\\${SHORTCUT_NAME}.lnk",
+            "$SMPROGRAMS\\${SHORTCUT_NAME}.lnk",
+        ] {
+            let check = format!("IsShortcutTarget \"{target}\"");
+            let del = format!("Delete \"{target}\"");
+            let check_at = pre.find(&check).expect("卸载段缺少目标核对");
+            let del_at = pre.find(&del).expect("卸载段缺少删除");
+            assert!(check_at < del_at, "{target} 要先核对目标再删除");
+        }
     }
 
     /// 主题四档磁贴与五套主题色色块：预览用 CSS 画，色块不显示文字。

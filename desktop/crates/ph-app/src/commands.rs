@@ -56,7 +56,7 @@ pub fn peek_loaded(app: tauri::AppHandle, ui: State<'_, Arc<Ui>>) {
     ui.peek_loaded(&app);
 }
 
-/// 设备卡片画好了：定位到光标旁并显示。渲染完才调，所以不会露出上一台的内容。
+/// 设备卡片画好了：按点击锚点定位并显示。渲染完才调，所以不会露出上一台的内容。
 #[tauri::command]
 pub fn peek_ready(app: tauri::AppHandle, ui: State<'_, Arc<Ui>>) {
     ui.card_ready(&app);

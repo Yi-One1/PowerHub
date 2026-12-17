@@ -241,15 +241,22 @@ impl Link {
 
 /// 界面进程的进程级状态。
 ///
-/// 除了连接，还要记住「这个进程是被叫来干什么的」：正常打开时该显示主窗口；
-/// 只为了弹一张卡片时（`--hidden`）主窗口一直藏着，卡片收起后就该退出。
+/// 除了连接，还要记住「这个进程是被叫来干什么的」：正常打开时显示主窗口；
+/// 只为了弹一张卡片时（`--hidden`）只建浮层窗口，卡片收起后就该退出。
+/// 冷启动只建当前角色需要的那个窗口，另一个窗口等真的用到时再按需创建。
 pub struct Ui {
     /// 与主进程的连接。
     link: Link,
-    /// 拉起时是否要显示主窗口。
-    show_main: bool,
+    /// 拉起时的页面名：隐藏卡片进程后来收到 `Show` 时，用它作为新主窗口的起始页。
+    start_page: String,
+    /// 这个进程是否要显示主窗口（隐藏卡片进程收到 `Show` 后也会置位）。
+    show_main: AtomicBool,
     /// 主窗口是否已经显示过。
     main_shown: AtomicBool,
+    /// 主窗口是否已经建好（避免重复创建）。
+    main_built: AtomicBool,
+    /// 浮层窗口是否已经建好（避免重复创建）。
+    peek_built: AtomicBool,
     /// 浮层页面是否加载完（没加载完先发事件会丢）。
     peek_loaded: AtomicBool,
     /// 卡片是否成功显示过。
@@ -261,11 +268,14 @@ pub struct Ui {
 }
 
 impl Ui {
-    fn new(link: Link, show_main: bool) -> Self {
+    fn new(link: Link, show_main: bool, start_page: &str) -> Self {
         Self {
             link,
-            show_main,
+            start_page: start_page.to_string(),
+            show_main: AtomicBool::new(show_main),
             main_shown: AtomicBool::new(false),
+            main_built: AtomicBool::new(false),
+            peek_built: AtomicBool::new(false),
             peek_loaded: AtomicBool::new(false),
             card_seen: AtomicBool::new(false),
             card_hidden_at: Mutex::new(None),
@@ -279,9 +289,9 @@ impl Ui {
         &self.link
     }
 
-    /// 主窗口首帧画好了：该显示就显示，永远不显示的就标记为已处理。
+    /// 主窗口首帧画好了：该显示就显示，永远不显示的就什么都不做。
     pub fn main_ready(&self, app: &AppHandle) {
-        if !self.show_main {
+        if !self.show_main.load(Ordering::SeqCst) {
             return;
         }
         self.show_main_window(app);
@@ -289,11 +299,8 @@ impl Ui {
 
     /// 显示主窗口并置前（托盘「打开软件界面」也走这里）。
     pub fn show_main_window(&self, app: &AppHandle) {
-        if self.main_shown.swap(true, Ordering::SeqCst) {
-            // 已经显示过：还是要置前，但不用再走一遍显示流程。
-            self.focus_main(app);
-            return;
-        }
+        self.show_main.store(true, Ordering::SeqCst);
+        self.main_shown.store(true, Ordering::SeqCst);
         let app = app.clone();
         let _ = app.clone().run_on_main_thread(move || {
             let Some(window) = app.get_webview_window(LABEL) else {
@@ -306,25 +313,64 @@ impl Ui {
         });
     }
 
-    /// 只是把窗口叫到前面（不改变显示状态）。
-    fn focus_main(&self, app: &AppHandle) {
-        let app = app.clone();
-        let _ = app.clone().run_on_main_thread(move || {
-            if let Some(window) = app.get_webview_window(LABEL) {
-                let _ = window.unminimize();
-                let _ = window.set_focus();
-            }
-        });
-    }
-
     /// 主窗口是否已经显示过。
     fn main_shown(&self) -> bool {
         self.main_shown.load(Ordering::SeqCst)
     }
 
+    /// 确保主窗口存在：隐藏卡片进程收到 `Show` 时按需建一个，等前端报 `ui_ready` 再显示。
+    pub fn ensure_main_window(self: &Arc<Self>, app: &AppHandle, page: Option<String>) {
+        self.show_main.store(true, Ordering::SeqCst);
+        if self.main_built.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let start = page.unwrap_or_else(|| self.start_page.clone());
+        let app = app.clone();
+        let ui = self.clone();
+        let _ = app.clone().run_on_main_thread(move || {
+            match build_main_window(&app, &start, ui.clone()) {
+                Ok(_) => logging::note(
+                    ph_core::LOG_FILE_NAME,
+                    "界面",
+                    "按需建好主窗口，等前端画好后显示",
+                ),
+                Err(error) => {
+                    ui.main_built.store(false, Ordering::SeqCst);
+                    logging::note(
+                        ph_core::LOG_FILE_NAME,
+                        "界面",
+                        &format!("按需创建主窗口失败：{error}"),
+                    );
+                }
+            }
+        });
+    }
+
+    /// 确保浮层窗口存在：正常界面进程第一次弹卡片时按需建一个。
+    pub fn ensure_peek_window(self: &Arc<Self>, app: &AppHandle) {
+        if self.peek_built.load(Ordering::SeqCst) {
+            self.deliver_peek(app);
+            return;
+        }
+        if self.peek_built.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let app = app.clone();
+        let ui = self.clone();
+        let _ = app.clone().run_on_main_thread(move || {
+            if build_peek_window(&app) {
+                logging::note(ph_core::LOG_FILE_NAME, "界面", "按需建好设备状态浮层");
+            } else {
+                ui.peek_built.store(false, Ordering::SeqCst);
+            }
+        });
+    }
+
     /// 浮层页面加载完了：之前没送出去的那张卡片现在可以送了。
     pub fn peek_loaded(&self, app: &AppHandle) {
         self.peek_loaded.store(true, Ordering::SeqCst);
+        // 隐藏卡片进程没有主窗口，主进程等不到主窗口的 `ui_ready`；浮层页面就绪同样算界面就绪。
+        self.link.announce_ready();
         self.deliver_peek(app);
     }
 
@@ -383,7 +429,7 @@ impl Ui {
     /// 留这段等待是为了「点 A 再点 B」：点第二枚图标时卡片先收起，
     /// 新的卡片要一两百毫秒才渲染好，不能在这中间把进程送走。
     fn should_quit(&self) -> bool {
-        if self.show_main || self.main_shown() {
+        if self.show_main.load(Ordering::SeqCst) || self.main_shown() {
             return false;
         }
         if !self.card_seen.load(Ordering::SeqCst) {
@@ -450,7 +496,7 @@ fn close_action(state: &Value) -> CloseAction {
 /// 连不上主进程的管道，或窗口建不出来。
 pub fn run(start_page: &str, show_main: bool) -> Result<(), String> {
     let client = Client::connect(CONNECT_TIMEOUT)?;
-    let ui = Arc::new(Ui::new(Link::new(client), show_main));
+    let ui = Arc::new(Ui::new(Link::new(client), show_main, start_page));
     let ui_in_setup = ui.clone();
     let start = start_page.to_string();
 
@@ -486,21 +532,37 @@ pub fn run(start_page: &str, show_main: bool) -> Result<(), String> {
         ])
         .setup(move |app| {
             let handle = app.handle().clone();
-            match build_main_window(&handle, &start, ui_in_setup.clone()) {
-                Ok(_) => {
-                    build_peek_window(&handle);
+            // 冷启动只建这个角色真正需要的窗口：
+            // 正常打开 = 只建主窗口；只弹卡片 = 只建浮层窗口。另一个窗口等用到时再按需建。
+            let primary = if ui_in_setup.show_main.load(Ordering::SeqCst) {
+                match build_main_window(&handle, &start, ui_in_setup.clone()) {
+                    Ok(_) => {
+                        ui_in_setup.main_built.store(true, Ordering::SeqCst);
+                        logging::note(
+                            ph_core::LOG_FILE_NAME,
+                            "界面",
+                            "窗口已建好，等前端画好后显示",
+                        );
+                        Ok(())
+                    }
+                    Err(message) => Err(message),
+                }
+            } else if build_peek_window(&handle) {
+                ui_in_setup.peek_built.store(true, Ordering::SeqCst);
+                logging::note(
+                    ph_core::LOG_FILE_NAME,
+                    "界面",
+                    "窗口已建好（只为弹卡片），等前端画好后弹卡片",
+                );
+                Ok(())
+            } else {
+                Err(String::from("设备状态浮层窗口创建失败"))
+            };
+            match primary {
+                Ok(()) => {
                     spawn_reader(handle.clone(), ui_in_setup.clone());
                     spawn_poller(handle.clone(), ui_in_setup.clone());
                     spawn_ready_guard(handle, ui_in_setup.clone());
-                    logging::note(
-                        ph_core::LOG_FILE_NAME,
-                        "界面",
-                        if ui_in_setup.show_main {
-                            "窗口已建好，等前端画好后显示"
-                        } else {
-                            "窗口已建好（只为弹卡片），等前端画好后弹卡片"
-                        },
-                    );
                     Ok(())
                 }
                 Err(message) => Err(message.into()),
@@ -588,7 +650,8 @@ impl Ui {
 }
 
 /// 建一个隐藏的设备状态浮层：与主界面同一份页面，靠初始化脚本切成浮层模式。
-fn build_peek_window(app: &AppHandle) {
+/// 返回是否创建成功。
+fn build_peek_window(app: &AppHandle) -> bool {
     let built = WebviewWindowBuilder::new(
         app,
         PEEK_LABEL,
@@ -618,12 +681,16 @@ fn build_peek_window(app: &AppHandle) {
                     }
                 }
             });
+            true
         }
-        Err(error) => logging::note(
-            ph_core::LOG_FILE_NAME,
-            "浮层",
-            &format!("设备状态浮层创建失败：{error}"),
-        ),
+        Err(error) => {
+            logging::note(
+                ph_core::LOG_FILE_NAME,
+                "浮层",
+                &format!("设备状态浮层创建失败：{error}"),
+            );
+            false
+        }
     }
 }
 
@@ -687,14 +754,19 @@ fn handle_message(app: &AppHandle, ui: &Arc<Ui>, message: ServerMessage) -> Resu
             ui.link.resolve(id, result);
         }
         ServerMessage::Show { page } => {
-            ui.show_main_window(app);
-            if let Some(page) = page {
-                let _ = app.emit("powerhub:page", page);
+            if ui.main_built.load(Ordering::SeqCst) {
+                ui.show_main_window(app);
+                if let Some(page) = page {
+                    let _ = app.emit("powerhub:page", page);
+                }
+            } else {
+                // 隐藏卡片进程：主窗口按需再建；目标页交给新窗口的启动参数。
+                ui.ensure_main_window(app, page);
             }
         }
         ServerMessage::Peek { device, point } => {
             ui.link.set_peek(&device, point);
-            ui.deliver_peek(app);
+            ui.ensure_peek_window(app);
         }
         ServerMessage::Quit => return Err(String::from("主进程要求退出")),
     }
@@ -734,7 +806,7 @@ fn spawn_ready_guard(app: AppHandle, ui: Arc<Ui>) {
         .name(String::from("ph-ui-guard"))
         .spawn(move || {
             std::thread::sleep(READY_FALLBACK);
-            if ui.show_main && !ui.main_shown() {
+            if ui.show_main.load(Ordering::SeqCst) && !ui.main_shown() {
                 logging::note(
                     ph_core::LOG_FILE_NAME,
                     "界面",
@@ -822,6 +894,77 @@ mod tests {
         assert!(
             ready.contains("if !self.show_main"),
             "只为弹卡片拉起的进程不该显示主窗口"
+        );
+    }
+
+    /// 冷启动只建当前角色需要的窗口：正常打开只建主窗口，隐藏卡片进程只建浮层；
+    /// 另一个窗口等 `Show` / `Peek` 真的用到时再按需创建，且都通过主线程排队。
+    #[test]
+    fn cold_start_creates_only_the_window_it_needs() {
+        let ui = include_str!("ui.rs");
+        let setup = slice_between(ui, ".setup(move |app| {", "match primary {");
+        assert!(
+            setup.contains("if ui_in_setup.show_main.load(Ordering::SeqCst) {")
+                && setup.contains("} else if build_peek_window(&handle) {"),
+            "启动时按角色二选一建窗口：{setup}"
+        );
+        let main_branch = slice_between(
+            setup,
+            "if ui_in_setup.show_main.load(Ordering::SeqCst) {",
+            "} else if build_peek_window(&handle) {",
+        );
+        assert!(
+            main_branch.contains("build_main_window(&handle, &start, ui_in_setup.clone())")
+                && !main_branch.contains("build_peek_window"),
+            "正常打开只建主窗口，不能顺带建浮层：{main_branch}"
+        );
+        let peek_branch = slice_between(
+            setup,
+            "} else if build_peek_window(&handle) {",
+            "} else {\n                Err(String::from(\"设备状态浮层窗口创建失败\"))",
+        );
+        assert!(
+            peek_branch.contains("peek_built.store(true")
+                && !peek_branch.contains("build_main_window"),
+            "隐藏卡片进程只建浮层，不能顺带建主窗口：{peek_branch}"
+        );
+
+        let show = slice_between(
+            ui,
+            "ServerMessage::Show { page } => {",
+            "ServerMessage::Peek { device, point } => {",
+        );
+        assert!(
+            show.contains("ensure_main_window(app, page)"),
+            "隐藏卡片进程收到 Show 要按需建主窗口：{show}"
+        );
+        let peek = slice_between(
+            ui,
+            "ServerMessage::Peek { device, point } => {",
+            "ServerMessage::Quit",
+        );
+        assert!(
+            peek.contains("ensure_peek_window(app)"),
+            "正常界面进程第一次弹卡片要按需建浮层：{peek}"
+        );
+        let ensure_main =
+            slice_between(ui, "pub fn ensure_main_window(", "pub fn ensure_peek_window(");
+        assert!(
+            ensure_main.contains("run_on_main_thread")
+                && ensure_main.contains("main_built.swap(true"),
+            "主窗口按需创建要防重复并在主线程建：{ensure_main}"
+        );
+        let ensure_peek =
+            slice_between(ui, "pub fn ensure_peek_window(", "pub fn peek_loaded(");
+        assert!(
+            ensure_peek.contains("run_on_main_thread")
+                && ensure_peek.contains("peek_built.swap(true"),
+            "浮层按需创建要防重复并在主线程建：{ensure_peek}"
+        );
+        let loaded = slice_between(ui, "pub fn peek_loaded(", "pub fn deliver_peek(");
+        assert!(
+            loaded.contains("announce_ready()"),
+            "隐藏卡片进程没有主窗口，浮层页面就绪也要向主进程报到：{loaded}"
         );
     }
 

@@ -2778,6 +2778,25 @@ mod tests {
         }
     }
 
+    /// 关于页只读行（信息行 / 更新行）只有单行文字，最小高度收到 44px
+    /// （12px 上下内边距 + 20px 文字），不再沿用通用行的 56px 最小高。
+    #[test]
+    fn about_readonly_rows_use_compact_height() {
+        let css = include_str!("../ui/dist/styles.css");
+        for selector in [".row.info-row {", ".row.update-row {"] {
+            let start = css.find(selector).expect("关于页行样式必须存在");
+            let end = start + css[start..].find('}').expect("关于页行样式必须闭合");
+            assert!(
+                css[start..end].contains("min-height: 44px;"),
+                "{selector} 必须收到 44px 最小高"
+            );
+        }
+        assert!(
+            css.contains(".row {\n  display: flex;\n  align-items: center;\n  justify-content: space-between;\n  gap: 16px;\n  padding: 12px 16px;\n  border-top: 1px solid var(--line);\n  min-height: 56px;\n}"),
+            "其他设置页的行仍保持 56px 最小高"
+        );
+    }
+
     /// 滑块统一标准（三项目共用，2026-12-16）：滑轨 120×20、间距 6、数值列 44、控件块 170。
     #[test]
     fn slider_standard_contract_is_intact() {

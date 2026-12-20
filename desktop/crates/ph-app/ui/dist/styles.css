@@ -549,13 +549,15 @@ symbol { overflow: visible; }
 .row.path-row .path { flex: 1 1 auto; min-width: 0; }
 .row.tiles-row .row-control { width: 100%; }
 /* 只读信息行：标签 12px 与值 14px 字号不同，按盒居中会看着一高一低；
-   改成同一条基线对齐（内容整体仍在行内垂直居中），中英文混排才对得齐。 */
+   改成同一条基线对齐（内容整体仍在行内垂直居中），中英文混排才对得齐。
+   只有单行文字（20px），最小高收到 12 + 20 + 12 = 44px，不再沿用通用行的 56px。 */
 .row.info-row {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
   gap: 16px;
   align-content: center;
   align-items: baseline;
+  min-height: 44px;
 }
 .row.info-row .row-label span { color: var(--ink-3); font-weight: 400; font-size: 12px; line-height: 16px; font-family: var(--font-small); }
 .row.info-row .row-control { min-width: 0; justify-content: flex-start; }
@@ -563,12 +565,13 @@ symbol { overflow: visible; }
 .info-value .info-main { user-select: text; }
 .info-icon { width: 16px; height: 16px; object-fit: contain; vertical-align: -3px; margin-right: 8px; }
 .info-value .info-suffix { font-family: var(--font-text); color: var(--ink); }
-/* 更新行：状态文字、状态值与按钮三者按同一基线居中 */
+/* 更新行：状态文字、状态值与按钮三者按同一基线居中；同样是单行文字，最小高 44px */
 .row.update-row {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
   gap: 16px;
   align-items: center;
+  min-height: 44px;
 }
 .row.update-row .row-label span { color: var(--ink-3); font-weight: 400; font-size: 12px; line-height: 16px; font-family: var(--font-small); }
 .row.update-row .row-control { min-width: 0; width: 100%; display: flex; align-items: center; }

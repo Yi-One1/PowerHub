@@ -230,3 +230,10 @@
 
 2.7.3 未新增 §0.1 数值例外。三组交互 / 性能修复都配了契约测试与单元测试；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。
 
+## 十七、未发布改动
+
+| 项 | 设计口径 |
+|---|---|
+| 关于页只读行高 | `.row.info-row` 与 `.row.update-row` 只有单行文字（20px），最小高度 56 → **44px**（12px 上下内边距 + 20px 文字 = 44，落在 4 网格）；基线对齐（`align-items: baseline` + `align-content: center`）与更新行居中不变；通用 `.row` 仍为 56px，其他设置页不受影响 |
+
+未新增 §0.1 数值例外。改动配契约测试 `about_readonly_rows_use_compact_height`。

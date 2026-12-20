@@ -768,9 +768,10 @@
                 "visibleWhen": null,
                 "control": {
                   "kind": "value",
-                  "value": "",
+                  "value": "https://github.com/Yi-One1/PowerHub/issues",
                   "key": "about.issues",
                   "action": null,
+                  "mono": true,
                   "extras": [
                     {
                       "kind": "button",

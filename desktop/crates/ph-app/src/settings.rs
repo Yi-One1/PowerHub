@@ -685,13 +685,13 @@ fn about_section(version: &str, installed: bool) -> Section {
                 "问题反馈",
                 "问题反馈",
                 "",
-                Control::new("value", "about.issues", json!(""), Value::Null).extras(vec![
-                    Control::button(
+                Control::new("value", "about.issues", json!(ph_core::ISSUES_URL), Value::Null)
+                    .mono()
+                    .extras(vec![Control::button(
                         "about.open_issues",
                         "问题反馈",
                         json!({ "command": "open_issues" }),
-                    ),
-                ]),
+                    )]),
             )
             .at_defaults(true),
             value("许可", "about.license", "MIT", false),
@@ -875,7 +875,12 @@ mod tests {
         let issues = &legal.rows[1];
         assert_eq!(issues.control.kind, "value");
         assert_eq!(issues.control.key, "about.issues");
-        assert_eq!(issues.control.value.as_str(), Some(""));
+        assert_eq!(
+            issues.control.value.as_str(),
+            Some(ph_core::ISSUES_URL),
+            "问题反馈行必须显示 Issues 地址，否则信息行的基线对齐会让标签偏上"
+        );
+        assert_eq!(issues.control.mono, Some(true));
         assert_eq!(issues.control.extras.len(), 1);
         assert_eq!(issues.control.extras[0].kind, "button");
         assert_eq!(issues.control.extras[0].text.as_deref(), Some("问题反馈"));

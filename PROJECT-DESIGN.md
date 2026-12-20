@@ -235,6 +235,6 @@
 | 项 | 设计口径 |
 |---|---|
 | 关于页只读行高 | `.row.info-row` 与 `.row.update-row` 只有单行文字（20px），最小高度 56 → **44px**（12px 上下内边距 + 20px 文字 = 44，落在 4 网格）；基线对齐（`align-items: baseline` + `align-content: center`）与更新行居中不变；通用 `.row` 仍为 56px，其他设置页不受影响 |
-| 关于页仓库与反馈入口 | 「仓库与许可」第一行标签改「GitHub仓库」，值仍显示仓库地址，行内附加按钮「打开仓库」靠最右；第二行新增「问题反馈」（不显示网址），右侧同名按钮。两个按钮走界面进程命令 `open_about_page`（只认 `repo` / `issues`，映射到 `ph-core` 的 `REPO_URL` / `ISSUES_URL`，不接受任意 URL），用系统默认浏览器打开。`.row.info-row .row-control` 改 `justify-content: space-between`，让附加按钮靠行最右（只有值的时候等价左对齐） |
+| 关于页仓库与反馈入口 | 「仓库与许可」第一行标签改「GitHub仓库」，值显示仓库地址，行内附加按钮「打开仓库」靠最右；第二行新增「问题反馈」，值显示 Issues 地址（等宽），右侧同名按钮。两个按钮走界面进程命令 `open_about_page`（只认 `repo` / `issues`，映射到 `ph-core` 的 `REPO_URL` / `ISSUES_URL`，不接受任意 URL），用系统默认浏览器打开。`.row.info-row .row-control` 改 `justify-content: space-between`，让附加按钮靠行最右（只有值的时候等价左对齐）。信息行的标签与值按同一条基线对齐，**值不能留空**：空值盒会让标签偏上 4px、行高多 2px |
 
 未新增 §0.1 数值例外。改动配测试 `about_readonly_rows_use_compact_height`、`about_legal_group_has_repo_and_feedback_actions`、`about_repo_and_feedback_buttons_are_wired`、`about_page_urls_are_fixed_and_unknown_pages_are_rejected`、`product_urls_point_at_the_repository_and_its_issues`。

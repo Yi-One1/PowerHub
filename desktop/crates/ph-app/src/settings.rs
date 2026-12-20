@@ -668,12 +668,32 @@ fn about_section(version: &str, installed: bool) -> Section {
         "about-legal",
         "仓库与许可",
         vec![
-            value(
-                "仓库",
-                "about.repo",
-                "https://github.com/Yi-One1/PowerHub",
-                true,
-            ),
+            Row::new(
+                "GitHub仓库",
+                "GitHub仓库",
+                "",
+                Control::new("value", "about.repo", json!(ph_core::REPO_URL), Value::Null)
+                    .mono()
+                    .extras(vec![Control::button(
+                        "about.open_repo",
+                        "打开仓库",
+                        json!({ "command": "open_repo" }),
+                    )]),
+            )
+            .at_defaults(true),
+            Row::new(
+                "问题反馈",
+                "问题反馈",
+                "",
+                Control::new("value", "about.issues", json!(""), Value::Null).extras(vec![
+                    Control::button(
+                        "about.open_issues",
+                        "问题反馈",
+                        json!({ "command": "open_issues" }),
+                    ),
+                ]),
+            )
+            .at_defaults(true),
             value("许可", "about.license", "MIT", false),
         ],
     );
@@ -826,6 +846,42 @@ mod tests {
             about.groups[2].rows[0].label, about.groups[2].title,
             "行标签不得与组标题重复"
         );
+    }
+
+    /// 关于页「仓库与许可」：仓库改名 GitHub仓库并带「打开仓库」按钮；
+    /// 下方新增「问题反馈」行与同名按钮；按钮只发固定动作，不携带 URL。
+    #[test]
+    fn about_legal_group_has_repo_and_feedback_actions() {
+        let model = model_default();
+        let about = model.sections.iter().find(|s| s.id == "about").unwrap();
+        let legal = about
+            .groups
+            .iter()
+            .find(|group| group.id == "about-legal")
+            .unwrap();
+        let labels: Vec<&str> = legal.rows.iter().map(|row| row.label.as_str()).collect();
+        assert_eq!(labels, ["GitHub仓库", "问题反馈", "许可"]);
+
+        let repo = &legal.rows[0];
+        assert_eq!(repo.control.kind, "value");
+        assert_eq!(repo.control.key, "about.repo");
+        assert_eq!(repo.control.value.as_str(), Some(ph_core::REPO_URL));
+        assert_eq!(repo.control.mono, Some(true));
+        assert_eq!(repo.control.extras.len(), 1);
+        assert_eq!(repo.control.extras[0].kind, "button");
+        assert_eq!(repo.control.extras[0].text.as_deref(), Some("打开仓库"));
+        assert_eq!(repo.control.extras[0].action["command"], "open_repo");
+
+        let issues = &legal.rows[1];
+        assert_eq!(issues.control.kind, "value");
+        assert_eq!(issues.control.key, "about.issues");
+        assert_eq!(issues.control.value.as_str(), Some(""));
+        assert_eq!(issues.control.extras.len(), 1);
+        assert_eq!(issues.control.extras[0].kind, "button");
+        assert_eq!(issues.control.extras[0].text.as_deref(), Some("问题反馈"));
+        assert_eq!(issues.control.extras[0].action["command"], "open_issues");
+
+        assert_eq!(legal.rows[2].control.key, "about.license");
     }
 
     #[test]

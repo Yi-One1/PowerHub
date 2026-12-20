@@ -388,7 +388,7 @@ impl UpdateManager {
             return Err(String::from("当前没有可安装的新版本"));
         }
         if !status.installed {
-            open_release_page(&status.page_url)?;
+            open_in_browser(&status.page_url)?;
             return Ok(ApplyOutcome::PageOpened);
         }
         {
@@ -867,12 +867,12 @@ pub fn is_installed_in(exe_dir: Option<&Path>, install_dir: Option<&Path>) -> bo
     }
 }
 
-/// 打开发布页（便携版或发布不完整时用）。
+/// 用系统默认浏览器打开网址（发布页、关于页的仓库与问题反馈共用）。
 ///
 /// # Errors
 ///
 /// 启动浏览器失败。
-pub fn open_release_page(url: &str) -> Result<(), String> {
+pub fn open_in_browser(url: &str) -> Result<(), String> {
     std::process::Command::new("cmd")
         .args(["/C", "start", "", url])
         .creation_flags(CREATE_NO_WINDOW)
@@ -998,7 +998,7 @@ pub fn run_helper_if_requested(policy: &Policy, args: &[String]) -> Option<ExitC
     } else {
         // 安装器被 SmartScreen 拦下、被杀毒软件拦截或直接失败时，
         // 助手没有窗口可提示，退回发布页让用户手动下载。
-        let _ = open_release_page(RELEASE_PAGE);
+        let _ = open_in_browser(RELEASE_PAGE);
     }
     let _ = std::fs::remove_file(setup);
     let _ = policy;

@@ -2797,6 +2797,33 @@ mod tests {
         );
     }
 
+    /// 关于页「仓库与许可」：打开仓库 / 问题反馈按钮必须走固定页面命令，
+    /// 前端点击走 `open_about_page`，后端注册进 invoke_handler。
+    #[test]
+    fn about_repo_and_feedback_buttons_are_wired() {
+        let js = include_str!("../ui/dist/app.js");
+        for needle in [
+            "\"open_repo\", \"open_issues\"",
+            "invoke(\"open_about_page\", { page: \"repo\" })",
+            "invoke(\"open_about_page\", { page: \"issues\" })",
+        ] {
+            assert!(js.contains(needle), "关于页按钮事件缺少：{needle}");
+        }
+        let commands = include_str!("commands.rs");
+        assert!(commands.contains("pub fn open_about_page"));
+        assert!(commands.contains("crate::update::open_in_browser(about_page_url(&page)?)"));
+        let ui = include_str!("ui.rs");
+        assert!(
+            ui.contains("crate::commands::open_about_page"),
+            "open_about_page 必须注册进 invoke_handler"
+        );
+        let css = include_str!("../ui/dist/styles.css");
+        assert!(
+            css.contains(".row.info-row .row-control { min-width: 0; justify-content: space-between; }"),
+            "信息行的附加按钮必须靠行最右"
+        );
+    }
+
     /// 滑块统一标准（三项目共用，2026-12-16）：滑轨 120×20、间距 6、数值列 44、控件块 170。
     #[test]
     fn slider_standard_contract_is_intact() {

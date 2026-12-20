@@ -730,8 +730,8 @@
             "atDefaults": true,
             "rows": [
               {
-                "id": "仓库",
-                "label": "仓库",
+                "id": "GitHub仓库",
+                "label": "GitHub仓库",
                 "description": "",
                 "hideLabel": false,
                 "atDefaults": true,
@@ -743,7 +743,45 @@
                   "value": "https://github.com/Yi-One1/PowerHub",
                   "key": "about.repo",
                   "action": null,
-                  "mono": true
+                  "mono": true,
+                  "extras": [
+                    {
+                      "kind": "button",
+                      "value": null,
+                      "key": "about.open_repo",
+                      "action": {
+                        "command": "open_repo"
+                      },
+                      "text": "打开仓库"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "问题反馈",
+                "label": "问题反馈",
+                "description": "",
+                "hideLabel": false,
+                "atDefaults": true,
+                "enabledWhen": null,
+                "choiceWhen": null,
+                "visibleWhen": null,
+                "control": {
+                  "kind": "value",
+                  "value": "",
+                  "key": "about.issues",
+                  "action": null,
+                  "extras": [
+                    {
+                      "kind": "button",
+                      "value": null,
+                      "key": "about.open_issues",
+                      "action": {
+                        "command": "open_issues"
+                      },
+                      "text": "问题反馈"
+                    }
+                  ]
                 }
               },
               {

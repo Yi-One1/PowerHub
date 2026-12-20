@@ -243,7 +243,23 @@ pub fn open_update_page(url: Option<String>) -> Result<(), String> {
     {
         return Err(String::from("不是本产品的发布页"));
     }
-    crate::update::open_release_page(&page)
+    crate::update::open_in_browser(&page)
+}
+
+/// 打开关于页里的产品网页：`repo` 仓库主页、`issues` 问题反馈。
+/// 只认这两个固定值，不接受任意 URL，避免把任意地址交给 `cmd start`。
+#[tauri::command]
+pub fn open_about_page(page: String) -> Result<(), String> {
+    crate::update::open_in_browser(about_page_url(&page)?)
+}
+
+/// 关于页两个固定外链：只认 `repo` / `issues`，其余拒绝。
+fn about_page_url(page: &str) -> Result<&'static str, String> {
+    match page {
+        "repo" => Ok(ph_core::REPO_URL),
+        "issues" => Ok(ph_core::ISSUES_URL),
+        _ => Err(String::from("未知页面")),
+    }
 }
 
 /// 用户确认后退出程序（关闭窗口设置为「退出程序」时使用）。
@@ -309,5 +325,14 @@ mod tests {
         assert!(color_of("#fff").is_none());
         assert!(color_of("rgb(1,2,3)").is_none());
         assert!(color_of("").is_none());
+    }
+
+    /// 关于页外链只认两个固定页面，任意 URL 或未知页面一律拒绝。
+    #[test]
+    fn about_page_urls_are_fixed_and_unknown_pages_are_rejected() {
+        assert_eq!(about_page_url("repo").unwrap(), ph_core::REPO_URL);
+        assert_eq!(about_page_url("issues").unwrap(), ph_core::ISSUES_URL);
+        assert!(about_page_url("https://example.com").is_err());
+        assert!(about_page_url("").is_err());
     }
 }

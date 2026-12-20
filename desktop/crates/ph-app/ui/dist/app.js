@@ -481,6 +481,10 @@ function bindRowControls(body) {
         runDataAction(action.command);
         return;
       }
+      if (["open_repo", "open_issues"].includes(action.command)) {
+        act(() => invokeAction(action, null));
+        return;
+      }
     }
 
     const path = event.target.closest(".path");
@@ -619,6 +623,10 @@ async function invokeAction(action, value) {
       return invoke("set_autostart", { enabled: value });
     case "open_data_dir":
       return invoke("open_data_dir").then(() => null);
+    case "open_repo":
+      return invoke("open_about_page", { page: "repo" }).then(() => null);
+    case "open_issues":
+      return invoke("open_about_page", { page: "issues" }).then(() => null);
     default:
       throw new Error(`未知设置动作：${action.command}`);
   }

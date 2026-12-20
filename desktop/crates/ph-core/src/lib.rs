@@ -29,6 +29,10 @@ pub const LEGACY_DIR_NAME: &str = "BatteryGlass";
 pub const LOG_FILE_NAME: &str = "app.log";
 /// 从旧目录只复制这两份文件（日志不搬）。
 pub const LEGACY_FILES: [&str; 2] = ["preferences.json", "devices.json"];
+/// GitHub 仓库主页（关于页「GitHub仓库」显示并打开）。
+pub const REPO_URL: &str = "https://github.com/Yi-One1/PowerHub";
+/// GitHub Issues 页面（关于页「问题反馈」按钮打开）。
+pub const ISSUES_URL: &str = "https://github.com/Yi-One1/PowerHub/issues";
 
 /// 中英并列全名：`电量中枢 PowerHub`。
 #[must_use]
@@ -56,5 +60,12 @@ mod tests {
     fn legacy_constants_are_stable() {
         assert_eq!(LEGACY_DIR_NAME, "BatteryGlass");
         assert_eq!(LEGACY_FILES, ["preferences.json", "devices.json"]);
+    }
+
+    /// 关于页的两个外链是固定地址，不接受任意 URL。
+    #[test]
+    fn product_urls_point_at_the_repository_and_its_issues() {
+        assert_eq!(REPO_URL, "https://github.com/Yi-One1/PowerHub");
+        assert_eq!(ISSUES_URL, "https://github.com/Yi-One1/PowerHub/issues");
     }
 }

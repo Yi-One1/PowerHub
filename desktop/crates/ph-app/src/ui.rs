@@ -521,6 +521,7 @@ pub fn run(start_page: &str, show_main: bool) -> Result<(), String> {
             crate::commands::check_update,
             crate::commands::apply_update,
             crate::commands::open_update_page,
+            crate::commands::open_about_page,
             crate::commands::quit_app,
             crate::commands::choose_data_dir,
             crate::commands::reset_data_dir,

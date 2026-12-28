@@ -118,7 +118,9 @@
 | v2.6.0 | 2026-12-15 | `v2.6.0` | MINOR：托盘单击 / 双击动作与设备状态浮层、设备改名、卡片配色与弹窗修正 |
 
 - 2.6.1 及更早的完整记录与发布日期见 [`CHANGELOG.md`](CHANGELOG.md)；各版本发布说明与验收单见 `docs/`。
-- 2.8.2 线上 Release 与资产 digest：发布完成后回填（见后续 `docs(progress): 记录 2.8.2 发布结果` 提交）。
+- 最新线上 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.8.2>（非草稿、非预发布），tag 指向 `b33e5c5`（发布提交 `chore(release): 2.8.2`）。线上资产两件，与 `dist/` 本地包逐字节一致（GitHub 资产 digest 与本地 SHA-256 一致）：
+  - `PowerHub-v2.8.2-x64-setup.exe`（1,308,563 字节，sha256 `c64a26929100a164c1353ac7baebae68887ab784ce2f9b274a6490c330ab716b`）
+  - `PowerHub-v2.8.2-x64-portable.zip`（1,549,400 字节，sha256 `28f33330e8b6ce57bb7066c1df518c607cedae0a1b801654f91b05d23947d57b`）
 - `dist/` 只留 2.8.2 两个包；2.8.1 两个包已归档进 `dist/历史版本/`（共 47 个文件，全部保留）；历史版本从 GitHub Release 下载的官方包哈希与本文件历史发布记录一致。
 - 1.x 源码已移除；回滚从 tag `v1.10.1` 取。
 
@@ -127,5 +129,5 @@
 - `.gitignore` 覆盖 `AGENTS.md`、`.workbuddy/`、`.screenshots/`、`data/`、`dist/`、`desktop/target/`、`desktop/crates/ph-app/gen/`，均未入库（`git ls-files` 共 129 个文件，无上述路径、无 `__preview.html` / `__state.js`）。
 - 已跟踪文本扫描：无个人绝对路径、用户名、Token 或密钥；命中的 `C:\Users\Public\PowerHub\data` 是预览夹具里的示例路径。
 - 已检查 README 首页图（`docs/images/powerhub-devices.png`）：2.8.2 示例数据渲染，无个人路径或账号信息。
-- 清理候选：`%TEMP%` 下 2.8.2 排查 / 测试残留的 `ph-*` 临时目录（含排查通知数据库时创建的 `ph-wpn-inspect` 只读副本）与 `.screenshots\` 内临时预览图；均只在对话中列清单给用户确认，确认后再删，不在本轮自动删除。
+- 清理候选（本轮未自动删除，待用户确认）：`%TEMP%` 下 76 个 `ph-*` 临时目录，共约 1.1 MB（1,153,625 字节）——测试残留的 `ph-shared-*` 48 个、`ph-remote-*` / `ph-remote-file-*` 21 个、`ph-config-rename-*` 3 个、`ph-paths-probe-*` 3 个，以及 2.8.2 排查通知数据库时创建的只读副本目录 `ph-wpn-inspect` 1 个（1.0 MB，含通知数据库副本）。`.screenshots\` 当前不存在，无其它临时预览图；均只在对话中列清单给用户确认，确认后再删，不在本轮自动删除。
 - 始终保留：`desktop/target/`（构建缓存）、`dist/` 当前版本与 `dist/历史版本/` 全部安装包、`.workbuddy/`、`data/`、`desktop/crates/ph-app/gen/`。

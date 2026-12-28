@@ -367,7 +367,7 @@ fn monitor_section(prefs: &Preferences, defaults: &Preferences) -> Section {
             Row::new(
                 "notifications",
                 "低电量气泡提醒",
-                "仅在跌破阈值时提醒一次，同设备 30 分钟内不重复",
+                "低于或等于阈值时，同设备每 30 分钟提醒一次",
                 toggle("notifications", prefs.notifications),
             )
             .at_defaults(prefs.notifications == defaults.notifications),
@@ -845,6 +845,28 @@ mod tests {
         assert_ne!(
             about.groups[2].rows[0].label, about.groups[2].title,
             "行标签不得与组标题重复"
+        );
+    }
+
+    /// 低电量提醒说明必须写清「每 30 分钟一次」：实际是持续低于阈值期间重复提醒，不是只响一次。
+    #[test]
+    fn low_battery_reminder_copy_matches_thirty_minute_repeat() {
+        let model = model_default();
+        let monitor = model.sections.iter().find(|s| s.id == "monitor").unwrap();
+        let row = monitor
+            .groups
+            .iter()
+            .flat_map(|group| group.rows.iter())
+            .find(|row| row.control.key == "notifications")
+            .expect("缺少低电量气泡提醒行");
+        assert_eq!(row.label, "低电量气泡提醒");
+        assert_eq!(
+            row.description,
+            "低于或等于阈值时，同设备每 30 分钟提醒一次"
+        );
+        assert!(
+            !row.description.contains("仅在跌破阈值时提醒一次"),
+            "实际是每 30 分钟重复提醒，文案不能写成只提醒一次"
         );
     }
 

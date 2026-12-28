@@ -239,7 +239,7 @@
               {
                 "id": "notifications",
                 "label": "低电量气泡提醒",
-                "description": "仅在跌破阈值时提醒一次，同设备 30 分钟内不重复",
+                "description": "低于或等于阈值时，同设备每 30 分钟提醒一次",
                 "hideLabel": false,
                 "atDefaults": true,
                 "enabledWhen": null,

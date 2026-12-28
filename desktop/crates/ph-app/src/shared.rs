@@ -22,15 +22,13 @@ use serde_json::{json, Value};
 use crate::update::UpdateManager;
 use crate::worker::{unix_seconds, ScanWorker};
 
-/// 一条待弹出的系统通知：带上设备类型与配色，通知左侧据此画高清设备图标。
+/// 一条待弹出的系统通知：带上设备类型，通知左侧据此画白底黑线设备图标。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PendingNotice {
     /// 设备 id。
     pub device_id: String,
     /// 设备类型（mouse / keyboard / headset / gamepad）。
     pub device_type: String,
-    /// 设备当前配色（#RRGGBB）。
-    pub color: String,
     /// 通知标题。
     pub title: String,
     /// 通知正文。
@@ -748,21 +746,19 @@ mod tests {
         Shared::new(registry, Preferences::default(), dir)
     }
 
-    /// 待弹通知要把设备类型与配色一起交给主线程，通知图标才能按设备区分。
+    /// 待弹通知要把设备类型交给主线程，通知图标才能按设备区分。
     #[test]
     fn notices_keep_device_type_and_color_for_toast_icons() {
         let shared = shared();
         shared.push_notice(PendingNotice {
             device_id: String::from("edifier-g3max"),
             device_type: String::from("headset"),
-            color: String::from("#2FC48A"),
             title: String::from("漫步者 G3 MAX 电量偏低"),
             message: String::from("当前 80%，建议及时充电。"),
         });
         let notices = shared.take_notices();
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].device_type, "headset");
-        assert_eq!(notices[0].color, "#2FC48A");
         assert_eq!(notices[0].title, "漫步者 G3 MAX 电量偏低");
         assert!(shared.take_notices().is_empty(), "取走之后不能重复弹出");
     }

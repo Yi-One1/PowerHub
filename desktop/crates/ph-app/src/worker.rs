@@ -31,8 +31,8 @@ pub trait Sink: Send + Sync + 'static {
     fn trays(&self, items: Vec<TrayItem>);
     /// 一轮扫描结束：状态已变，界面下一轮轮询就能拿到。
     fn scanned(&self);
-    /// 一条系统提示：标题 / 正文之外还要带设备类型与配色，通知图标按设备类型绘制。
-    fn notify(&self, notice: &ph_monitor::Notice, device_type: &str, color: &str);
+    /// 一条系统提示：标题 / 正文之外还要带设备类型，通知左侧按设备类型画图标。
+    fn notify(&self, notice: &ph_monitor::Notice, device_type: &str);
 }
 
 /// 任务栏是否为深色（决定状态角标外框反色）。
@@ -128,13 +128,12 @@ fn run_loop(
             let device_type = registry
                 .get(&notice.device_id)
                 .map_or("unknown", |cfg| cfg.device_type.as_str());
-            let color = prefs.color_for_device(&notice.device_id, device_type);
             logging::note(
                 ph_core::LOG_FILE_NAME,
                 "提醒",
                 &format!("{}：{}", notice.title, notice.message),
             );
-            sink.notify(notice, device_type, &color);
+            sink.notify(notice, device_type);
         }
         notifier.prune(&registry);
 

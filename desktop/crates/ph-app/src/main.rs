@@ -289,11 +289,10 @@ impl worker::Sink for MainSink {
         self.shared.note_scan_finished();
     }
 
-    fn notify(&self, notice: &ph_monitor::Notice, device_type: &str, color: &str) {
+    fn notify(&self, notice: &ph_monitor::Notice, device_type: &str) {
         self.shared.push_notice(PendingNotice {
             device_id: notice.device_id.clone(),
             device_type: device_type.to_string(),
-            color: color.to_string(),
             title: notice.title.clone(),
             message: notice.message.clone(),
         });
@@ -502,15 +501,12 @@ impl App {
         }
     }
 
-    /// 把扫描线程记下的提醒交给 Windows 通知中心：每台设备各一条，图标按设备类型和配色生成。
+    /// 把扫描线程记下的提醒交给 Windows 通知中心：每台设备各一条，图标按设备类型绘制。
     fn pop_notices(&mut self) {
         let notices = self.shared.take_notices();
         for notice in notices {
-            let icon = ph_shell::toast::device_icon(
-                &self.shared.data_dir,
-                &notice.device_type,
-                &notice.color,
-            );
+            let icon =
+                ph_shell::toast::device_icon(&self.shared.data_dir, &notice.device_type);
             if let Err(error) =
                 ph_shell::toast::show(&notice.title, &notice.message, icon.as_deref())
             {

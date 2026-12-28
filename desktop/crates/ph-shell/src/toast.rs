@@ -10,7 +10,7 @@
 //!
 //! WinRT Toast 用 `HKCU\Software\Classes\AppUserModelId\<id>` 里的
 //! `DisplayName` / `IconUri` 指定归属区名称与图标；每条通知独立进入 Windows
-//! 通知中心排队，内容左侧用 `appLogoOverride` 指定按设备类型和配色绘制的高清图标。
+//! 通知中心排队，内容左侧用 `appLogoOverride` 指定按设备类型绘制的白底黑线图标。
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -25,10 +25,16 @@ use windows::Win32::System::Registry::{
     REG_OPTION_NON_VOLATILE, REG_SZ,
 };
 
-use crate::icon::{parse_color, relative_luminance};
+/// 设备类型图标输出边长：Windows Toast 在 100% 缩放下按 48×48 显示。
+///
+/// 直接按最终像素尺寸绘制，避免 256 被系统降采样后产生锯齿。
+pub const DEVICE_ICON_SIZE: u32 = 48;
 
-/// 设备类型图标输出边长（通知里按 48×48 显示，256 高 DPI 缩放也不糊）。
-pub const DEVICE_ICON_SIZE: u32 = 256;
+/// 图标白底、黑线、浅灰描边（浅色通知卡片上也能看清圆角方块轮廓）。
+const TILE_WHITE: f32 = 255.0;
+const BORDER_GRAY: f32 = 208.0;
+/// 描边占设计格宽度（1 格 = 2 像素）。
+const TILE_BORDER: f32 = 0.30;
 
 /// 通知图标缓存目录名（位于数据目录下）。
 const ICON_DIR: &str = "notify-icons";
@@ -76,26 +82,23 @@ pub fn show(title: &str, message: &str, icon: Option<&Path>) -> Result<(), Strin
         .map_err(|error| format!("发送系统通知失败：{error}"))
 }
 
-/// 按设备类型与配色生成（或复用缓存）256×256 的 PNG 图标，返回绝对路径。
+/// 按设备类型生成（或复用缓存）48×48 的白底黑线 PNG 图标，返回绝对路径。
 ///
-/// 无效颜色退回软件主色；未知设备类型用通用设备图标。
+/// 未知设备类型用通用设备图标；每次渲染后内容没变就不重写文件。
 #[must_use]
-pub fn device_icon(data_dir: &Path, device_type: &str, color: &str) -> Option<PathBuf> {
+pub fn device_icon(data_dir: &Path, device_type: &str) -> Option<PathBuf> {
     let kind = icon_type(device_type);
-    let hex = normalized_hex(color);
     let dir = data_dir.join(ICON_DIR);
     std::fs::create_dir_all(&dir).ok()?;
-    let target = dir.join(format!("{kind}-{hex}.png"));
-    if !target.is_file() {
-        write_if_changed(&target, &render_device_icon_png(device_type, color)).ok()?;
-    }
+    let target = dir.join(format!("{kind}.png"));
+    write_if_changed(&target, &render_device_icon_png(device_type)).ok()?;
     Some(absolute_path(&target))
 }
 
 /// 把设备类型图标渲染成 PNG 字节（便于测试与缓存写入）。
 #[must_use]
-pub fn render_device_icon_png(device_type: &str, color: &str) -> Vec<u8> {
-    encode_png(&render_device_icon(device_type, color), DEVICE_ICON_SIZE).unwrap_or_default()
+pub fn render_device_icon_png(device_type: &str) -> Vec<u8> {
+    encode_png(&render_device_icon(device_type), DEVICE_ICON_SIZE).unwrap_or_default()
 }
 
 /// 拼出 Toast 内容 XML；标题、正文和路径都会做 XML 转义。
@@ -128,19 +131,6 @@ fn notification_settings_subkey() -> String {
     format!(r"Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\{APP_USER_MODEL_ID}")
 }
 
-/// 把背景色转成适合叠在上面的图标线条颜色：黑 / 白选对比度更高的那个。
-#[must_use]
-pub fn glyph_ink(background: [f32; 3]) -> [u8; 3] {
-    let luminance = relative_luminance(background);
-    let against_white = 1.05 / (luminance + 0.05);
-    let against_black = (luminance + 0.05) / 0.05;
-    if against_white >= against_black {
-        [255, 255, 255]
-    } else {
-        [0, 0, 0]
-    }
-}
-
 /// 设备类型 → 固定的图标类型名。
 fn icon_type(device_type: &str) -> &'static str {
     match device_type {
@@ -150,13 +140,6 @@ fn icon_type(device_type: &str) -> &'static str {
         "gamepad" => "gamepad",
         _ => "generic",
     }
-}
-
-/// 规范化为 `rrggbb`（无效颜色按软件主色处理）。
-fn normalized_hex(color: &str) -> String {
-    let rgb = parse_color(color);
-    let channel = |value: f32| (value * 255.0).round().clamp(0.0, 255.0) as u8;
-    format!("{:02x}{:02x}{:02x}", channel(rgb[0]), channel(rgb[1]), channel(rgb[2]))
 }
 
 /// 写文件；内容没变就跳过，避免每次启动都改磁盘。
@@ -278,18 +261,10 @@ fn file_uri(path: &Path) -> String {
     uri
 }
 
-/// 纯 Rust 绘制 256×256 RGBA：圆角方块底 + 界面同款设备线条图标。
-fn render_device_icon(device_type: &str, color: &str) -> Vec<u8> {
+/// 纯 Rust 绘制 48×48 RGBA：白色圆角方块底 + 黑色设备线条图标。
+fn render_device_icon(device_type: &str) -> Vec<u8> {
     let size = DEVICE_ICON_SIZE as usize;
     let mut rgba = vec![0u8; size * size * 4];
-    let background = parse_color(color);
-    let background_u8 = [
-        (background[0] * 255.0).round().clamp(0.0, 255.0) as u8,
-        (background[1] * 255.0).round().clamp(0.0, 255.0) as u8,
-        (background[2] * 255.0).round().clamp(0.0, 255.0) as u8,
-    ];
-    let ink = glyph_ink(background);
-    let light_tile = relative_luminance(background) > 0.8;
     let pixel = 24.0 / DEVICE_ICON_SIZE as f32;
     let kind = icon_type(device_type);
 
@@ -303,24 +278,15 @@ fn render_device_icon(device_type: &str, color: &str) -> Vec<u8> {
             if alpha <= 0.0 {
                 continue;
             }
+            // 浅灰内描边：白底叠在浅色通知卡片上也能看清轮廓。
+            let border = ((TILE_BORDER + tile) / pixel + 0.5).clamp(0.0, 1.0);
+            let base = TILE_WHITE + (BORDER_GRAY - TILE_WHITE) * border;
             let glyph = glyph_coverage(kind, cx, cy, pixel);
-            let mut rgb = [0u8; 3];
-            for channel in 0..3 {
-                let fill = background_u8[channel] as f32 * (1.0 - glyph)
-                    + ink[channel] as f32 * glyph;
-                // 浅色底（如用户选了白色）加一圈浅灰描边，浅色通知卡片上也能看清轮廓。
-                let edge = if light_tile {
-                    stroke_coverage(tile.abs(), 0.16, pixel)
-                } else {
-                    0.0
-                };
-                let shaded = fill * (1.0 - edge * 0.18);
-                rgb[channel] = shaded.round().clamp(0.0, 255.0) as u8;
-            }
+            let value = (base * (1.0 - glyph)).round().clamp(0.0, 255.0) as u8;
             let index = (y * size + x) * 4;
-            rgba[index] = rgb[0];
-            rgba[index + 1] = rgb[1];
-            rgba[index + 2] = rgb[2];
+            rgba[index] = value;
+            rgba[index + 1] = value;
+            rgba[index + 2] = value;
             rgba[index + 3] = (alpha * 255.0).round() as u8;
         }
     }
@@ -348,124 +314,101 @@ const fn rect(x: f32, y: f32, w: f32, h: f32, radius: f32) -> RoundedRect {
 }
 
 /// 各类设备图标的线条覆盖率（0..1）。
+///
+/// 统一 24 格画布、统一 2 格粗线条（48px 下正好 4px），四个图标的视觉占位
+/// 都落在约 34–36 格像素见方：鼠标 24×34、键盘 34×24、手柄 36×25、耳机 36×31。
 fn glyph_coverage(kind: &str, x: f32, y: f32, pixel: f32) -> f32 {
-    const STROKE: f32 = 1.7;
+    const STROKE: f32 = 2.0;
     match kind {
         "mouse" => {
             let body = stroke_rounded_rect_cov(
                 x,
                 y,
-                rect(7.5, 4.5, 9.0, 15.0, 4.5),
+                rect(7.0, 4.5, 10.0, 15.0, 5.0),
                 STROKE,
                 pixel,
             );
-            let divider =
-                stroke_segment_cov(x, y, (12.0, 4.5), (12.0, 9.5), STROKE, pixel);
+            let divider = stroke_segment_cov(x, y, (12.0, 4.5), (12.0, 9.5), STROKE, pixel);
             body.max(divider)
         }
         "keyboard" => {
             let mut cov =
-                stroke_rounded_rect_cov(x, y, rect(2.5, 7.0, 19.0, 10.0, 1.6), STROKE, pixel);
-            for (ax, bx) in [(6.0, 7.5), (9.5, 11.0), (13.0, 14.5), (16.5, 18.0)] {
-                cov = cov.max(stroke_segment_cov(
+                stroke_rounded_rect_cov(x, y, rect(4.5, 7.0, 15.0, 10.0, 1.8), STROKE, pixel);
+            for left in [7.7, 10.1, 12.5, 14.9] {
+                cov = cov.max(fill_rounded_rect_cov(
                     x,
                     y,
-                    (ax, 10.5),
-                    (bx, 10.5),
-                    STROKE,
+                    rect(left, 9.4, 1.4, 1.2, 0.3),
                     pixel,
                 ));
             }
-            cov.max(stroke_segment_cov(
+            cov.max(fill_rounded_rect_cov(
                 x,
                 y,
-                (7.5, 14.0),
-                (16.5, 14.0),
-                STROKE,
+                rect(8.0, 12.8, 8.0, 1.2, 0.6),
                 pixel,
             ))
         }
         "headset" => {
-            let mut cov = 0.0f32;
-            let mut head_band = vec![(4.5, 14.5), (4.5, 12.5)];
-            for step in 0..=24 {
-                let angle = std::f32::consts::PI * (1.0 - step as f32 / 24.0);
-                head_band.push((12.0 + 7.5 * angle.cos(), 12.5 - 7.5 * angle.sin()));
-            }
-            head_band.push((19.5, 14.5));
-            cov = cov.max(stroke_polyline_cov(x, y, &head_band, STROKE, pixel));
-            cov = cov.max(stroke_rounded_rect_cov(
+            let cov = stroke_arc_cov(x, y, 12.0, 12.5, 6.2, STROKE, pixel);
+            let cov = cov.max(stroke_rounded_rect_cov(
                 x,
                 y,
-                rect(2.8, 13.0, 3.4, 5.5, 1.4),
+                rect(4.1, 12.2, 3.4, 5.4, 1.5),
                 STROKE,
                 pixel,
             ));
-            cov = cov.max(stroke_rounded_rect_cov(
+            let cov = cov.max(stroke_rounded_rect_cov(
                 x,
                 y,
-                rect(17.8, 13.0, 3.4, 5.5, 1.4),
+                rect(16.5, 12.2, 3.4, 5.4, 1.5),
                 STROKE,
                 pixel,
             ));
-            let mut mic = vec![(19.5, 18.5), (19.5, 19.0)];
-            for step in 1..=12 {
-                let angle = std::f32::consts::FRAC_PI_2 * step as f32 / 12.0;
-                mic.push((16.0 + 3.5 * angle.cos(), 19.0 + 3.5 * angle.sin()));
-            }
-            mic.push((14.0, 22.5));
-            cov.max(stroke_polyline_cov(x, y, &mic, STROKE, pixel))
+            const MIC: &[(f32, f32)] = &[
+                (18.2, 17.8),
+                (18.2, 19.0),
+                (16.8, 19.8),
+                (15.2, 19.8),
+                (14.0, 19.8),
+            ];
+            cov.max(stroke_polyline_cov(x, y, MIC, STROKE, pixel))
         }
         "gamepad" => {
             let mut cov = stroke_rounded_rect_cov(
                 x,
                 y,
-                rect(2.69, 6.82, 18.62, 10.36, 5.18),
+                rect(4.0, 6.8, 16.0, 10.4, 4.8),
                 STROKE,
                 pixel,
             );
             cov = cov.max(stroke_segment_cov(
                 x,
                 y,
-                (7.6, 12.0),
-                (10.2, 12.0),
+                (7.2, 12.0),
+                (10.4, 12.0),
                 STROKE,
                 pixel,
             ));
             cov = cov.max(stroke_segment_cov(
                 x,
                 y,
-                (8.9, 10.7),
-                (8.9, 13.3),
+                (8.8, 10.4),
+                (8.8, 13.6),
                 STROKE,
                 pixel,
             ));
-            cov.max(stroke_circle_cov(
-                x, y, 15.1, 12.0, 1.2, STROKE, pixel,
-            ))
+            cov = cov.max(fill_circle_cov(x, y, 14.9, 10.8, 1.0, pixel));
+            cov.max(fill_circle_cov(x, y, 16.9, 13.2, 1.0, pixel))
         }
         _ => {
-            let mut cov = stroke_rounded_rect_cov(
-                x,
-                y,
-                rect(2.0, 3.2, 8.2, 5.8, 1.4),
-                STROKE,
-                pixel,
-            );
+            let mut cov =
+                stroke_rounded_rect_cov(x, y, rect(4.5, 4.5, 15.0, 10.0, 1.8), STROKE, pixel);
             cov = cov.max(stroke_segment_cov(
-                x,
-                y,
-                (4.4, 11.6),
-                (7.8, 11.6),
-                STROKE,
-                pixel,
+                x, y, (12.0, 14.5), (12.0, 17.5), STROKE, pixel,
             ));
-            cov.max(stroke_rounded_rect_cov(
-                x,
-                y,
-                rect(10.4, 5.8, 3.7, 7.0, 1.1),
-                STROKE,
-                pixel,
+            cov.max(stroke_segment_cov(
+                x, y, (8.5, 18.5), (15.5, 18.5), STROKE, pixel,
             ))
         }
     }
@@ -525,7 +468,19 @@ fn stroke_segment_cov(
     )
 }
 
-fn stroke_circle_cov(
+/// 圆角矩形填充覆盖率（`sdf` 内负外正）。
+fn fill_rounded_rect_cov(x: f32, y: f32, rect: RoundedRect, pixel: f32) -> f32 {
+    let distance = rounded_rect_sdf(x, y, rect.x, rect.y, rect.w, rect.h, rect.radius);
+    (0.5 - distance / pixel).clamp(0.0, 1.0)
+}
+
+/// 实心圆填充覆盖率。
+fn fill_circle_cov(x: f32, y: f32, cx: f32, cy: f32, radius: f32, pixel: f32) -> f32 {
+    ((radius - (x - cx).hypot(y - cy)) / pixel + 0.5).clamp(0.0, 1.0)
+}
+
+/// 上半圆弧描边覆盖率（`y` 轴向下，圆弧从左侧经顶部到右侧）。
+fn stroke_arc_cov(
     x: f32,
     y: f32,
     cx: f32,
@@ -534,7 +489,16 @@ fn stroke_circle_cov(
     stroke: f32,
     pixel: f32,
 ) -> f32 {
-    let distance = ((x - cx).hypot(y - cy) - radius).abs();
+    let dx = x - cx;
+    let dy = cy - y;
+    let phi = dy.atan2(dx);
+    let distance = if phi >= 0.0 {
+        (dx.hypot(dy) - radius).abs()
+    } else {
+        let left = (x - (cx - radius)).hypot(y - cy);
+        let right = (x - (cx + radius)).hypot(y - cy);
+        left.min(right)
+    };
     stroke_coverage(distance, stroke * 0.5, pixel)
 }
 
@@ -571,13 +535,39 @@ fn encode_png(rgba: &[u8], size: u32) -> Option<Vec<u8>> {
 mod tests {
     use super::*;
 
-    fn default_type_color(kind: &str) -> &'static str {
-        match kind {
-            "mouse" => "#0A84FF",
-            "keyboard" => "#7C5CFF",
-            "gamepad" => "#FF9F0A",
-            _ => "#2FC48A",
+    fn decode_icon(kind: &str) -> (usize, Vec<u8>) {
+        let png = render_device_icon_png(kind);
+        assert!(
+            png.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+            "{kind} 不是有效 PNG"
+        );
+        let decoder = png::Decoder::new(std::io::Cursor::new(png.as_slice()));
+        let mut reader = decoder.read_info().expect("读取 PNG 头");
+        let mut buffer = vec![0u8; reader.output_buffer_size().expect("PNG 大小")];
+        let info = reader.next_frame(&mut buffer).expect("解码 PNG");
+        assert_eq!(info.width, DEVICE_ICON_SIZE);
+        assert_eq!(info.height, DEVICE_ICON_SIZE);
+        (info.width as usize, buffer)
+    }
+
+    /// 深色线条（黑线抗锯齿主体）的包围盒：左上宽高。
+    fn dark_box(rgba: &[u8], size: usize) -> (usize, usize, usize, usize) {
+        let (mut left, mut top, mut right, mut bottom) = (usize::MAX, usize::MAX, 0, 0);
+        let mut count = 0usize;
+        for y in 0..size {
+            for x in 0..size {
+                let offset = (y * size + x) * 4;
+                if rgba[offset + 3] > 128 && rgba[offset] < 80 {
+                    left = left.min(x);
+                    top = top.min(y);
+                    right = right.max(x);
+                    bottom = bottom.max(y);
+                    count += 1;
+                }
+            }
         }
+        assert!(count > 0, "图标必须有黑色线条");
+        (left, top, right - left + 1, bottom - top + 1)
     }
 
     #[test]
@@ -593,24 +583,78 @@ mod tests {
     }
 
     #[test]
-    fn ink_picks_higher_contrast_between_white_and_black() {
-        assert_eq!(glyph_ink(parse_color("#000000")), [255, 255, 255]);
-        assert_eq!(glyph_ink(parse_color("#FFFFFF")), [0, 0, 0]);
-        for kind in ["mouse", "keyboard", "gamepad", "headset"] {
-            let background = parse_color(default_type_color(kind));
-            let luminance = relative_luminance(background);
-            let white = 1.05 / (luminance + 0.05);
-            let black = (luminance + 0.05) / 0.05;
-            let chosen = glyph_ink(background);
-            let chosen_contrast = if chosen == [255, 255, 255] { white } else { black };
-            assert!(chosen_contrast >= white.min(black) - f32::EPSILON);
-            assert!(chosen_contrast >= 4.5, "{kind} 的图标对比度不足 4.5");
+    fn device_icons_are_white_tile_black_glyph_and_consistent_size() {
+        let mut boxes = Vec::new();
+        for kind in ["mouse", "keyboard", "headset", "gamepad"] {
+            let (size, rgba) = decode_icon(kind);
+            assert_eq!(rgba[3], 0, "{kind} 左上角应透明（圆角外）");
+            let center = ((size / 2) * size + size / 2) * 4;
+            assert!(rgba[center + 3] > 0, "{kind} 中心必须有内容");
+            let mut white = 0usize;
+            let mut mid_gray = 0usize;
+            for pixel in rgba.chunks_exact(4) {
+                assert!(
+                    pixel[0] == pixel[1] && pixel[1] == pixel[2],
+                    "{kind} 必须是白底黑线（灰阶），不能带设备配色"
+                );
+                if pixel[3] > 200 {
+                    if pixel[0] >= 245 {
+                        white += 1;
+                    } else if pixel[0] > 0 {
+                        mid_gray += 1;
+                    }
+                }
+            }
+            assert!(white > 400, "{kind} 必须有足够的白色底：{white}");
+            assert!(
+                mid_gray > 100,
+                "{kind} 必须有抗锯齿过渡像素，不能是硬锯齿：{mid_gray}"
+            );
+            let (left, top, width, height) = dark_box(&rgba, size);
+            boxes.push((kind, left, top, width, height));
+            let longest = width.max(height);
+            let shortest = width.min(height);
+            assert!(
+                (30..=36).contains(&longest),
+                "{kind} 图标最大边应为 30–36px，实测 {width}×{height}"
+            );
+            assert!(
+                shortest >= 22,
+                "{kind} 图标最小边应 ≥22px，实测 {width}×{height}"
+            );
         }
+        let widths: Vec<usize> = boxes.iter().map(|item| item.3).collect();
+        let heights: Vec<usize> = boxes.iter().map(|item| item.4).collect();
+        assert!(
+            widths.iter().max().unwrap() - widths.iter().min().unwrap() <= 14,
+            "四个设备图标宽度差过大：{widths:?}"
+        );
+        assert!(
+            heights.iter().max().unwrap() - heights.iter().min().unwrap() <= 12,
+            "四个设备图标高度差过大：{heights:?}"
+        );
+    }
+
+    #[test]
+    fn device_icon_reuses_cached_file_in_data_dir() {
+        let dir = std::env::temp_dir().join(format!(
+            "ph-toast-icon-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |duration| duration.as_nanos())
+        ));
+        let first = device_icon(&dir, "mouse").expect("生成鼠标图标");
+        let second = device_icon(&dir, "mouse").expect("复用鼠标图标");
+        assert_eq!(first, second);
+        assert!(first.is_file());
+        assert!(first.to_string_lossy().ends_with("mouse.png"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn toast_xml_escapes_text_and_encodes_local_icon_uri() {
-        let path = Path::new(r"D:\10_Apps\电量中枢 PowerHub\data\notify-icons\mouse-0a84ff.png");
+        let path = Path::new(r"D:\10_Apps\电量中枢 PowerHub\data\notify-icons\mouse.png");
         let xml = toast_xml("罗技 <GPW2> & 鼠标", "当前 80%，建议充电。", Some(path));
         assert!(xml.contains("<text>罗技 &lt;GPW2&gt; &amp; 鼠标</text>"));
         assert!(
@@ -642,39 +686,10 @@ mod tests {
     }
 
     #[test]
-    fn device_icons_are_hd_png_with_transparent_corners() {
-        for kind in ["mouse", "keyboard", "headset", "gamepad", "unknown"] {
-            let png = render_device_icon_png(kind, default_type_color(kind));
-            assert!(
-                png.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
-                "{kind} 不是有效 PNG"
-            );
-            let decoder = png::Decoder::new(std::io::Cursor::new(png.as_slice()));
-            let mut reader = decoder.read_info().expect("读取 PNG 头");
-            let mut buffer = vec![0u8; reader.output_buffer_size().expect("PNG 大小")];
-            let info = reader.next_frame(&mut buffer).expect("解码 PNG");
-            assert_eq!(info.width, DEVICE_ICON_SIZE);
-            assert_eq!(info.height, DEVICE_ICON_SIZE);
-            assert_eq!(buffer[3], 0, "左上角应透明（圆角外）");
-            let center = ((info.height / 2) * info.width + info.width / 2) as usize;
-            assert!(buffer[center * 4 + 3] > 0, "中心必须有内容");
-        }
-    }
-
-    #[test]
-    fn device_icon_reuses_cached_file_in_data_dir() {
-        let dir = std::env::temp_dir().join(format!(
-            "ph-toast-icon-{}-{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map_or(0, |duration| duration.as_nanos())
-        ));
-        let first = device_icon(&dir, "mouse", "#0A84FF").expect("生成鼠标图标");
-        let second = device_icon(&dir, "mouse", "#0a84ff").expect("复用鼠标图标");
-        assert_eq!(first, second);
-        assert!(first.is_file());
-        assert!(first.to_string_lossy().ends_with("mouse-0a84ff.png"));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn unknown_device_type_falls_back_to_generic_icon() {
+        let (size, rgba) = decode_icon("unknown");
+        assert_eq!(rgba[3], 0);
+        let (_, _, width, height) = dark_box(&rgba, size);
+        assert!((30..=36).contains(&width.max(height)), "{width}×{height}");
     }
 }

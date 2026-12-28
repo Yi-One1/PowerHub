@@ -1,4 +1,4 @@
-//! 电量中枢的壳：日志、单实例、隐藏宿主窗口、托盘图标。
+//! 电量中枢的壳：日志、单实例、隐藏宿主窗口、托盘图标、系统通知。
 //!
 //! 边界：本层**不认识任何功能**，也不出现产品名；数据目录一律取
 //! [`ph_core::paths::current`]，窗口类名与互斥体名由调用方传入。
@@ -23,5 +23,6 @@ pub mod menu;
 pub mod net;
 pub mod sha256;
 pub mod single_instance;
+pub mod toast;
 pub mod tray;
 pub(crate) mod win;

@@ -95,6 +95,19 @@ impl Notifier {
                 message: format!("当前 {level}%，建议及时充电。"),
             });
         }
+        // 按设备清单顺序发出，多台设备同时低电量时通知顺序与界面上的一致。
+        let order: HashMap<&str, usize> = registry
+            .devices()
+            .iter()
+            .enumerate()
+            .map(|(index, device)| (device.id.as_str(), index))
+            .collect();
+        notices.sort_by_key(|notice| {
+            order
+                .get(notice.device_id.as_str())
+                .copied()
+                .unwrap_or(usize::MAX)
+        });
         notices
     }
 
@@ -197,6 +210,42 @@ mod tests {
         item.sleeping = true;
         let map = snapshots(item);
         assert!(notifier.plan(&map, &registry, &prefs, 1_700_000_000.0, false).is_empty());
+    }
+
+    /// 多台设备同时低电量时每台都要有一条提醒（不能合并或漏掉），顺序跟设备清单一致。
+    #[test]
+    fn simultaneous_low_battery_devices_each_get_a_notice_in_registry_order() {
+        let registry = registry();
+        let prefs = Preferences::default();
+        let mut notifier = Notifier::default();
+        let mut map = HashMap::new();
+        for device in registry.devices() {
+            map.insert(
+                device.id.clone(),
+                Snapshot {
+                    online: true,
+                    level: Some(10),
+                    charging: Some(false),
+                    ..Snapshot::empty(&device.id)
+                },
+            );
+        }
+        let notices = notifier.plan(&map, &registry, &prefs, 1_700_000_000.0, false);
+        assert_eq!(notices.len(), registry.devices().len());
+        let expected: Vec<&str> = registry
+            .devices()
+            .iter()
+            .map(|device| device.id.as_str())
+            .collect();
+        let actual: Vec<&str> = notices
+            .iter()
+            .map(|notice| notice.device_id.as_str())
+            .collect();
+        assert_eq!(actual, expected);
+        for notice in &notices {
+            assert!(notice.title.ends_with(" 电量偏低"));
+            assert!(notice.message.contains("10%"));
+        }
     }
 
     #[test]

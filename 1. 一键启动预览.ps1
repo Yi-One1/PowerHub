@@ -1,6 +1,6 @@
-﻿# 电量中枢 PowerHub —— 一键启动预览
+﻿# 电量中枢PowerHub —— 一键启动预览
 # 只编译并启动调试版，不打包安装包或便携版；需要打包请运行 build.ps1。
-# 关闭本窗口会结束 PowerHub；在托盘里退出 PowerHub 也会关闭本窗口。
+# 关闭本窗口会结束电量中枢PowerHub；在托盘里退出电量中枢PowerHub 也会关闭本窗口。
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -12,10 +12,10 @@ $exe = Join-Path $desktop 'target\x86_64-pc-windows-msvc\debug\powerhub.exe'
 function Stop-RunningPowerHub {
     $running = @(Get-Process -Name powerhub -ErrorAction SilentlyContinue)
     if ($running.Count -eq 0) {
-        Write-Host '[1/4] 没有正在运行的 PowerHub。' -ForegroundColor Cyan
+        Write-Host '[1/4] 没有正在运行的电量中枢PowerHub。' -ForegroundColor Cyan
         return
     }
-    Write-Host "[1/4] 关闭正在运行的 PowerHub（$($running.Count) 个）…" -ForegroundColor Cyan
+    Write-Host "[1/4] 关闭正在运行的电量中枢PowerHub（$($running.Count) 个）…" -ForegroundColor Cyan
     foreach ($process in $running) {
         try {
             Write-Host ("       PID {0}  {1}" -f $process.Id, $process.Path)
@@ -30,7 +30,7 @@ function Stop-RunningPowerHub {
     Start-Sleep -Milliseconds 300
     $left = @(Get-Process -Name powerhub -ErrorAction SilentlyContinue)
     if ($left.Count -gt 0) {
-        Write-Host '[错误] 仍有 PowerHub 无法关闭，可能以管理员身份运行。请手动退出后再试。' -ForegroundColor Red
+        Write-Host '[错误] 仍有电量中枢PowerHub 无法关闭，可能以管理员身份运行。请手动退出后再试。' -ForegroundColor Red
         Read-Host '按回车键关闭窗口'
         exit 1
     }
@@ -258,7 +258,7 @@ if ($job -ne [IntPtr]::Zero) {
 Write-Host ("       PID {0}" -f $process.Id)
 Write-Host ("       数据目录：{0}" -f $dataDir)
 Write-Host ("       日志：{0}" -f $logPath)
-Write-Host '       关闭本窗口即可结束 PowerHub。'
+Write-Host '       关闭本窗口即可结束电量中枢PowerHub。'
 if (-not $assigned) {
     Write-Host '[提示] 未能把软件挂到预览作业上；关闭窗口时可能需要在任务管理器里结束 powerhub.exe。' -ForegroundColor Yellow
 }
@@ -272,7 +272,7 @@ try {
     $exitCode = $null
     try { $exitCode = $process.ExitCode } catch { }
     Write-Host ''
-    Write-Host 'PowerHub 已退出。'
+    Write-Host '电量中枢PowerHub 已退出。'
     if ($null -ne $exitCode) {
         Write-Host ("       退出码：{0}" -f $exitCode)
     }

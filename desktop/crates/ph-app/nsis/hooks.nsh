@@ -79,4 +79,7 @@ Var PhSavedNoShortcut
   ${EndIf}
   ; 开机自启项现在用中文显示名，模板只删 ${PRODUCTNAME}，这里补删自己的值。
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT_DISPLAY_NAME}"
+  ; 系统通知的应用身份注册表（软件图标 + 中文显示名）和通知设置一起清掉。
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\${BUNDLEID}"
+  DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\${BUNDLEID}"
 !macroend

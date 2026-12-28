@@ -5,7 +5,7 @@
 //! * 双击 = 单实例启动；第二次双击唤醒既有窗口后立即退出；
 //! * 一个 Tauri 窗口（原生标题栏），关窗即退出（托盘接入后改为隐藏）；
 //! * 托盘图标由主线程自己用 `Shell_NotifyIconW` 管：一台设备一枚，左键按设置动作、
-//!   右键弹自绘 Win11 菜单；图标与低电气泡都不再经过 Tauri 的托盘 API；
+//!   右键弹自绘 Win11 菜单；图标与低电量通知都不再经过 Tauri 的托盘 API（通知走 WinRT Toast）；
 //! * 数据目录跟着程序走：源码运行时 `<仓库根>\data`，打包后 `<exe 目录>\data`；
 //! * 旧版 1.x 的 `preferences.json` / `devices.json` 首次启动自动复制；
 //! * `--version` / `--status` / `--help` 给脚本与验收用。
@@ -43,10 +43,13 @@ use ph_shell::tray::{Tray, TrayItem};
 use ph_shell::{logging, single_instance};
 use serde_json::Value;
 
-use crate::shared::Shared;
+use crate::shared::{PendingNotice, Shared};
 
 /// 本 exe 的版本。唯一来源是本 crate 的 `Cargo.toml`。
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// 软件图标 PNG（系统通知归属区图标）。
+const APP_ICON_PNG: &[u8] = include_bytes!("../ui/dist/app-icon.png");
 
 /// 宿主窗口类名。第二实例的 `FindWindowW` 按它找到既有实例。
 const WINDOW_CLASS: &str = "PowerHub.MainWindow";
@@ -65,7 +68,7 @@ pub(crate) const CMD_TOGGLE_AUTOSTART: u32 = 8;
 pub(crate) const CMD_SHOW_LAST: u32 = 9;
 /// 扫描线程送来一批新托盘图标，主线程刷到托盘上。
 pub(crate) const CMD_APPLY_TRAYS: u32 = 10;
-/// 扫描线程送来一条待弹的提示，主线程弹托盘气泡。
+/// 扫描线程送来待弹的系统通知，主线程交给 Windows 通知中心。
 pub(crate) const CMD_NOTIFY: u32 = 11;
 /// 单击的延迟到期：主线程执行单击动作。
 pub(crate) const CMD_TRAY_SINGLE: u32 = 13;
@@ -244,6 +247,10 @@ fn run_app(autostart: bool, start_page: StartPage) -> ExitCode {
 
     // 处理函数接管 App 的所有权；消息循环结束时一并释放。
     let code = host.run(Box::new(move |message| app.handle(message)));
+    // 便携版 / 源码运行正常退出不留通知身份注册表；安装版常驻，由卸载钩子清理。
+    if code == 0 && !crate::update::is_installed() {
+        ph_shell::toast::unregister_app_identity();
+    }
     if code == 0 {
         ExitCode::SUCCESS
     } else {
@@ -265,7 +272,7 @@ struct App {
     ui_started: Option<Instant>,
 }
 
-/// 扫描线程的出口：托盘与提示寄存到 [`Shared`]，由主线程取走后落到托盘上。
+/// 扫描线程的出口：托盘与通知寄存到 [`Shared`]，由主线程取走后落到托盘和系统通知上。
 struct MainSink {
     shared: Arc<Shared>,
     hwnd: isize,
@@ -282,8 +289,14 @@ impl worker::Sink for MainSink {
         self.shared.note_scan_finished();
     }
 
-    fn notify(&self, title: &str, message: &str) {
-        self.shared.push_notice(title, message);
+    fn notify(&self, notice: &ph_monitor::Notice, device_type: &str, color: &str) {
+        self.shared.push_notice(PendingNotice {
+            device_id: notice.device_id.clone(),
+            device_type: device_type.to_string(),
+            color: color.to_string(),
+            title: notice.title.clone(),
+            message: notice.message.clone(),
+        });
         host::post_command_raw(self.hwnd, CMD_NOTIFY);
     }
 }
@@ -330,6 +343,11 @@ impl App {
 
         // 旧版开机自启项名（PowerHub / PeripheralBattery）统一迁移到中文显示名，保留原命令行。
         ph_shell::autostart::migrate_legacy_names();
+
+        // 系统通知归属区：软件图标 + 中文显示名「电量中枢PowerHub」。
+        if let Err(error) = ph_shell::toast::register_app_identity(&prepared.dir, APP_ICON_PNG) {
+            note("提醒", &format!("注册系统通知应用身份失败：{error}"));
+        }
 
         // 开机自启默认开启：偏好要开、注册表却没有时补写一次（老配置已是开的不重复写）。
         if prefs.autostart && !ph_shell::autostart::is_enabled() {
@@ -484,17 +502,21 @@ impl App {
         }
     }
 
-    /// 把扫描线程记下的提示弹成托盘气泡。
+    /// 把扫描线程记下的提醒交给 Windows 通知中心：每台设备各一条，图标按设备类型和配色生成。
     fn pop_notices(&mut self) {
         let notices = self.shared.take_notices();
-        let Some(tray) = &self.tray else {
-            return;
-        };
-        for (title, message) in notices {
-            if !tray.balloon(&title, &message) {
+        for notice in notices {
+            let icon = ph_shell::toast::device_icon(
+                &self.shared.data_dir,
+                &notice.device_type,
+                &notice.color,
+            );
+            if let Err(error) =
+                ph_shell::toast::show(&notice.title, &notice.message, icon.as_deref())
+            {
                 note(
                     "提醒",
-                    &format!("托盘气泡没弹出来：{title}（可能被系统通知设置拦掉了）"),
+                    &format!("系统通知没弹出来：{}（{error}）", notice.title),
                 );
             }
         }
@@ -1393,6 +1415,9 @@ mod tests {
             "!undef MUI_FINISHPAGE_SHOWREADME_FUNCTION",
             "!define MUI_FINISHPAGE_SHOWREADME_FUNCTION PH_CreateDesktopShortcut",
             "!macro NSIS_HOOK_PREUNINSTALL",
+            "DeleteRegValue HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Run\" \"${PRODUCT_DISPLAY_NAME}\"",
+            "DeleteRegKey HKCU \"Software\\Classes\\AppUserModelId\\${BUNDLEID}\"",
+            "DeleteRegKey HKCU \"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\${BUNDLEID}\"",
         ] {
             assert!(hooks.contains(needle), "hooks.nsh 缺少：{needle}");
         }
@@ -1755,8 +1780,8 @@ mod tests {
         assert_eq!(lf_only(ps1_text), 0, "preview 脚本必须用 CRLF 换行");
         for needle in [
             "cargo build -p ph-app --bin powerhub",
-            "关闭本窗口即可结束 PowerHub",
-            "PowerHub 已退出",
+            "关闭本窗口即可结束电量中枢PowerHub",
+            "电量中枢PowerHub 已退出",
             "不打包安装包或便携版",
             "Read-Host",
             "Get-Process -Name powerhub",
@@ -2761,11 +2786,19 @@ mod tests {
             "ph_shell::tray::{Tray, TrayItem}",
             "tray.apply(&items)",
             "tray.re_add()",
-            "tray.balloon(&title, &message)",
+            "ph_shell::toast::show(&notice.title, &notice.message, icon.as_deref())",
             "host::TRAY_MSG",
         ] {
             assert!(main.contains(needle), "主进程托盘缺少：{needle}");
         }
+        assert!(
+            !main.contains(concat!("tray.", "balloon(")),
+            "系统通知已改 WinRT Toast，不能再走托盘气泡"
+        );
+        assert!(
+            main.contains("ph_shell::toast::unregister_app_identity()"),
+            "便携版 / 源码运行退出时要清理通知应用身份注册表"
+        );
         let ui = include_str!("ui.rs");
         for banned in [
             "TrayIconBuilder",

@@ -3,7 +3,8 @@
 //! # 为什么不用框架的托盘
 //!
 //! 关窗以后只留托盘与扫描线程、不再常驻网页内核，托盘就不能住在界面进程里。
-//! 本模块只做三件事：按 id 增删改图标、把点击交回宿主窗口、借第一枚图标弹气泡。
+//! 本模块只做两件事：按 id 增删改图标、把点击交回宿主窗口。系统通知走
+//! [`crate::toast`] 的 WinRT Toast，不再借托盘图标弹气泡。
 //!
 //! # 线程
 //!
@@ -15,23 +16,18 @@ use std::ffi::c_void;
 use std::hash::{Hash, Hasher};
 use std::mem::size_of;
 
-use windows::core::PCWSTR;
 use windows::Win32::Foundation::{BOOL, HANDLE, HWND};
 use windows::Win32::Graphics::Gdi::{
     CreateBitmap, CreateDIBSection, DeleteObject, GetDC, ReleaseDC, BITMAPINFO, BITMAPINFOHEADER,
     BI_RGB, DIB_RGB_COLORS, HBITMAP, HGDIOBJ,
 };
-use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    Shell_NotifyIconW, NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIIF_LARGE_ICON,
-    NIIF_USER, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+    NOTIFYICONDATAW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateIconIndirect, DestroyIcon, LoadIconW, HICON, ICONINFO,
+    CreateIconIndirect, DestroyIcon, HICON, ICONINFO,
 };
-
-/// exe 里嵌入的软件图标资源号（Tauri 与窗口图标共用这一枚）。
-const APP_ICON_RESOURCE_ID: usize = 32512;
 
 /// 一枚托盘图标的完整渲染结果。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,12 +44,6 @@ pub struct TrayItem {
 
 /// 提示文字上限（`szTip` 是 128 个宽字符，末尾要留 0）。
 const TIP_CHARS: usize = 127;
-
-/// 气泡正文上限（`szInfo` 是 256）。
-const INFO_CHARS: usize = 255;
-
-/// 气泡标题上限（`szInfoTitle` 是 64）。
-const INFO_TITLE_CHARS: usize = 63;
 
 /// 一枚已注册的图标。
 struct Entry {
@@ -79,8 +69,6 @@ pub struct Tray {
     entries: Vec<Entry>,
     /// 下一个可用的 uID。
     next_uid: u32,
-    /// 软件图标，通知气泡用；系统共享句柄，只借不释放。
-    app_icon: Option<HICON>,
 }
 
 impl Tray {
@@ -92,7 +80,6 @@ impl Tray {
             callback,
             entries: Vec::new(),
             next_uid: 1,
-            app_icon: app_icon(),
         }
     }
 
@@ -146,18 +133,6 @@ impl Tray {
                 )
             };
         }
-    }
-
-    /// 借第一枚图标弹一条气泡；一枚图标都没有时返回 `false`。
-    ///
-    /// 通知图标显式使用软件图标，不借用某台设备的托盘图标。
-    pub fn balloon(&self, title: &str, message: &str) -> bool {
-        let Some(entry) = self.entries.first() else {
-            return false;
-        };
-        let data = balloon_data(self.hwnd, entry.uid, title, message, self.app_icon);
-        // SAFETY: data 已完整初始化，调用只读它。
-        unsafe { Shell_NotifyIconW(NIM_MODIFY, &data) }.as_bool()
     }
 
     /// 新增一枚图标。
@@ -215,43 +190,6 @@ impl Tray {
             self.entries[position].tooltip = item.tooltip.clone();
             self.entries[position].signature = signature;
         }
-    }
-}
-
-/// 取本进程 exe 里嵌的软件图标（与窗口图标同一枚）。
-///
-/// `LoadIconW` 返回系统共享图标句柄，由系统管理，不能 `DestroyIcon`。
-fn app_icon() -> Option<HICON> {
-    // SAFETY: 无参数，返回本进程模块句柄。
-    let module = unsafe { GetModuleHandleW(None) }.ok()?;
-    // SAFETY: 低 16 位是资源号，按 Win32 的 MAKEINTRESOURCE 约定传指针；exe 由 tauri-build 嵌入这枚图标。
-    let icon = unsafe { LoadIconW(module, PCWSTR(APP_ICON_RESOURCE_ID as *const u16)) }.ok()?;
-    (!icon.is_invalid()).then_some(icon)
-}
-
-/// 组装气泡数据：有软件图标就用 `NIIF_USER` + `hBalloonIcon` 单独指定，
-/// 不再跟着第一枚托盘图标（设备电量图标）走；拿不到时才退回系统信息图标。
-fn balloon_data(
-    hwnd: HWND,
-    uid: u32,
-    title: &str,
-    message: &str,
-    app_icon: Option<HICON>,
-) -> NOTIFYICONDATAW {
-    let (dw_info_flags, h_balloon_icon) = match app_icon {
-        Some(icon) if !icon.is_invalid() => (NIIF_USER | NIIF_LARGE_ICON, icon),
-        _ => (NIIF_INFO, HICON::default()),
-    };
-    NOTIFYICONDATAW {
-        cbSize: data_size(),
-        hWnd: hwnd,
-        uID: uid,
-        uFlags: NIF_INFO,
-        szInfo: wide::<256>(message, INFO_CHARS),
-        szInfoTitle: wide::<64>(title, INFO_TITLE_CHARS),
-        dwInfoFlags: dw_info_flags,
-        hBalloonIcon: h_balloon_icon,
-        ..Default::default()
     }
 }
 
@@ -478,38 +416,5 @@ mod tests {
         unsafe {
             let _ = DestroyIcon(icon);
         }
-    }
-
-    /// 通知气泡必须显式带软件图标（NIIF_USER + hBalloonIcon），不能借用托盘里的设备图标。
-    #[test]
-    fn balloon_requests_the_app_icon_as_notification_icon() {
-        let icon = icon_from_rgba(&[0u8, 128, 255, 255].repeat(32 * 32), 32)
-            .expect("32×32 应当能建图标");
-        let data = balloon_data(HWND::default(), 7, "低电量", "正文", Some(icon));
-        assert_eq!(data.uFlags.0, NIF_INFO.0);
-        assert_eq!(data.uID, 7);
-        assert_ne!(
-            data.dwInfoFlags.0 & NIIF_USER.0,
-            0,
-            "必须用 NIIF_USER 指定独立通知图标"
-        );
-        assert_ne!(
-            data.dwInfoFlags.0 & NIIF_LARGE_ICON.0,
-            0,
-            "必须用大图标档"
-        );
-        assert_eq!(data.hBalloonIcon, icon, "通知图标应是传入的软件图标");
-        // SAFETY: 图标由本测试创建，只释放一次。
-        unsafe {
-            let _ = DestroyIcon(icon);
-        }
-    }
-
-    /// 拿不到软件图标时退回系统信息图标，不能把空句柄配 NIIF_USER 发出去。
-    #[test]
-    fn balloon_falls_back_to_info_icon_without_app_icon() {
-        let data = balloon_data(HWND::default(), 7, "低电量", "正文", None);
-        assert_eq!(data.dwInfoFlags.0, NIIF_INFO.0);
-        assert!(data.hBalloonIcon.is_invalid());
     }
 }

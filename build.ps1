@@ -115,7 +115,7 @@ function New-PortableZip([string]$exePath, [string]$target) {
 
 解压到任意目录，双击 powerhub.exe 即可运行；数据写在同目录的 data 文件夹里。
 换目录等于换一套数据：想保留配置就把整个 data 一起搬走。
-开机自启动与「安装的应用」里的卸载项只存在于安装版，便携版不写注册表，删掉目录即卸载。
+「安装的应用」里的卸载项只存在于安装版；系统通知应用身份只在运行时注册、正常退出时清除，删掉目录即可。
 
 MIT 许可 · https://github.com/Yi-One1/PowerHub
 "@

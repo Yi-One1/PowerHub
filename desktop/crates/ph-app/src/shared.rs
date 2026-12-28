@@ -22,6 +22,21 @@ use serde_json::{json, Value};
 use crate::update::UpdateManager;
 use crate::worker::{unix_seconds, ScanWorker};
 
+/// 一条待弹出的系统通知：带上设备类型与配色，通知左侧据此画高清设备图标。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingNotice {
+    /// 设备 id。
+    pub device_id: String,
+    /// 设备类型（mouse / keyboard / headset / gamepad）。
+    pub device_type: String,
+    /// 设备当前配色（#RRGGBB）。
+    pub color: String,
+    /// 通知标题。
+    pub title: String,
+    /// 通知正文。
+    pub message: String,
+}
+
 /// 共享状态。
 pub struct Shared {
     /// 设备清单。
@@ -38,8 +53,8 @@ pub struct Shared {
     pub update: UpdateManager,
     /// 最近一轮托盘图标：扫描线程写入，主线程取走后交给托盘。
     pub trays: Mutex<Vec<TrayItem>>,
-    /// 待弹出的系统通知（标题, 正文）：扫描线程写入，主线程取走后弹气泡。
-    pub notices: Mutex<Vec<(String, String)>>,
+    /// 待弹出的系统通知：扫描线程写入，主线程取走后交给 Windows 通知中心。
+    pub notices: Mutex<Vec<PendingNotice>>,
     /// 界面当前页面（界面进程每次切页上报）。
     pub page: Mutex<String>,
     /// 界面还没连上时要补弹的设备卡片（设备 id + 点击时的屏幕坐标）。
@@ -165,18 +180,18 @@ impl Shared {
         std::mem::take(&mut *slot)
     }
 
-    /// 记一条待弹的提示（扫描线程调用）。
-    pub fn push_notice(&self, title: &str, message: &str) {
+    /// 记一条待弹的通知（扫描线程调用）。
+    pub fn push_notice(&self, notice: PendingNotice) {
         let mut slot = self
             .notices
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        slot.push((title.to_string(), message.to_string()));
+        slot.push(notice);
     }
 
-    /// 取走全部待弹提示。
+    /// 取走全部待弹通知。
     #[must_use]
-    pub fn take_notices(&self) -> Vec<(String, String)> {
+    pub fn take_notices(&self) -> Vec<PendingNotice> {
         let mut slot = self
             .notices
             .lock()
@@ -731,6 +746,25 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).expect("建临时目录");
         Shared::new(registry, Preferences::default(), dir)
+    }
+
+    /// 待弹通知要把设备类型与配色一起交给主线程，通知图标才能按设备区分。
+    #[test]
+    fn notices_keep_device_type_and_color_for_toast_icons() {
+        let shared = shared();
+        shared.push_notice(PendingNotice {
+            device_id: String::from("edifier-g3max"),
+            device_type: String::from("headset"),
+            color: String::from("#2FC48A"),
+            title: String::from("漫步者 G3 MAX 电量偏低"),
+            message: String::from("当前 80%，建议及时充电。"),
+        });
+        let notices = shared.take_notices();
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].device_type, "headset");
+        assert_eq!(notices[0].color, "#2FC48A");
+        assert_eq!(notices[0].title, "漫步者 G3 MAX 电量偏低");
+        assert!(shared.take_notices().is_empty(), "取走之后不能重复弹出");
     }
 
     #[test]

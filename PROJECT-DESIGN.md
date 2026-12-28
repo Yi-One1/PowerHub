@@ -238,3 +238,15 @@
 | 关于页仓库与反馈入口 | 「仓库与许可」第一行标签改「GitHub仓库」，值显示仓库地址，行内附加按钮「打开仓库」靠最右；第二行新增「问题反馈」，值显示 Issues 地址（等宽），右侧同名按钮。两个按钮走界面进程命令 `open_about_page`（只认 `repo` / `issues`，映射到 `ph-core` 的 `REPO_URL` / `ISSUES_URL`，不接受任意 URL），用系统默认浏览器打开。`.row.info-row .row-control` 改 `justify-content: space-between`，让附加按钮靠行最右（只有值的时候等价左对齐）。信息行的标签与值按同一条基线对齐，**值不能留空**：空值盒会让标签偏上 4px、行高多 2px |
 
 2.8.0 未新增 §0.1 数值例外。改动配测试 `about_readonly_rows_use_compact_height`、`about_legal_group_has_repo_and_feedback_actions`、`about_repo_and_feedback_buttons_are_wired`、`about_page_urls_are_fixed_and_unknown_pages_are_rejected`、`product_urls_point_at_the_repository_and_its_issues`；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 十八、2.8.1（2026-12-28）
+
+| 项 | 设计口径 |
+|---|---|
+| 系统通知机制 | 改用 WinRT Toast，不再用托盘 `Shell_NotifyIcon` 气泡（旧气泡挂第一枚托盘图标，归属区跟着设备图标走，连续发送只保留一条）。启动时写入 `HKCU\Software\Classes\AppUserModelId\cn.yi-one1.powerhub` 的 `DisplayName`（电量中枢PowerHub）与 `IconUri`（数据目录 `notify-icons\app.png`）；便携版正常退出、安装版卸载钩子清理该键与通知设置子键。归属区固定显示蓝色软件图标与中文名 |
+| 设备类型图标 | 通知内容左侧按设备类型（鼠标 / 键盘 / 耳机 / 手柄 / 兜底显示器）显示白底黑线图标；直接按 Toast 的 48×48 显示尺寸绘制，避免系统把 256×256 降采样产生锯齿；统一 24 格画布、2 格（4px）线宽、统一视觉尺寸，浅灰描边；不再使用设备配色；缓存 `notify-icons\{kind}.png`，内容变化时重写 |
+| 多设备低电量 | 同一轮多台设备低于阈值时每台单独发一条 Toast，按设备清单顺序进入通知中心；30 分钟重复提醒冷却与全屏暂停逻辑不变 |
+| 显示名统一 | 界面可见名称统一为无空格「电量中枢PowerHub」（标题栏 / 侧栏 / 退出确认 / 隐藏浮层窗标题 / 开机自启项 / 通知归属区）；`PowerHub` 保留为 exe 文件名、安装目录、卸载注册表键与更新器匹配名（内部标识不跟随显示名变化）。旧自启项值名 `PowerHub` / `PeripheralBattery` 启动时保留原命令行迁移到中文值名，卸载一并清理 |
+| 卸载程序与脚本 | NSIS 卸载程序配置 `uninstallerIcon` 指回软件图标；`PREUNINSTALL` 清理中文自启值、AUMID 键与通知设置键；`1. 一键启动预览.ps1` 控制台提示同步「电量中枢PowerHub」 |
+
+2.8.1 未新增 §0.1 数值例外（Toast 的 48×48 图标是系统显示尺寸，不属于应用界面尺寸档）。改动配 WinRT Toast / 图标渲染 / 多设备提醒 / 显示名与自启迁移测试；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。

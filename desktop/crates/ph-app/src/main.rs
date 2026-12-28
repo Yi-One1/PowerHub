@@ -879,7 +879,7 @@ fn note(tag: &str, line: &str) {
     logging::note(ph_core::LOG_FILE_NAME, tag, line);
 }
 
-/// `--version` 的一行输出：`电量中枢PowerHub v2.8.0`。
+/// `--version` 的一行输出：`电量中枢PowerHub v2.8.1`。
 ///
 /// 纯函数：不碰 stdout，便于单测锁死格式。
 fn version_line() -> String {

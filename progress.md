@@ -1,7 +1,7 @@
 # 电量中枢 PowerHub · 会话交接单
 
-> 更新：2026-12-28　版本：**v2.8.1**　仓库：<https://github.com/Yi-One1/PowerHub>
-> 状态：2.8.1 已通过用户验收（回复「没问题」）；378 项测试全过、clippy 零警告；本轮收尾已完成版本号、文档、仓库体检、打包与 Release。
+> 更新：2026-12-28　版本：**v2.8.1**（线上已发布；源码含 1 项验收后修复，待用户验收）　仓库：<https://github.com/Yi-One1/PowerHub>
+> 状态：2.8.1 线上版本已发布；用户反馈安装到中文目录后通知不显示设备类型图标，源码已修复并通过 378 项测试、clippy 零警告，待用户验收；验收通过后再按安排收尾（未升版本、未重新打包 / 发布）。
 > 数据位置：打包后 `<exe 目录>\data`；源码运行 `<仓库根>\data`；可用外部覆盖文件改目录。
 > 历史版本要点见 [`CHANGELOG.md`](CHANGELOG.md)，逐版本发布说明与验收单见 `docs/`（2.7.0 起发布说明写在 GitHub Release）。
 
@@ -18,7 +18,7 @@
 
 ## 二、2.8.1 本轮完成
 
-用户最初提出 2 项：① 系统通知弹窗图标不是软件图标，检查软件是否还有图标用错的地方并全部修复；② 设备电量低于提醒电量后是否会反复弹窗。用户确认：通知内容左侧使用设备类型图标；低电量会重复提醒（同设备 30 分钟冷却）。随后两轮验收分别提出：归属区左上角显示错误图标 / 英文名 `PowerHub`、多设备同时低电量疑似只有 1 条提示；内容左侧设备图标锯齿明显、不同设备大小不一致、要求全部改白底黑线。全部修复后用户回复「没问题」。
+用户最初提出 2 项：① 系统通知弹窗图标不是软件图标，检查软件是否还有图标用错的地方并全部修复；② 设备电量低于提醒电量后是否会反复弹窗。用户确认：通知内容左侧使用设备类型图标；低电量会重复提醒（同设备 30 分钟冷却）。随后两轮验收分别提出：归属区左上角显示错误图标 / 英文名 `PowerHub`、多设备同时低电量疑似只有 1 条提示；内容左侧设备图标锯齿明显、不同设备大小不一致、要求全部改白底黑线。全部修复后用户回复「没问题」，随后完成 2.8.1 收尾与发布。2.8.1 发布后用户又反馈：更新到 2.8.1 后系统通知不显示设备类型图标，见下方「2.8.1 发布后验收修复」。
 
 | 提交 | 分组 | 内容 |
 |---|---|---|
@@ -28,6 +28,15 @@
 | `84cd2ba` | WinRT Toast 与多设备逐条 | 新增 `ph-shell/src/toast.rs`：用 WinRT Toast 替代 `Shell_NotifyIcon` 气泡，启动时写入 `HKCU\Software\Classes\AppUserModelId\cn.yi-one1.powerhub` 的 `DisplayName` 与 `IconUri`；`notify.rs` 多设备同时低电量按设备清单顺序各产出一条提醒并补测试；`PendingNotice` 与通知 sink 携带 `device_type`；多台设备逐条 `Show`；旧托盘气泡路径移除；便携版正常退出注销通知身份，安装版卸载 hooks 清理 AUMID 与通知设置键；`1. 一键启动预览.ps1` 控制台提示同步中文名 |
 | `c01b253` | 设备图标验收整改 | `toast.rs` 设备类型图标改为按 Windows Toast 的 48×48 显示尺寸直接绘制；统一 24 格画布、2 格（4px）线宽、白底黑线 + 浅灰描边，不再使用设备配色；统一四类图标与兜底图标视觉尺寸；缓存固定为 `notify-icons\{mouse,keyboard,headset,gamepad,generic}.png`，内容变化时自动重写；`shared.rs` / `worker.rs` 去掉设备颜色参数；测试锁住白底黑线、尺寸范围、抗锯齿像素与缓存复用 |
 | 收尾提交 `chore(release): 2.8.1` | 发布 2.8.1 | SemVer 升 PATCH 2.8.0 → 2.8.1（`desktop/Cargo.toml`、`Cargo.lock` 5 个 crate、`tauri.conf.json`、`ui/dist/index.html` 两处、`main.rs` `--version` 注释、`ph-shell/src/ipc.rs` 两处测试夹具、`scripts/fixtures/preview-state.json` 三处）；`CHANGELOG.md`「未发布」并入 `[2.8.1] - 2026-12-28` 并补链接；`PROJECT-DESIGN.md` 补第十八节；README 最新发布 / 下载表 / 文档索引 / 首页截图（2.8.1 示例图，1760×1240，121,501 字节，示例数据）更新；`docs/RUST_2.0_ALIGNMENT.md` 标题与测试数更新为 2.8.1 / 378；`progress.md` 重写为 2.8.1 交接单；`dist/` 只留 2.8.1 两个包，官方 v2.8.0 两个包归档进 `dist/历史版本/`（共 45 个文件） |
+
+### 2.8.1 发布后验收修复（未发布，待用户验收）
+
+| 项 | 内容 |
+|---|---|
+| 问题 | 更新到 2.8.1 后系统通知不显示设备类型图标（安装目录含中文 `电量中枢PowerHub`） |
+| 根因 | 对比通知数据库记录确认：开发仓库（纯 ASCII 路径 `G:/.../mouse.png`）的图标地址正常显示；安装版把中文路径编码成 `file:///D:/10_Apps/Installed/%E7%94%B5.../mouse.png`，Windows Toast 按原始本地路径加载图片、不先解码 `%XX`，所以找不到文件。图标 PNG 与仓库一致，通知本身已成功送达，问题只在本地图标地址编码 |
+| 修复 | `ph-shell/src/toast.rs` 的 `file_uri` 只把 `\` 转成正斜杠并加 `file:///`，保留中文、空格原样，XML 特殊字符仍由 `xml_escape` 处理；测试改为 `toast_xml_keeps_local_icon_path_for_windows_loader`，锁定中文路径原样且能被 WinRT 创建通知 |
+| 验证 | `cargo test --workspace` 378 项通过；`cargo clippy --workspace --all-targets -- -D warnings` 零警告；真机显示待用户按验收步骤确认 |
 
 ### 本轮关键口径
 

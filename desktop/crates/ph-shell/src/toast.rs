@@ -12,7 +12,6 @@
 //! `DisplayName` / `IconUri` 指定归属区名称与图标；每条通知独立进入 Windows
 //! 通知中心排队，内容左侧用 `appLogoOverride` 指定按设备类型绘制的白底黑线图标。
 
-use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use ph_core::{APP_DISPLAY_NAME, APP_USER_MODEL_ID};
@@ -242,22 +241,18 @@ fn xml_escape(text: &str) -> String {
     escaped
 }
 
-/// 本地文件路径 → Toast XML 能识别的 `file:///` URI（中文、空格按 UTF-8 百分号编码）。
+/// 本地文件路径 → Toast XML 的 `file:///` 地址。
+///
+/// Windows Toast 按原始本地路径读取图片：中文、空格若做百分号编码（`%E7...`、`%20`），
+/// 系统会把它当成文件名的一部分，安装到含中文的目录后设备图标就加载不出来。
+/// 这里只统一成正斜杠并加前缀，XML 特殊字符交给 `xml_escape`。
 fn file_uri(path: &Path) -> String {
     let text = path.to_string_lossy().replace('\\', "/");
     let mut uri = String::from("file://");
     if !text.starts_with('/') {
         uri.push('/');
     }
-    for byte in text.as_bytes() {
-        if byte.is_ascii_alphanumeric()
-            || matches!(*byte, b'-' | b'.' | b'_' | b'~' | b'/' | b':')
-        {
-            uri.push(char::from(*byte));
-        } else {
-            let _ = write!(uri, "%{byte:02X}");
-        }
-    }
+    uri.push_str(&text);
     uri
 }
 
@@ -653,19 +648,26 @@ mod tests {
     }
 
     #[test]
-    fn toast_xml_escapes_text_and_encodes_local_icon_uri() {
+    fn toast_xml_keeps_local_icon_path_for_windows_loader() {
         let path = Path::new(r"D:\10_Apps\电量中枢 PowerHub\data\notify-icons\mouse.png");
         let xml = toast_xml("罗技 <GPW2> & 鼠标", "当前 80%，建议充电。", Some(path));
         assert!(xml.contains("<text>罗技 &lt;GPW2&gt; &amp; 鼠标</text>"));
         assert!(
-            xml.contains("src=\"file:///D:/10_Apps/%E7%94%B5%E9%87%8F%E4%B8%AD%E6%9E%A2%20PowerHub/"),
+            xml.contains(
+                "src=\"file:///D:/10_Apps/电量中枢 PowerHub/data/notify-icons/mouse.png\""
+            ),
             "{xml}"
         );
         assert!(xml.contains("placement=\"appLogoOverride\""));
         assert!(
-            !xml.contains("电量中枢 PowerHub"),
-            "路径必须百分号编码后才能放进 XML"
+            !xml.contains("%E7%94%B5") && !xml.contains("%20"),
+            "中文和空格必须保留原样，不能百分号编码：{xml}"
         );
+        let document = XmlDocument::new().expect("创建 XmlDocument");
+        document
+            .LoadXml(&HSTRING::from(xml.as_str()))
+            .expect("含中文路径的通知 XML 必须能被 WinRT 解析");
+        ToastNotification::CreateToastNotification(&document).expect("含中文路径的通知必须能创建");
     }
 
     #[test]

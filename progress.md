@@ -121,7 +121,7 @@
 | v2.6.0 | 2026-12-15 | `v2.6.0` | MINOR：托盘单击 / 双击动作与设备状态浮层、设备改名、卡片配色与弹窗修正 |
 
 - 2.6.1 及更早的完整记录与发布日期见 [`CHANGELOG.md`](CHANGELOG.md)；各版本发布说明与验收单见 `docs/`。
-- 最新线上 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.8.1>（非草稿、非预发布），tag 指向发布提交 `chore(release): 2.8.1`（哈希回填见后续进度提交）。线上资产两件，与 `dist/` 本地包逐字节一致（GitHub 资产 digest 与本地 SHA-256 一致）：
+- 最新线上 Release：<https://github.com/Yi-One1/PowerHub/releases/tag/v2.8.1>（非草稿、非预发布），tag 指向 `9b16523`（发布提交 `chore(release): 2.8.1`）。线上资产两件，与 `dist/` 本地包逐字节一致（GitHub 资产 digest 与本地 SHA-256 一致）：
   - `PowerHub-v2.8.1-x64-setup.exe`（1,308,065 字节，sha256 `a52e62f9a9ac17bdbffec9fafb7bcaf385c14e40742ddb58ad55dd0ee5ef4ef6`）
   - `PowerHub-v2.8.1-x64-portable.zip`（1,548,882 字节，sha256 `d03c5a1c8fd16ed95c15b57ccfe61c2540ed334b1a26659270eb6c05adc16735`）
 - `dist/` 只留 2.8.1 两个包；官方 v2.8.0 两个包已归档进 `dist/历史版本/`（共 45 个文件，全部保留；官方 v2.8.0 哈希与 2.8.0 发布记录一致）。

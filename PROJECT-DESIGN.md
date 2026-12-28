@@ -250,3 +250,12 @@
 | 卸载程序与脚本 | NSIS 卸载程序配置 `uninstallerIcon` 指回软件图标；`PREUNINSTALL` 清理中文自启值、AUMID 键与通知设置键；`1. 一键启动预览.ps1` 控制台提示同步「电量中枢PowerHub」 |
 
 2.8.1 未新增 §0.1 数值例外（Toast 的 48×48 图标是系统显示尺寸，不属于应用界面尺寸档）。改动配 WinRT Toast / 图标渲染 / 多设备提醒 / 显示名与自启迁移测试；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。
+
+## 十九、2.8.2（2026-12-28）
+
+| 项 | 设计口径 |
+|---|---|
+| 通知图标本地地址 | Toast XML 的 `<image placement="appLogoOverride" src="file:///...">` 直接使用原始本地路径（只把 `\` 换成正斜杠、加 `file:///` 并做 XML 转义），不做百分号编码。Windows Toast 按原始本地路径加载图片；把中文、空格编码成 `%XX` 会让系统把它当成文件名的一部分，安装目录含中文时内容左侧设备图标就为空 |
+| 验证锁定 | 测试 `toast_xml_keeps_local_icon_path_for_windows_loader` 锁住中文、空格原样保留且 WinRT 能解析 XML、创建通知对象；缓存文件名、48×48 白底黑线图标与 AUMID 归属区机制不变（见第十八节） |
+
+2.8.2 未新增 §0.1 数值例外。改动只涉及通知 XML 的本地图标路径，属兼容性 PATCH 修复；发布说明写在 GitHub Release（不另存文件），版本要点见 [CHANGELOG.md](CHANGELOG.md)。

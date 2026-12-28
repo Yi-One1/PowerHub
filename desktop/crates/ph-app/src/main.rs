@@ -1969,6 +1969,35 @@ mod tests {
         }
     }
 
+    /// 安装程序与卸载程序都要用软件图标（icon.ico）；只配 installerIcon 时
+    /// NSIS 的卸载程序会落回默认卸载图标。
+    #[test]
+    fn installer_and_uninstaller_use_the_app_icon() {
+        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json"))
+            .expect("tauri.conf.json 不是合法 JSON");
+        let bundle = &conf["bundle"];
+        assert!(
+            bundle["icon"]
+                .as_array()
+                .is_some_and(|list| list.iter().any(|item| item == "icons/icon.ico")),
+            "bundle.icon 必须包含软件图标 icon.ico"
+        );
+        let nsis = &bundle["windows"]["nsis"];
+        for key in ["installerIcon", "uninstallerIcon"] {
+            assert_eq!(
+                nsis[key],
+                serde_json::json!("icons/icon.ico"),
+                "NSIS {key} 必须指向软件图标 icon.ico"
+            );
+        }
+        let icon = include_bytes!("../icons/icon.ico");
+        assert_eq!(
+            &icon[..6],
+            &[0, 0, 1, 0, 9, 0],
+            "icon.ico 必须是九档尺寸的 ICO（0 号文件、1 号图标类型、9 帧）"
+        );
+    }
+
     /// 降噪：页头计数小字与侧栏「最后同步」常驻文案退役，改页内 3–5 秒临时提示；
     /// 关闭按钮悬停只留一条规则，刷新图标回到 16 格、1.5 描边。
     #[test]

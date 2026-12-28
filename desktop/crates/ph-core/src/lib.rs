@@ -15,6 +15,10 @@ mod store;
 pub const APP_CN_NAME: &str = "电量中枢";
 /// 英文名。
 pub const APP_EN_NAME: &str = "PowerHub";
+/// 软件显示名：中文在前、英文在后，不留空格。
+pub const APP_DISPLAY_NAME: &str = "电量中枢PowerHub";
+/// Windows 通知用的 AppUserModelID（必须与 `tauri.conf.json` 的 `identifier` 一致）。
+pub const APP_USER_MODEL_ID: &str = "cn.yi-one1.powerhub";
 /// 稳定应用标识（清单、注册表、安装包用）。
 pub const APP_ID: &str = "Yi-One1.PowerHub";
 /// 单实例互斥体名（`Local\` 前缀让多用户会话互不影响）。
@@ -34,10 +38,10 @@ pub const REPO_URL: &str = "https://github.com/Yi-One1/PowerHub";
 /// GitHub Issues 页面（关于页「问题反馈」按钮打开）。
 pub const ISSUES_URL: &str = "https://github.com/Yi-One1/PowerHub/issues";
 
-/// 中英并列全名：`电量中枢 PowerHub`。
+/// 软件显示名：`电量中枢PowerHub`（不留空格）。
 #[must_use]
 pub fn full_name() -> String {
-    format!("{APP_CN_NAME} {APP_EN_NAME}")
+    String::from(APP_DISPLAY_NAME)
 }
 
 #[cfg(test)]
@@ -45,8 +49,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn full_name_joins_both_names() {
-        assert_eq!(full_name(), "电量中枢 PowerHub");
+    fn full_name_joins_both_names_without_space() {
+        assert_eq!(full_name(), "电量中枢PowerHub");
+        assert_eq!(APP_DISPLAY_NAME, "电量中枢PowerHub");
+        assert_eq!(APP_USER_MODEL_ID, "cn.yi-one1.powerhub");
     }
 
     /// 互斥体必须带 `Local\` 前缀，否则多用户会话会互踢。

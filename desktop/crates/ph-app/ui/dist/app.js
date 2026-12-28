@@ -1,4 +1,4 @@
-/* 电量中枢 PowerHub —— 主界面与设置页 */
+/* 电量中枢PowerHub —— 主界面与设置页 */
 
 
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -1138,7 +1138,7 @@ function openQuitConfirm() {
   modalMode = "quit";
   pendingSection = null;
   pendingChoice = null;
-  $("#modal-title").textContent = "退出 PowerHub？";
+  $("#modal-title").textContent = "退出 电量中枢PowerHub？";
   $("#modal-text").textContent = "窗口将关闭并结束电量监测，下次启动后才会恢复。";
   $("#modal-ok").className = "btn danger";
   $("#modal-ok").textContent = "退出";

@@ -328,6 +328,9 @@ impl App {
             note("配置", "用户层的协议段已按最新内置版本刷新并写回");
         }
 
+        // 旧版开机自启项名（PowerHub / PeripheralBattery）统一迁移到中文显示名，保留原命令行。
+        ph_shell::autostart::migrate_legacy_names();
+
         // 开机自启默认开启：偏好要开、注册表却没有时补写一次（老配置已是开的不重复写）。
         if prefs.autostart && !ph_shell::autostart::is_enabled() {
             if ph_shell::autostart::apply(true) {
@@ -858,7 +861,7 @@ fn note(tag: &str, line: &str) {
     logging::note(ph_core::LOG_FILE_NAME, tag, line);
 }
 
-/// `--version` 的一行输出：`电量中枢 PowerHub v2.8.0`。
+/// `--version` 的一行输出：`电量中枢PowerHub v2.8.0`。
 ///
 /// 纯函数：不碰 stdout，便于单测锁死格式。
 fn version_line() -> String {
@@ -917,7 +920,7 @@ mod tests {
 
     #[test]
     fn version_line_uses_full_name_and_own_crate_version() {
-        assert_eq!(version_line(), format!("电量中枢 PowerHub v{VERSION}"));
+        assert_eq!(version_line(), format!("电量中枢PowerHub v{VERSION}"));
     }
 
     /// 托盘菜单固定五项，文案、命令号与只读行不能漂移。
@@ -989,7 +992,7 @@ mod tests {
     fn status_lines_expose_runtime_resources() {
         let lines =
             status_lines(Path::new(r"C:\Apps\PowerHub\data")).join("\n");
-        assert!(lines.contains("电量中枢 PowerHub"), "{lines}");
+        assert!(lines.contains("电量中枢PowerHub"), "{lines}");
         assert!(lines.contains(&format!("版本        : v{VERSION}")), "{lines}");
         assert!(
             lines.contains(r"数据目录    : C:\Apps\PowerHub\data\"),
@@ -1009,7 +1012,7 @@ mod tests {
         for flag in ["--main", "--settings", "--autostart", "--version", "--status", "--help"] {
             assert!(help.contains(flag), "用法里缺少 {flag}：{help}");
         }
-        assert!(help.contains("电量中枢 PowerHub"), "{help}");
+        assert!(help.contains("电量中枢PowerHub"), "{help}");
     }
 
     #[test]
@@ -1037,6 +1040,11 @@ mod tests {
             serde_json::from_str(include_str!("../tauri.conf.json")).expect("解析 tauri.conf.json");
         assert_eq!(conf["version"].as_str(), Some(VERSION));
         assert_eq!(conf["productName"].as_str(), Some("PowerHub"));
+        assert_eq!(
+            conf["identifier"].as_str(),
+            Some(ph_core::APP_USER_MODEL_ID),
+            "Windows 通知的 AppUserModelID 必须与 Tauri 标识一致"
+        );
         assert_eq!(conf["bundle"]["active"], true);
     }
 
@@ -1695,6 +1703,40 @@ mod tests {
         );
     }
 
+    /// 界面上所有产品名统一为无空格的「电量中枢PowerHub」；旧英文名与空格写法不再出现。
+    #[test]
+    fn visible_product_name_is_unified_without_space() {
+        let html = include_str!("../ui/dist/index.html");
+        for needle in [
+            "<title>电量中枢PowerHub</title>",
+            "<span class=\"tb-name\">电量中枢<b>PowerHub</b></span>",
+            "<span class=\"brand-name\">电量中枢PowerHub</span>",
+        ] {
+            assert!(html.contains(needle), "界面显示名未统一：{needle}");
+        }
+        let js = include_str!("../ui/dist/app.js");
+        assert!(
+            js.contains("退出 电量中枢PowerHub？"),
+            "退出确认弹窗必须显示完整中文名"
+        );
+        for text in [html, js] {
+            for banned in ["电量中枢 PowerHub", "退出 PowerHub"] {
+                assert!(!text.contains(banned), "仍有旧显示名残留：{banned}");
+            }
+        }
+
+        let source = include_str!("main.rs");
+        assert!(
+            source.contains("ph_shell::autostart::migrate_legacy_names()"),
+            "启动时必须迁移旧的开机自启项名"
+        );
+        let ui_source = include_str!("ui.rs");
+        assert!(
+            !ui_source.contains(".title(\"PowerHub\")"),
+            "隐藏浮层窗标题也不能只写英文名"
+        );
+    }
+
     /// 预览脚本由右键「使用 PowerShell 运行」启动：UTF-8 带 BOM、CRLF，5.1 / 7 都能跑。
     #[test]
     fn preview_script_is_utf8_bom_and_crlf() {
@@ -2043,10 +2085,14 @@ mod tests {
             ".tb-btn.close { transition: none; }",
             ".tb-btn svg { width: 16px; height: 16px; pointer-events: none; }",
             ".tb-name b { font-weight: 600; color: var(--ink); }",
-            ".brand-en { font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink);",
+            ".brand-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }",
         ] {
             assert!(css.contains(needle), "样式缺少：{needle}");
         }
+        assert!(
+            !css.contains(".brand-en"),
+            "侧栏品牌名已统一为一行，不再保留英文副行样式"
+        );
         assert_eq!(
             css.matches(".tb-btn.close:hover").count(),
             1,

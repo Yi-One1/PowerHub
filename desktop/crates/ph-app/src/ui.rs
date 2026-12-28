@@ -658,7 +658,7 @@ fn build_peek_window(app: &AppHandle) -> bool {
         PEEK_LABEL,
         WebviewUrl::App(String::from("index.html").into()),
     )
-    .title("PowerHub")
+    .title(ph_core::full_name())
     .initialization_script("window.__POWERHUB_PEEK__ = true;")
     .inner_size(f64::from(PEEK_WIDTH), f64::from(PEEK_HEIGHT))
     .resizable(false)

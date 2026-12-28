@@ -21,7 +21,7 @@
     "copyright": "© 2026 毅One",
     "category": "Utility",
     "shortDescription": "2.4G 无线外设电量监测",
-    "longDescription": "电量中枢 PowerHub：常驻托盘，实时显示 2.4G 无线外设的电量与状态，支持多枚托盘图标、断连收起与低电量提醒。",
+    "longDescription": "电量中枢PowerHub：常驻托盘，实时显示 2.4G 无线外设的电量与状态，支持多枚托盘图标、断连收起与低电量提醒。",
     "windows": {
       "nsis": {
         "installMode": "currentUser",

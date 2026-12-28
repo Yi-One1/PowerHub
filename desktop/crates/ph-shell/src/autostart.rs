@@ -1,7 +1,8 @@
 //! 开机自启动：写 HKCU 的 Run 项，无需管理员权限。
 //!
-//! 与 Python 版 `autostart.py` 对齐：值名 `PowerHub`，改名前的旧值
-//! `PeripheralBattery` 视为"已开启"，写入时顺手迁移并删掉旧值。
+//! 与 Python 版 `autostart.py` 对齐：值名使用软件显示名 `电量中枢PowerHub`；
+//! 改名前的旧值 `PowerHub`、`PeripheralBattery` 视为"已开启"，写入或迁移时
+//! 保留原命令行并删掉旧值。
 
 use std::path::{Path, PathBuf};
 
@@ -18,10 +19,10 @@ use crate::win::{last_error_code, wide};
 
 /// 自启动注册表键。
 pub const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-/// 当前使用的值名。
-pub const VALUE_NAME: &str = "PowerHub";
+/// 当前使用的值名（与软件显示名一致）。
+pub const VALUE_NAME: &str = "电量中枢PowerHub";
 /// 改名前的旧值名（读到视为已开启，写入时删除）。
-pub const LEGACY_VALUE_NAMES: [&str; 1] = ["PeripheralBattery"];
+pub const LEGACY_VALUE_NAMES: [&str; 2] = ["PowerHub", "PeripheralBattery"];
 /// 自启动时交给主程序的参数。
 pub const AUTOSTART_ARG: &str = "--autostart";
 
@@ -82,6 +83,43 @@ pub fn apply_for(exe: &Path, enabled: bool) -> bool {
     }
     close(key);
     ok
+}
+
+/// 把旧值名迁移成当前中文名：保留原来的命令行（不改成当前进程路径），
+/// 让源码预览运行时不会把安装版的开机自启路径改到调试 exe 上。
+///
+/// 有当前值就只清掉旧值；没有当前值才把扫到的第一条旧值改名搬过来。
+/// 返回是否改动过注册表。
+pub fn migrate_legacy_names() -> bool {
+    let Some(key) = create_run_key() else {
+        return false;
+    };
+    let mut changed = false;
+    if read_string(key, VALUE_NAME).is_none() {
+        for name in LEGACY_VALUE_NAMES {
+            if let Some(command) = read_string(key, name) {
+                if write_string(key, VALUE_NAME, &command) {
+                    changed = true;
+                    logging::note(
+                        ph_core::LOG_FILE_NAME,
+                        "自启",
+                        &format!("已把开机自启动项名从「{name}」迁移为「{VALUE_NAME}」"),
+                    );
+                }
+                break;
+            }
+        }
+    }
+    if read_string(key, VALUE_NAME).is_some() {
+        for name in LEGACY_VALUE_NAMES {
+            if read_string(key, name).is_some() {
+                delete_value(key, name);
+                changed = true;
+            }
+        }
+    }
+    close(key);
+    changed
 }
 
 /// 打开 Run 键（只读）。
@@ -222,8 +260,8 @@ mod tests {
     #[test]
     fn constants_match_python_version() {
         assert_eq!(RUN_KEY, r"Software\Microsoft\Windows\CurrentVersion\Run");
-        assert_eq!(VALUE_NAME, "PowerHub");
-        assert_eq!(LEGACY_VALUE_NAMES, ["PeripheralBattery"]);
+        assert_eq!(VALUE_NAME, "电量中枢PowerHub");
+        assert_eq!(LEGACY_VALUE_NAMES, ["PowerHub", "PeripheralBattery"]);
     }
 
     /// 只读探测：不写注册表，验证调用链不崩。

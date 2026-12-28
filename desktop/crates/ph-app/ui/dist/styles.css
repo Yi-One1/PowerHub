@@ -1,4 +1,4 @@
-/* 电量中枢 PowerHub —— Windows 11 Fluent 风格主界面与设置页 */
+/* 电量中枢PowerHub —— Windows 11 Fluent 风格主界面与设置页 */
 
 * { box-sizing: border-box; }
 
@@ -193,7 +193,6 @@ symbol { overflow: visible; }
 .brand-mark { width: 26px; height: 26px; flex: none; object-fit: contain; }
 .brand-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .brand-name { font-size: 14px; font-weight: 600; letter-spacing: 0; }
-.brand-en { font-size: 12px; line-height: 16px; font-family: var(--font-small); color: var(--ink); letter-spacing: 0; }
 .brand-version { font-family: var(--font-small); font-size: 12px; line-height: 16px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 .settings-entry {

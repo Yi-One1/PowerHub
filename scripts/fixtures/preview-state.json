@@ -1,6 +1,6 @@
 {
   "version": "2.8.0",
-  "product": "电量中枢 PowerHub",
+  "product": "电量中枢PowerHub",
   "scan_seq": 0,
   "data_dir": "C:\\Users\\Public\\PowerHub\\data",
   "autostart": true,
@@ -683,7 +683,7 @@
                 "visibleWhen": null,
                 "control": {
                   "kind": "value",
-                  "value": "电量中枢 PowerHub",
+                  "value": "电量中枢PowerHub",
                   "key": "about.product",
                   "action": null,
                   "icon": "app"

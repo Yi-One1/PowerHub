@@ -1,5 +1,5 @@
 /*
- * 电量中枢 PowerHub —— 主题令牌
+ * 电量中枢PowerHub —— 主题令牌
  *
  * 四档主题：跟随系统（由脚本解析成 light/dark） / light / dark / custom。
  * 五套自定义主题色只在 [data-theme="custom"] 下生效。

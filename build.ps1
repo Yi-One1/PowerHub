@@ -111,7 +111,7 @@ function New-PortableZip([string]$exePath, [string]$target) {
     try {
         Copy-Item -LiteralPath $exePath -Destination (Join-Path $stage "powerhub.exe") -Force
         $readme = @"
-电量中枢 PowerHub v$version（便携版）
+电量中枢PowerHub v$version（便携版）
 
 解压到任意目录，双击 powerhub.exe 即可运行；数据写在同目录的 data 文件夹里。
 换目录等于换一套数据：想保留配置就把整个 data 一起搬走。

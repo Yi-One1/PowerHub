@@ -77,4 +77,6 @@ Var PhSavedNoShortcut
   ${If} $0 = 1
     Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
   ${EndIf}
+  ; 开机自启项现在用中文显示名，模板只删 ${PRODUCTNAME}，这里补删自己的值。
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${PRODUCT_DISPLAY_NAME}"
 !macroend
